@@ -1,5 +1,5 @@
-"""`StylizeActions`: wires the `SelectionCard`/floating popover/LW picker to
-`EditorModel` + the view (the `ArrangeActions` twin for Stylize).
+"""`StylizeActions`: wires the `SelectionCard` + LW picker to `EditorModel` and
+the view (the `ArrangeActions` twin for Stylize).
 
 Every Stylize-only handler that used to live directly on `MainWindow`
 (recolor/highlight/clear, the per-pair quick picks, the LW popover wiring,
@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Callable
 from rna_draw.gui.model import PAIR_SYMBOLS, PairSymbol
 from rna_draw.gui.model.style import resolved_view
 
-from .floating_selection import FloatingSelectionPanel
 from .lw_picker import LwPickerPopover
 from .selection_card import SelectionCard
 
@@ -47,9 +46,9 @@ def _label_for(kind: str | None, indices: list[int]) -> str:
 
 
 class StylizeActions:
-    """Owns the `SelectionCard`, `FloatingSelectionPanel`, and `LwPickerPopover`.
+    """Owns the `SelectionCard` and the `LwPickerPopover`.
 
-    `refresh()` is the single entry point that keeps all three in sync with
+    `refresh()` is the single entry point that keeps both in sync with
     the model; every mutation goes through `_mutate` (one undo entry each).
     """
 
@@ -59,10 +58,8 @@ class StylizeActions:
         self._view = view
         self.card = SelectionCard()
         panel.set_selection_card(self.card)
-        self.floating = FloatingSelectionPanel(view.viewport())
         self.lw_picker = LwPickerPopover(view.viewport())
         self._wire_card()
-        self._wire_floating()
         self._wire_lw_picker()
 
     def _model(self) -> EditorModel | None:
@@ -90,15 +87,6 @@ class StylizeActions:
         card.lwRequested.connect(self.toggle_lw_picker)
         card.scopeChosen.connect(self.on_scope_chosen)
 
-    def _wire_floating(self) -> None:
-        floating = self.floating
-        floating.colorRequested.connect(self.apply_color)
-        floating.highlightRequested.connect(self.apply_highlight)
-        floating.clearRequested.connect(self.clear_styling)
-        floating.closed.connect(floating.hide)
-        self._view.horizontalScrollBar().valueChanged.connect(self.reposition_floating)
-        self._view.verticalScrollBar().valueChanged.connect(self.reposition_floating)
-
     def _wire_lw_picker(self) -> None:
         picker = self.lw_picker
         picker.symbolChosen.connect(self.on_lw_symbol)
@@ -108,39 +96,23 @@ class StylizeActions:
         self._view.horizontalScrollBar().valueChanged.connect(self.reposition_lw_picker)
         self._view.verticalScrollBar().valueChanged.connect(self.reposition_lw_picker)
 
-    # -- refresh (card + floating + LW picker, from the live selection) --
+    # -- refresh (card + LW picker, from the live selection) ---------------
 
     def refresh(self) -> None:
-        """Sync the card, the floating popover, and the LW picker to `_model()`."""
+        """Sync the SelectionCard and the LW picker to `_model()`.
+
+        There is no longer a floating popover: the contextual card on the left
+        supersedes it, and duplicating the same verbs in two places (one of
+        which occluded the drawing) was redundant.
+        """
         model = self._model()
         if model is None:
             self.card.refresh(None, 0, "", [])
-            self.floating.hide()
             return
         indices = model.sel_indices
         kind = model.sel_kind
         self.card.refresh(kind, len(indices), _label_for(kind, indices), model.scope_path())
-        self._refresh_floating(model, kind, indices)
         self.sync_lw_picker()
-
-    def _refresh_floating(self, model: EditorModel, kind: str | None, indices: list[int]) -> None:
-        if not indices:
-            self.floating.hide()
-            return
-        self.floating.set_selection(kind, indices)
-        rect = self._view.selection_view_rect()
-        if rect is not None:
-            self.floating.place_near(rect, self._view.viewport().rect())
-        self.floating.show()
-        self.floating.raise_()
-
-    def reposition_floating(self) -> None:
-        """Re-anchor the popover to the current selection's viewport bbox."""
-        if not self.floating.isVisible():
-            return
-        rect = self._view.selection_view_rect()
-        if rect is not None:
-            self.floating.place_near(rect, self._view.viewport().rect())
 
     # -- residue/loop/all/range styling verbs ------------------------------
 
@@ -159,21 +131,6 @@ class StylizeActions:
     def clear_highlights(self) -> None:
         """Remove every highlight halo (visual)."""
         self._mutate(lambda m: m.clear_highlights())
-
-    def clear_styling(self) -> None:
-        """Clear the selection's color override + highlight halos (one undo).
-
-        The floating popover's single "Clear" chip -- kept as ONE undo entry
-        (mirrors the pre-card `_clear_selection_styling`), unlike the card's
-        residue kind, which offers "Clear color"/"Clear highlights" as two
-        distinct, separately-undoable verbs.
-        """
-
-        def _both(m: EditorModel) -> None:
-            m.clear_color_on_selection()
-            m.clear_highlights()
-
-        self._mutate(_both)
 
     # -- per-pair quick picks (card's "pair"/"helix" symbol picker) --------
 

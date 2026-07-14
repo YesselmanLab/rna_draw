@@ -62,14 +62,23 @@ class RenderSection(QtWidgets.QWidget):
             row.addWidget(btn)
         col.addLayout(row)
 
+        # Both show-toggles sit on ONE row under the segments (they are a pair of
+        # peers, and stacking them wasted a line and read as a column of unrelated
+        # options).
+        toggles = QtWidgets.QHBoxLayout()
+        toggles.setSpacing(12)
+
         self.spheres_cb = QtWidgets.QCheckBox("Show spheres")
         self.spheres_cb.setChecked(True)
         self.spheres_cb.toggled.connect(self._emit_view)
-        col.addWidget(self.spheres_cb)
+        toggles.addWidget(self.spheres_cb)
 
         self.letters_cb = QtWidgets.QCheckBox("Show letters")
         self.letters_cb.toggled.connect(self._emit_letters)
-        col.addWidget(self.letters_cb)
+        toggles.addWidget(self.letters_cb)
+
+        toggles.addStretch(1)
+        col.addLayout(toggles)
 
         self._buttons["Spheres"].setChecked(True)
 

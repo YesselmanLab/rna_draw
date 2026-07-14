@@ -1,7 +1,7 @@
 """`LwPickerPopover`: the mockup's `lwmenu` -- the full Leontis-Westhof picker.
 
 A frameless, themed card pinned to the canvas's TOP-RIGHT (mockup:
-``top:20px; right:16px; width:214px``), modeled on `FloatingSelectionPanel`.
+``top:20px; right:16px; width:214px``).
 Lists exactly `LW_GROUPS`' rows (4 canonical/wobble + 12 edge-to-edge, verbatim
 from the mockup -- no bifurcated/water/single-H-bond section). Carries the
 mandatory honest-limit notice (§3 of the plan): this panel must never imply
@@ -22,7 +22,7 @@ _MAX_LIST_HEIGHT = 340
 _MARGIN_TOP = 20
 _MARGIN_RIGHT = 16
 #: Gap/edge used when anchoring next to a selected pair (mirrors
-#: `FloatingSelectionPanel`'s own constants -- see `place_near`).
+#: see `place_near`).
 _GAP = 12
 _EDGE = 6
 
@@ -147,7 +147,7 @@ class LwPickerPopover(QtWidgets.QFrame):
     def place_near(self, anchor: QtCore.QRect, viewport: QtCore.QRect) -> None:
         """Anchor the popover next to the SELECTED PAIR's view rect.
 
-        Mirrors `FloatingSelectionPanel.place_near` (same `clamp_near` math)
+        Uses the shared `popover.clamp_near` math
         so the picker sits by the canvas selection instead of covering
         anything else, and never drifts outside `viewport`.
         """

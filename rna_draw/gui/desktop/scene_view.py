@@ -958,7 +958,19 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event) -> None:
-        step = self._ZOOM_STEP if event.angleDelta().y() > 0 else 1.0 / self._ZOOM_STEP
+        """Zoom by the scroll's MAGNITUDE, not a fixed step per event.
+
+        A mouse wheel sends one discrete notch (|angleDelta| == 120), but a
+        trackpad sends a STREAM of small deltas. Applying a full `_ZOOM_STEP`
+        to each of those made trackpad zoom wildly over-sensitive. Raising the
+        step to the power of (delta / 120) makes one mouse notch behave exactly
+        as before while a small trackpad flick zooms proportionally.
+        """
+        delta = event.angleDelta().y()
+        if not delta:
+            event.accept()
+            return
+        step = self._ZOOM_STEP ** (delta / 120.0)
         factor = self._clamped_factor(step)
         self.scale(factor, factor)
         event.accept()

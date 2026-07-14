@@ -1,6 +1,6 @@
 """`clamp_near`: shared anchoring math for the canvas-floating popovers.
 
-Both `FloatingSelectionPanel` and `LwPickerPopover` are small themed cards that
+`LwPickerPopover` (and any future popover) is a small themed card that
 float OVER the canvas viewport, next to whatever the user just selected. This
 is the ONE placement algorithm both use: prefer sitting just ABOVE the anchor
 rect, drop BELOW it if there is no room, then clamp both axes so the whole

@@ -366,7 +366,7 @@ def test_lw_symbol_with_nothing_selected_sets_document_default_and_keeps_overrid
 def test_lw_picker_hidden_outside_stylize(win_stylize):
     # `isVisible()` needs a shown ancestor (the window is never shown in
     # these headless tests), so assert the popover's own shown/hidden state
-    # (mirrors `tests/test_editor_floating.py`'s pattern).
+
     win_stylize._lw_picker.show()
     assert not win_stylize._lw_picker.isHidden()
     win_stylize._mode_controller.set_mode(EditorMode.ARRANGE)

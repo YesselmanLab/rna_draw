@@ -125,7 +125,6 @@ class MainWindow(QtWidgets.QMainWindow):
         # The Stylize twin: owns the SelectionCard, the floating popover, and
         # the LW picker (needs `_panel`/`_view`, both built above).
         self._stylize = StylizeActions(self, self._panel, self._view)
-        self._floating = self._stylize.floating
         self._lw_picker = self._stylize.lw_picker
         self._build_color_bar()
         self._wire_mode_controller()
@@ -535,11 +534,9 @@ class MainWindow(QtWidgets.QMainWindow):
             accent = MODE_META[self._mode_controller.current].accent
             app.setStyleSheet(qss_for(name) + mode_accent_qss(accent))
         self._view.set_theme(name)
-        # Restyle the floating popover + color bar + mode switch to match.
+        # Restyle the color bar + LW picker + mode switch to match.
         if hasattr(self, "_color_bar"):
             self._color_bar.apply_theme(name)
-        if hasattr(self, "_floating"):
-            self._floating.apply_theme(name)
         if hasattr(self, "_lw_picker"):
             self._lw_picker.apply_theme(name)
         if hasattr(self, "_mode_switch"):
