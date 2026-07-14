@@ -1,0 +1,327 @@
+"""Visual styling: palette resolution, view knobs, per-region overrides.
+
+Free functions resolve a `StylePreset` to the scene's style dict;
+`StyleMixin` owns the palette/preset/override mutators (never geometry).
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from rna_draw.document import Document
+from rna_draw.parameters import RenderType
+from rna_draw.scene import _rgb_to_hex
+
+# Absolute import: the EXTERNAL `rna_draw.style` module, not this local one.
+from rna_draw.style import StylePreset
+
+if TYPE_CHECKING:
+    # Typing-only: lets mypy resolve `self: ModelState` on mixin methods
+    # below (the standard mypy "mixin classes" pattern) without a runtime
+    # import -- `core` imports this module, not the reverse.
+    from ._typing import ModelState
+
+# Render-type selector strings (panel + preset.extra["render_type"]) mapped to
+# the colorer's `RenderType` enum. "none" means "no scheme -> default fill".
+RENDER_TYPES = {"none": None, "res_type": RenderType.RES_TYPE, "paired": RenderType.PAIRED}
+
+# Base (100%) reference values for the percentage sliders in the style panel.
+# 100% reproduces the historical default look; `view_style` multiplies each base
+# by its stored percent so the scene values below are byte-identical to before
+# when every slider sits at 100%.
+_BASE_EDGE_WIDTH = 1.0
+_BASE_PAIR_WIDTH = 1.6
+_BASE_CROSSING_WIDTH = 1.6
+_BASE_ROUTED_WIDTH = 1.6
+_BASE_BACKBONE_WIDTH = 2.0
+
+# Non-geometry visual knobs that have no home in the canonical `StylePreset`
+# fields. They are carried in `preset.extra["view"]` so they round-trip through
+# `.rnastyle.json` save/load (via the preset's `extra` merge) without inventing
+# a new file format. Sizes are stored as PERCENTAGES of the base defaults above
+# (100% = the historical look); `view_style` converts them to concrete widths /
+# scales. `sphere_scale` is a LIVE DISPLAY scale on the drawn disk radius only --
+# it never touches the layout node_r the overlap checker gates on.
+DEFAULT_VIEW = {
+    "background": "#ffffff",
+    "backbone_color": "#8a8f98",
+    "nt_edge_color": "#2b2f36",
+    "letter_color": "#101418",
+    "routed_style": "dash",  # solid | dash | dot
+    "render_type": "none",  # none | res_type | paired
+    # Overall render STYLE (extensible string): "spheres" = the classic
+    # disk/backbone/pair look; "letters" = the RFview-style colored-letters mode
+    # (letters, gapped backbone, typed pair symbols). Display-only; add more
+    # style strings here as they are implemented.
+    "render_style": "spheres",  # spheres | letters
+    "data_palette": "viridis",  # SHAPE/data colormap name (persisted; see report)
+    # Percentage size sliders (100% = base default). Display-only, no relayout.
+    "sphere_pct": 100,  # drawn disk radius as % of layout node_r
+    "letter_pct": 100,  # letter font size as % (maps to letter_scale)
+    "edge_pct": 100,  # nucleotide outline width
+    "pair_pct": 100,  # base-pair line width
+    "backbone_pct": 100,  # backbone line width
+    "routed_pct": 100,  # PK routed line width
+    "show_spheres": True,  # draw the nucleotide disks at all
+}
+
+
+def _bond_type(a: str, b: str) -> str:
+    """Classify a base pair by its two bases into a drawn ``bond`` type.
+
+    Normalizes ``T -> U`` and uppercases; returns one of ``"gc"`` ({G,C}),
+    ``"au"`` ({A,U}), ``"gu"`` ({G,U}), or ``"other"`` (any non-canonical
+    combination, or a blank/unknown base at either position). Purely a
+    display classification -- it drives which pair SYMBOL the letters render
+    style draws (=, -, wobble, LW placeholder); it never affects geometry.
+    """
+    a = (a or "").upper().replace("T", "U").strip()
+    b = (b or "").upper().replace("T", "U").strip()
+    if a not in ("A", "C", "G", "U") or b not in ("A", "C", "G", "U"):
+        return "other"
+    pair = {a, b}
+    if pair == {"G", "C"}:
+        return "gc"
+    if pair == {"A", "U"}:
+        return "au"
+    if pair == {"G", "U"}:
+        return "gu"
+    return "other"
+
+
+def _resolve_rgb(value, palette: dict) -> list[float]:
+    """Resolve a color spec to an ``[r, g, b]`` 0..1 triple.
+
+    Accepts a ``#rrggbb`` hex string, a single-letter palette key (looked up
+    in ``palette``), or an existing ``[r, g, b]`` triple.
+    """
+    if isinstance(value, str):
+        if value.startswith("#") and len(value) >= 7:
+            v = value.lstrip("#")
+            return [int(v[i : i + 2], 16) / 255.0 for i in (0, 2, 4)]
+        if value in palette:
+            return list(palette[value])
+    elif isinstance(value, (list, tuple)) and len(value) >= 3:
+        return [float(c) for c in value[:3]]
+    return [0.588, 0.588, 0.588]
+
+
+def _resolve_color(value, palette: dict) -> str:
+    """Resolve a color spec (hex, palette key, or rgb triple) to ``#rrggbb``."""
+    return _rgb_to_hex(_resolve_rgb(value, palette))
+
+
+def view_style(preset: StylePreset) -> dict:
+    """Resolve a `StylePreset` into the flat, Qt-free style dict the scene carries.
+
+    Every color is a ``#rrggbb`` string and every size a float, so the value
+    is pure data (no toolkit types) and lands directly in `Scene`'s ``style``
+    block. Connector colors are resolved through the preset palette (a
+    single-letter key) or taken verbatim if the panel wrote a hex string.
+    """
+    view = dict(DEFAULT_VIEW)
+    view.update(preset.extra.get("view", {}))
+    palette = preset.palette
+    ld = preset.layout_defaults
+    cc = preset.connector_colors
+
+    def _pct(key: str) -> float:
+        """Stored percentage for `key` as a 0..1+ multiplier (100 -> 1.0)."""
+        return float(view.get(key, 100)) / 100.0
+
+    return {
+        "background": view["background"],
+        "backbone_color": view["backbone_color"],
+        "backbone_width": _BASE_BACKBONE_WIDTH * _pct("backbone_pct"),
+        "default_fill": _resolve_color(preset.default_color, palette),
+        "nt_edge_color": view["nt_edge_color"],
+        "nt_edge_width": _BASE_EDGE_WIDTH * _pct("edge_pct"),
+        "show_letters": bool(ld.render_in_letters),
+        "show_spheres": bool(view.get("show_spheres", True)),
+        # Live DISPLAY scale on the drawn disk radius only (not a relayout): the
+        # scene draws node_r * sphere_scale, decoupled from the layout node_r the
+        # overlap checker gates on. A big visual sphere may look overlapping while
+        # the layout is clean -- that is cosmetic and correct.
+        "sphere_scale": _pct("sphere_pct"),
+        "letter_scale": _pct("letter_pct"),
+        "letter_color": view["letter_color"],
+        "pair_color": _resolve_color(cc.get("nested_pair", "e"), palette),
+        "pair_width": _BASE_PAIR_WIDTH * _pct("pair_pct"),
+        "crossing_color": _resolve_color(cc.get("pk_connector", "o"), palette),
+        "crossing_width": _BASE_CROSSING_WIDTH,
+        "routed_color": _resolve_color(cc.get("pk_line", "r"), palette),
+        "routed_width": _BASE_ROUTED_WIDTH * _pct("routed_pct"),
+        "routed_style": view["routed_style"],
+        # Overall render style ("spheres" | "letters"); a plain string so more
+        # styles can be added without touching the value model.
+        "render_style": view.get("render_style", "spheres"),
+    }
+
+
+class StyleMixin:
+    """`EditorModel` mixin: palette/preset, sequence labels, per-nt overrides."""
+
+    @property
+    def preset(self: ModelState) -> StylePreset:
+        """The live `StylePreset` driving this model's rendering."""
+        return self._preset
+
+    def set_style(self: ModelState, preset: StylePreset) -> None:
+        """Adopt a new style preset and recompute per-residue fills.
+
+        This is a pure VISUAL update: it never touches coordinates, so it
+        cannot introduce an overlap (nothing to re-check). GEOMETRY changes
+        (node_r, spacing) must go through `relayout`, never here -- silently
+        rescaling stored coordinates is the B3 violation this split avoids.
+        Node radius shown on disks stays at the layout's gated `node_r`, so a
+        bigger-disk request is a relayout, not a here-and-now resize.
+        """
+        self._preset = preset
+        self._recompute_colors()
+
+    def restyle(self: ModelState) -> None:
+        """Recompute fills from the current preset (after mutating it in place)."""
+        self._recompute_colors()
+
+    def _recompute_colors(self: ModelState) -> None:
+        """Recompute per-residue RGB fills via the shared colorer + preset palette.
+
+        Reuses `colorer.Colorer.get_rgb_colors` verbatim -- the same
+        `color_str > data > render_type > default` precedence the library
+        uses everywhere -- so this never forks the coloring logic. The preset
+        palette is applied by scoping the colorer's module `COLORS` table to
+        the preset's palette for the duration of the call (restype/paired
+        schemes read that table), then restoring it.
+        """
+        n = len(self._x)
+        if n == 0:
+            self._colors = None
+            return
+        from rna_draw import colorer as _colorer
+
+        preset = self._preset
+        view = {**DEFAULT_VIEW, **preset.extra.get("view", {})}
+        render_type = RENDER_TYPES.get(view.get("render_type", "none"))
+        # colorer needs seq/ss of matching length; synthesize placeholders when
+        # absent (labels still come from the real seq, so this only feeds color).
+        seq = self._seq if self._seq is not None else "N" * n
+        ss = self._ss if self._ss is not None else "." * n
+        default_rgb = _resolve_rgb(preset.default_color, preset.palette)
+
+        saved = dict(_colorer.COLORS)
+        try:
+            for key, rgb in preset.palette.items():
+                if len(key) == 1:
+                    _colorer.COLORS[key] = list(rgb)
+            self._colors = _colorer.Colorer().get_rgb_colors(
+                seq, ss, render_type=render_type, default_color=default_rgb
+            )
+        finally:
+            _colorer.COLORS.clear()
+            _colorer.COLORS.update(saved)
+
+    def set_sequence(self: ModelState, seq: str) -> str:
+        """Update the per-nucleotide sequence labels WITHOUT moving coordinates.
+
+        Pure relabel/recolor: the geometry is untouched (no relayout, no
+        re-check needed -- letters and fills can never introduce an overlap).
+        The sequence is uppercased, whitespace-stripped, then padded with
+        spaces or truncated so its length matches the structure's; a
+        human-readable note is returned when that adjustment happened (empty
+        string otherwise) so the caller can surface it non-blockingly.
+
+        When a non-empty sequence is applied, letters are turned on so the
+        labels are visible; the scene fills are recomputed so an active
+        ``res_type``/``paired`` scheme repaints from the new sequence.
+
+        Args:
+            seq: The raw sequence text (any letters kept; case-normalized).
+
+        Returns:
+            A note string describing any length adjustment, or ``""``.
+        """
+        n = len(self._x)
+        cleaned = "".join(ch for ch in (seq or "").upper() if not ch.isspace())
+        note = ""
+        if n and len(cleaned) != n:
+            note = (
+                f"sequence length {len(cleaned)} != structure length {n}; "
+                f"{'truncated' if len(cleaned) > n else 'padded'} to fit"
+            )
+            cleaned = cleaned[:n] if len(cleaned) > n else cleaned + " " * (n - len(cleaned))
+        self._seq: str | None = cleaned
+        if cleaned.strip():
+            self._preset.layout_defaults.render_in_letters = True
+        self._recompute_colors()
+        return note
+
+    def apply_color_to_selection(self: ModelState, hex_color: str) -> None:
+        """Recolor every currently-selected nucleotide with ``hex_color``.
+
+        Sets a per-nt color OVERRIDE for each index in `sel_indices`. The
+        override wins over the scheme/style fill in `scene()` (highest
+        precedence); it is layered on top of the colorer output, never forking
+        the coloring logic. Purely visual -- no coordinate is touched, so there
+        is nothing to re-check (the never-silent contract is unaffected).
+        """
+        for i in self._sel_indices:
+            self._color_overrides[int(i)] = hex_color
+
+    def clear_color_on_selection(self: ModelState) -> None:
+        """Drop any color override on the currently-selected nucleotides.
+
+        Those nts revert to their scheme/style fill (the colorer output).
+        """
+        for i in self._sel_indices:
+            self._color_overrides.pop(int(i), None)
+
+    def clear_all_overrides(self: ModelState) -> None:
+        """Remove every per-nt color override (whole structure)."""
+        self._color_overrides: dict[int, str] = {}
+
+    def highlight_selection(self: ModelState, hex_color: str) -> None:
+        """Add a persistent highlight halo over the currently-selected region.
+
+        Appends a ``{indices, color}`` highlight for `sel_indices`; the scene
+        emits it in a ``highlights`` list and the view draws a translucent halo
+        behind those disks. Distinct from a color override (emphasis, not a
+        repaint) and from the transient teal selection tint. No-op when nothing
+        is selected.
+        """
+        if self._sel_indices:
+            self._highlights.append({"indices": sorted(self._sel_indices), "color": hex_color})
+
+    def clear_highlights(self: ModelState) -> None:
+        """Remove every persistent highlight."""
+        self._highlights: list[dict] = []
+
+    def remove_highlight(self: ModelState, index: int) -> None:
+        """Remove the highlight at ``index`` in insertion order (no-op if out of range)."""
+        if 0 <= index < len(self._highlights):
+            del self._highlights[index]
+
+    @property
+    def color_overrides(self: ModelState) -> dict[int, str]:
+        """A copy of the per-nt color overrides (index -> ``#rrggbb``)."""
+        return dict(self._color_overrides)
+
+    @property
+    def highlights(self: ModelState) -> list[dict]:
+        """A copy of the persistent highlights (``{indices, color}``)."""
+        return [{"indices": list(h["indices"]), "color": h["color"]} for h in self._highlights]
+
+    def _restore_region_styling(self: ModelState, doc: Document) -> None:
+        """Restore color overrides + highlights from a Document's `extra` band."""
+        self._color_overrides = {}
+        for key, value in (doc.extra.get("color_overrides") or {}).items():
+            try:
+                self._color_overrides[int(key)] = str(value)
+            except (TypeError, ValueError):
+                continue
+        self._highlights = []
+        for h in doc.extra.get("highlights") or []:
+            try:
+                indices = [int(i) for i in h.get("indices", [])]
+            except (TypeError, ValueError, AttributeError):
+                continue
+            self._highlights.append({"indices": indices, "color": str(h.get("color", "#ffff00"))})
