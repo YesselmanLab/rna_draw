@@ -12,10 +12,11 @@ from __future__ import annotations
 from PySide6 import QtCore, QtWidgets
 
 from .collapsible import CollapsibleSection, advanced_disclosure_label
+from .modes import MODE_META, EditorMode
 
-#: Build's own accent (matches `modes.MODE_META[EditorMode.BUILD].accent`); a
-#: bare literal here avoids a `modes` import purely for one disclosure label.
-_ACCENT = "#f0a94c"
+#: Build's accent, taken from the single source of truth (`modes.MODE_META`) so
+#: it cannot drift. `modes` imports only QtCore, so there is no cycle.
+_ACCENT = MODE_META[EditorMode.BUILD].accent
 
 _EXPANDING_FIXED = (
     QtWidgets.QSizePolicy.Policy.Expanding,

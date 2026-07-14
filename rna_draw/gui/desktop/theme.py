@@ -334,13 +334,16 @@ def mode_accent_qss(accent: str) -> str:
     the CURRENT MODE's color rather than the fixed theme accent.
 
     Appended after the base theme stylesheet (see `MainWindow._apply_mode`):
-    slider handles/fill, checked checkboxes, and the checked mode-switch
-    segment all repaint in `accent` -- purely cosmetic, no behavior change.
+    slider handles/fill, checked checkboxes, the checked mode-switch segment,
+    the primary action button, and a checked segmented-control button all
+    repaint in `accent` -- purely cosmetic, no behavior change.
     """
     return f"""
 QSlider::sub-page:horizontal {{ background: {accent}; }}
 QSlider::handle:horizontal {{ background: {accent}; }}
 QCheckBox::indicator:checked {{ background: {accent}; border: 1px solid {accent}; }}
+QPushButton#primaryButton {{ background: {accent}; border-color: {accent}; color: #0a0d0c; }}
+QPushButton#segButton:checked {{ border-color: {accent}; color: {accent}; }}
 """
 
 

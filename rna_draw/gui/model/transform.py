@@ -1,10 +1,13 @@
-"""Rigid moves (rotate/translate/move-residue) and the never-silent contract.
+"""Rigid moves (rotate/translate/move-residue/flip/nudge/reset) and the
+never-silent contract.
 
 `_commit`/`_scaled_params`/`_overlap_indices` are the SINGLE home of the
 never-silent contract for committed moves: every commit re-checks in-process
 via the REAL native overlap kernel (`rna_draw.overlap_native.check_overlaps_native`)
 at the layout's own SCALED `node_r`. `history.HistoryMixin._restore_state`
 keeps its OWN separate re-check for restored states -- do not consolidate.
+The whole-DRAWING rigid ops (`flip_drawing`, `orient_layout`) live in the
+sibling `arrange.LayoutOpsMixin` instead of here -- see that module.
 """
 
 from __future__ import annotations
@@ -19,7 +22,8 @@ from rna_draw.layout.postpass import rotate_range, translate_range, witness_nucl
 from rna_draw.overlap import OverlapParams, check_overlaps
 from rna_draw.overlap_native import check_overlaps_native
 
-from .constants import _TARGET_NODE_R, _normalize_pi
+from .constants import _TARGET_NODE_R, NUDGE_FRACTION, _normalize_pi
+from .geometry import reflect_indices, translate_indices
 
 if TYPE_CHECKING:
     # Typing-only: lets mypy resolve `self: ModelState` on mixin methods
@@ -148,6 +152,110 @@ class TransformMixin:
         nx, ny = list(self._x), list(self._y)
         nx[index], ny[index] = float(x), float(y)
         return self._commit(nx, ny)
+
+    def _set_baseline(self: ModelState) -> None:
+        """Snapshot the current coords as the "as laid out" baseline.
+
+        `reset_selection` splices this back in for exactly the selected
+        indices. Called at every point geometry is authored wholesale
+        (`from_ss`/`relayout`/`_adopt_document`) -- see `io.py`.
+        """
+        self._base_x = list(self._x)
+        self._base_y = list(self._y)
+
+    def nudge_step(self: ModelState) -> float:
+        """Fine-move distance, in engine units, for one `nudge_selection` call."""
+        return self._node_r * NUDGE_FRACTION
+
+    def can_flip(self: ModelState) -> bool:
+        """True iff mirroring the current selection cannot be forced to cross.
+
+        A reflection of an INTERIOR helix slice necessarily drags its two
+        flanking backbone bonds across the mirror axis (a real crossing --
+        see `flip_selection`'s docstring); this is True only for a HELIX
+        selection (a pivot is armed) whose slice touches a chain end
+        (`start == 0` or `end == n - 1`, just one flanking bond, provably
+        clean). Elsewhere the panel should disable Flip and offer
+        `flip_drawing` instead.
+        """
+        if (
+            self._sel_kind != "helix"
+            or self._pivot is None
+            or self._sel_start is None
+            or self._sel_end is None
+        ):
+            return False
+        return self._sel_start == 0 or self._sel_end == len(self._x) - 1
+
+    def flip_selection(self: ModelState) -> Result:
+        """Mirror the selected helix slice across its junction axis.
+
+        The axis is the line through the pivot (`_pivot`, the parent-loop
+        center) and the slice's base-pair midpoint. HONEST: for a
+        doubly-attached (interior) helix this reflection is topologically
+        forced to cross the two flanking backbone bonds at the junction, so
+        the commit is FLAGGED -- this is never silently reported clean, by
+        design. Callers should gate the control on `can_flip()` and offer
+        `flip_drawing` instead when it is False. A no-op (returning the
+        current verdict unchanged) without an armed helix selection, or when
+        the pivot coincides with the midpoint (a degenerate axis).
+        """
+        if self._sel_start is None or self._sel_end is None or self._pivot is None:
+            return Result(self._flagged, list(self._overlaps))
+        cx, cy = self._pivot
+        mx = (self._x[self._sel_start] + self._x[self._sel_end]) / 2.0
+        my = (self._y[self._sel_start] + self._y[self._sel_end]) / 2.0
+        if mx == cx and my == cy:
+            return Result(self._flagged, list(self._overlaps))
+        indices = range(self._sel_start, self._sel_end + 1)
+        nx, ny = reflect_indices(self._x, self._y, indices, cx, cy, mx - cx, my - cy)
+        return self._commit(nx, ny)
+
+    def nudge_selection(self: ModelState, dx: float, dy: float) -> Result:
+        """Rigidly translate every selected index by `(dx, dy)` (engine space, y-up).
+
+        Args:
+            dx: Translation along engine x.
+            dy: Translation along engine y.
+
+        Returns:
+            A `Result` reflecting the native checker's verdict. A no-op
+            (current verdict unchanged) with nothing selected.
+        """
+        if not self._sel_indices:
+            return Result(self._flagged, list(self._overlaps))
+        nx, ny = translate_indices(self._x, self._y, self._sel_indices, dx, dy)
+        return self._commit(nx, ny)
+
+    def can_reset(self: ModelState) -> bool:
+        """True iff a baseline exists, matches the live length, and something's selected."""
+        return bool(self._base_x) and len(self._base_x) == len(self._x) and bool(self._sel_indices)
+
+    def reset_selection(self: ModelState) -> Result:
+        """Restore the BASELINE coordinates for exactly the selected indices.
+
+        Nothing else moves -- an Arrange op must never move geometry the
+        user did not select, so the parent loop's redistributed spacing (if
+        any) is deliberately left as-is. Re-arms the rotation clamp when a
+        helix is selected, so a subsequent drag measures its band from the
+        restored pose. A no-op (current verdict unchanged) when
+        `can_reset()` is False.
+        """
+        if not self.can_reset():
+            return Result(self._flagged, list(self._overlaps))
+        nx, ny = list(self._x), list(self._y)
+        for i in self._sel_indices:
+            nx[i] = self._base_x[i]
+            ny[i] = self._base_y[i]
+        result = self._commit(nx, ny)
+        if (
+            self._sel_kind == "helix"
+            and self._sel_start is not None
+            and self._sel_end is not None
+            and self._pivot is not None
+        ):
+            self._arm_rotation_clamp(self._sel_start, self._sel_end, self._pivot, self._sel_loop)
+        return result
 
     def _commit(self: ModelState, nx: list[float], ny: list[float]) -> Result:
         """Commit new coordinates after the never-silent native re-check.

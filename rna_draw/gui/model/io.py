@@ -110,6 +110,7 @@ class DocumentIOMixin:
         # Honest initial verdict from the real checker.
         model._flagged = bool(result.flagged) or len(model._overlap_indices()) > 0
         model._overlaps = model._overlap_indices() if model._flagged else []
+        model._set_baseline()
         return cast("EditorModel", model)
 
     def to_document(self: ModelState, name: str | None = None) -> Document:
@@ -220,6 +221,7 @@ class DocumentIOMixin:
             self._overlaps = list(fresh._overlaps)
             self._recompute_colors()
             self._load_note = ""
+            self._set_baseline()
             return ""
 
         xs = [float(px) for px, _ in layout.coords]
@@ -240,6 +242,7 @@ class DocumentIOMixin:
         self._flagged = not clean
         self._overlaps = self._overlap_indices() if not clean else []
         self._load_note = "" if clean else _load_overlap_note(report, dirty)
+        self._set_baseline()
         return self._load_note
 
     def relayout(self: ModelState, preset: StylePreset | None = None) -> Result:
@@ -279,4 +282,5 @@ class DocumentIOMixin:
         self._recompute_colors()
         self._flagged = bool(result.flagged) or len(self._overlap_indices()) > 0
         self._overlaps = self._overlap_indices() if self._flagged else []
+        self._set_baseline()
         return Result(self._flagged, list(self._overlaps))

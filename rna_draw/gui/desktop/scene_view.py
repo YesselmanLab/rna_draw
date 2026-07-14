@@ -516,7 +516,17 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
 
         Pure visual: overlap tinting is re-evaluated from the flags, but the
         geometry and the never-silent overlap COMPUTATION are untouched.
+
+        DISARMS any in-flight gesture first. A mode switch arrives through here,
+        and `mouseMoveEvent` only tests `_rotating` / `_drag_residue is not None`
+        -- it re-checks neither the mode nor the flags. So an armed gesture that
+        outlived a switch could keep dragging under a mode that forbids it. Not
+        reachable today (every left-press re-enters `_select_at`, which clears
+        `_drag_residue`, and the canvas holds the mouse grab), but it becomes
+        reachable the moment a mode gets a keyboard shortcut.
         """
+        self._rotating = False
+        self._drag_residue = None
         self._options = options
         self._rebuild()
 

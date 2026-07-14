@@ -19,6 +19,7 @@ from rna_draw.document import Document
 from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel
 from rna_draw.io_formats import OPEN_FILTER, parse_structure_file
 
+from .arrange_actions import ArrangeActions
 from .arrange_panel import ArrangePanel
 from .build_panel import BuildPanel
 from .collapsible import CollapsibleSection
@@ -117,6 +118,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._build_file_menu()
         self._build_edit_menu()
         self._build_left_panel()
+        # Arrange's Move&rotate/Layout-template handlers + arrow-key nudge
+        # shortcuts (needs `_view` and `_arrange_panel`, both built above).
+        self._arrange_actions = ArrangeActions(self, self._arrange_panel, self._view)
         self._wire_mode_controller()
         self._build_statusbar()
         self._build_floating_panel()
@@ -844,9 +848,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._panel.load_preset(model.preset)
         finally:
             self._syncing = False
-        self._engine_label.setText(
-            f"{len(model.scene()['nucleotides'])} nt  |  engine: {model.engine_name}"
-        )
+        self._refresh_engine_label()
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
         if model.load_note:
             self.statusBar().showMessage(model.load_note, 8000)
@@ -948,9 +950,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._model.push_undo()
         result = self._model.relayout(self._panel.preset())
         self._view.set_model(self._model)
-        self._engine_label.setText(
-            f"{len(self._model.scene()['nucleotides'])} nt  |  engine: {self._model.engine_name}"
-        )
+        self._refresh_engine_label()
         self._on_overlap(result.flagged, len(result.overlaps))
 
     # -- undo / redo --------------------------------------------------------
@@ -989,10 +989,16 @@ class MainWindow(QtWidgets.QMainWindow):
             self._syncing = False
         self._update_selection_styling()
         self._update_floating_panel()
-        self._engine_label.setText(
-            f"{len(model.scene()['nucleotides'])} nt  |  engine: {model.engine_name}"
-        )
+        self._refresh_engine_label()
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
+
+    def _refresh_engine_label(self) -> None:
+        """Update the status bar's "N nt | engine: X" readout from `_model`."""
+        if self._model is None:
+            return
+        self._engine_label.setText(
+            f"{len(self._model.scene()['nucleotides'])} nt  |  engine: {self._model.engine_name}"
+        )
 
     def _sync_edit_actions(self) -> None:
         """Enable/disable Undo/Redo from the model's history depth."""
@@ -1010,6 +1016,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._overlap_label.setText("No helix selected")
         else:
             self._on_overlap(self._model.flagged, len(self._model.scene()["overlaps"]))
+        self._arrange_actions.sync_capabilities()
 
     def _on_overlap(self, flagged: bool, count: int) -> None:
         if flagged:

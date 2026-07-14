@@ -18,7 +18,7 @@ import pytest
 
 PySide6 = pytest.importorskip("PySide6")
 
-from PySide6 import QtWidgets  # noqa: E402
+from PySide6 import QtCore, QtWidgets  # noqa: E402
 
 from rna_draw.gui.desktop.app import build_app  # noqa: E402
 from rna_draw.gui.desktop.mode_switch import ModeSwitch  # noqa: E402
@@ -220,3 +220,97 @@ def test_hint_never_advertises_a_gesture_the_mode_forbids(win):
         meta = MODE_META[mode]
         if not meta.allow_rotate:
             assert "rotate" not in meta.hint.lower(), f"{meta.key} forbids rotate"
+
+
+# -- the gates must be HONORED, not merely plumbed ---------------------------
+#
+# A review mutation-proved the original suite hollow: deleting `allow_rotate`,
+# `allow_box_select`, or `allow_residue_drag` from `scene_view` left every GUI
+# test green, because the tests only asserted that `_apply_mode` COPIES the flags
+# onto EditorOptions -- never that the canvas OBEYS them. (Those modules were at
+# 100% line coverage the whole time: coverage sees lines executed, not assertions
+# missing.) These tests drive REAL mouse events and assert on GEOMETRY, so each
+# one fails if its gate is removed.
+
+
+def _mouse(view, kind, scene_pt):
+    """Dispatch a synthetic mouse event whose position maps to `scene_pt`."""
+    from PySide6 import QtGui
+
+    vpt = QtCore.QPointF(view.mapFromScene(scene_pt))
+    type_ = {
+        "press": QtCore.QEvent.Type.MouseButtonPress,
+        "move": QtCore.QEvent.Type.MouseMove,
+        "release": QtCore.QEvent.Type.MouseButtonRelease,
+    }[kind]
+    btn = QtCore.Qt.MouseButton.LeftButton if kind != "move" else QtCore.Qt.MouseButton.NoButton
+    ev = QtGui.QMouseEvent(
+        type_, vpt, btn, QtCore.Qt.MouseButton.LeftButton, QtCore.Qt.KeyboardModifier.NoModifier
+    )
+    getattr(view, f"mouse{kind.capitalize()}Event")(ev)
+
+
+def _nt_pt(view, idx):
+    return view._scene.nt_positions()[idx]
+
+
+def _drag(view, from_idx, dx=60.0, dy=60.0):
+    """Press on nucleotide `from_idx`, drag by (dx, dy), release."""
+    start = _nt_pt(view, from_idx)
+    _mouse(view, "press", start)
+    _mouse(view, "move", QtCore.QPointF(start.x() + dx, start.y() + dy))
+    _mouse(view, "release", QtCore.QPointF(start.x() + dx, start.y() + dy))
+
+
+def test_stylize_drag_on_helix_cannot_rotate(win):
+    """allow_rotate=False: a real press+drag in Stylize must not move geometry."""
+    win._mode_controller.set_mode(EditorMode.ARRANGE)
+    win._view._select_at(8)  # a helix is selected (pivot armed)
+    win._mode_controller.set_mode(EditorMode.STYLIZE)
+
+    before_x = list(win._model._x)
+    before_y = list(win._model._y)
+    _drag(win._view, 8)
+    assert win._view._rotating is False
+    assert list(win._model._x) == before_x  # fails if allow_rotate gate is deleted
+    assert list(win._model._y) == before_y
+
+
+def test_stylize_drag_on_empty_space_cannot_marquee(win):
+    """allow_box_select=False: an empty-space drag in Stylize starts no marquee."""
+    win._mode_controller.set_mode(EditorMode.STYLIZE)
+    view = win._view
+    far = QtCore.QPointF(_nt_pt(view, 0).x() + 4000, _nt_pt(view, 0).y() + 4000)
+    _mouse(view, "press", far)
+    _mouse(view, "move", QtCore.QPointF(far.x() + 80, far.y() + 80))
+    assert view._sel_rect is None  # fails if allow_box_select gate is deleted
+    _mouse(view, "release", QtCore.QPointF(far.x() + 80, far.y() + 80))
+
+
+def test_build_drag_on_residue_cannot_move_it(win):
+    """allow_residue_drag=False: Build is the ONLY mode where that flag is the
+    sole guard (select_for_style_only is False there), and it was untested."""
+    win._mode_controller.set_mode(EditorMode.ARRANGE)
+    win._arrange_panel.gran_combo.setCurrentText("Residue")
+    win._mode_controller.set_mode(EditorMode.BUILD)
+
+    before_x = list(win._model._x)
+    before_y = list(win._model._y)
+    _drag(win._view, 8)
+    assert win._view._drag_residue is None  # fails if the gate is deleted
+    assert list(win._model._x) == before_x
+    assert list(win._model._y) == before_y
+
+
+def test_arrange_drag_on_helix_DOES_rotate(win):
+    """Positive control: the same gesture in Arrange must actually move geometry.
+
+    Without this, the three tests above would also pass on a canvas that simply
+    never moves anything.
+    """
+    win._mode_controller.set_mode(EditorMode.ARRANGE)
+    win._arrange_panel.gran_combo.setCurrentText("Helix")
+    win._view._select_at(8)
+    before_x = list(win._model._x)
+    _drag(win._view, 8)
+    assert list(win._model._x) != before_x

@@ -40,6 +40,8 @@ class HistoryMixin:
         return {
             "x": list(self._x),
             "y": list(self._y),
+            "base_x": list(self._base_x),
+            "base_y": list(self._base_y),
             "node_r": self._node_r,
             "pair_map": list(self._pair_map),
             "ss": self._ss,
@@ -64,6 +66,8 @@ class HistoryMixin:
         """
         self._x = list(state["x"])
         self._y = list(state["y"])
+        self._base_x = list(state["base_x"])
+        self._base_y = list(state["base_y"])
         self._node_r = float(state["node_r"])
         self._pair_map = list(state["pair_map"])
         self._ss = state["ss"]

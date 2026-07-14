@@ -26,6 +26,7 @@ from rna_draw.scene import build_scene
 # Absolute import: the EXTERNAL `rna_draw.style` module, not the local one below.
 from rna_draw.style import StylePreset, default_preset
 
+from .arrange import LayoutOpsMixin
 from .constants import _TARGET_NODE_R, DEMO_SEQ, DEMO_SS, MAX_HELIX_ROTATION
 from .history import HistoryMixin
 from .io import DocumentIOMixin
@@ -34,7 +35,9 @@ from .style import DEFAULT_VIEW, RENDER_TYPES, StyleMixin, _bond_type, view_styl
 from .transform import Result, TransformMixin
 
 
-class EditorModel(StyleMixin, HistoryMixin, SelectionMixin, TransformMixin, DocumentIOMixin):
+class EditorModel(
+    StyleMixin, HistoryMixin, SelectionMixin, TransformMixin, LayoutOpsMixin, DocumentIOMixin
+):
     """Authoritative click-to-select, rotate/translate RNA-helix editor.
 
     Pure logic, no Qt import. Holds engine-space coordinates plus the
@@ -45,6 +48,10 @@ class EditorModel(StyleMixin, HistoryMixin, SelectionMixin, TransformMixin, Docu
     def __init__(self) -> None:
         self._x: list[float] = []
         self._y: list[float] = []
+        # The "as laid out" baseline `reset_selection` splices back in for
+        # exactly the selected indices; see `transform._set_baseline`.
+        self._base_x: list[float] = []
+        self._base_y: list[float] = []
         self._node_r: float = _TARGET_NODE_R
         self._pair_map: list[int] = []
         self._ss: str | None = None

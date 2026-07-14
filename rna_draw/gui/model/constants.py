@@ -23,6 +23,17 @@ MAX_HELIX_ROTATION = math.radians(120.0)
 # anchor on the parent loop, so the clamp stops just short of a collision.
 _NEIGHBOR_MARGIN = math.radians(8.0)
 
+# Nudge step, as a fraction of the layout's node_r (~2.5 engine units at the
+# default node_r=10.0) -- fine enough to inch a selection clear of a neighbour
+# without a mouse-drag.
+NUDGE_FRACTION = 0.25
+
+# "Layout template" options the Arrange panel's segmented control offers
+# (`transform.TransformMixin.orient_layout` / `arrange.LayoutOpsMixin`):
+# rigid whole-drawing rotations onto an axis, NOT a re-layout -- the engines
+# have no orientation mode (see `orient_layout`'s docstring).
+LAYOUT_TEMPLATES = ("radial", "horizontal", "vertical")
+
 
 def _normalize_pi(angle: float) -> float:
     """Wrap an angle to the half-open interval ``(-pi, pi]``."""

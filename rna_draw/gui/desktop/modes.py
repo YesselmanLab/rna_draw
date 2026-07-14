@@ -75,7 +75,11 @@ MODE_META: dict[EditorMode, ModeMeta] = {
         title="Arrange",
         role="arrange the layout",
         accent="#2bd4c2",
-        hint="Click a helix to select it, then drag it to rotate about its junction.",
+        # Kept SHORT: the status bar truncates. It must also stay true at every
+        # selection scope -- rotate only fires at Helix scope, free-drag only at
+        # Residue scope, so the hint names both rather than promising either
+        # unconditionally. (The fuller Flip/Nudge/Reset copy lives in the panel.)
+        hint="Drag a helix to rotate it about its junction; drag a residue to move it.",
         allow_rotate=True,
         allow_box_select=True,
         allow_residue_drag=True,
