@@ -116,8 +116,11 @@ def test_qt_window_constructs_headless():
     app, window = build_app(argv=[])
     assert app is not None
     window.show()
-    # the central view built a scene from the demo structure
-    view = window.centralWidget()
+    # The central widget is a ROW (canvas + the reactivity legend beside it), so
+    # the view is no longer the central widget itself. The legend used to float
+    # OVER the canvas, where it occluded the drawing.
+    view = window._view
+    assert window.centralWidget().isAncestorOf(view)
     scene = view.scene()
     assert len(scene.items()) > 0
     # selecting a helix through the view stores its junction pivot (no handle)

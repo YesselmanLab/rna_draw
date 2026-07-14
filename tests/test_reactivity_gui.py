@@ -313,3 +313,37 @@ class TestReactivityDefaultsAndLegend:
         # the bar must show the USER's clamp, which is what the colorer normalizes to
         assert win._color_bar._vmin == 0.2
         assert win._color_bar._vmax == 0.8
+
+
+class TestColorBarNeverOccludesTheCanvas:
+    """The legend sits BESIDE the drawing, never on top of it.
+
+    It used to be a child of the viewport pinned to the right edge, so `fit`
+    (which fills the whole viewport, knowing nothing of the overlay) laid the
+    drawing out UNDERNEATH it and residues vanished behind the legend.
+    """
+
+    def test_color_bar_is_a_sibling_of_the_view_not_a_child(self, app_window) -> None:
+        _, win = app_window
+        assert not win._view.isAncestorOf(win._color_bar)
+        assert win.centralWidget().isAncestorOf(win._color_bar)
+        assert win.centralWidget().isAncestorOf(win._view)
+
+    def test_showing_the_bar_shrinks_the_canvas_instead_of_covering_it(
+        self, app_window, tmp_path
+    ) -> None:
+        _, win = app_window
+        win.resize(1100, 800)
+        win.show()
+        n = len(win._model._x)
+        f = tmp_path / "r.shape"
+        f.write_text("".join(f"{i}\t{i / n:.3f}\n" for i in range(1, n + 1)))
+
+        wide = win._view.width()
+        win._model.load_reactivity_file(str(f))
+        win._panel.set_view_values({"data_overlay": True})
+        win.centralWidget().layout().activate()
+
+        assert not win._color_bar.isHidden()
+        assert win._view.width() < wide  # the canvas gave up room, it wasn't covered
+        assert not win._view.geometry().intersects(win._color_bar.geometry())

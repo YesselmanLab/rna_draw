@@ -110,8 +110,11 @@ class MainWindow(QtWidgets.QMainWindow):
         # wired to the mode PAGES once `_build_left_panel` creates them.
         self._mode_controller = ModeController()
 
+        # NOTE: the view is NOT made the central widget here. `_build_color_bar`
+        # wraps it in a row alongside the legend and sets THAT as central.
+        # Calling `setCentralWidget` twice would DELETE the first widget (Qt
+        # takes ownership), destroying the view out from under everything.
         self._view = RnaGraphicsView()
-        self.setCentralWidget(self._view)
         self._view.selectionChanged.connect(self._on_selection)
         self._view.overlapChanged.connect(self._on_overlap)
 
@@ -591,14 +594,25 @@ class MainWindow(QtWidgets.QMainWindow):
         self._mode_status_lbl.setStyleSheet(f"color:{meta.accent}; font-weight:700;")
 
     def _build_color_bar(self) -> None:
-        """The reactivity legend hovering over the canvas's right edge.
+        """The reactivity legend, mounted BESIDE the canvas (never over it).
 
-        Shown only while an overlay is actually drawn (`_refresh_color_bar`);
-        unrelated to the Stylize card/floating-popover/LW-picker group, which
-        `StylizeActions` owns instead (built just before this, in `__init__`).
+        It used to float over the viewport's right edge, where it OCCLUDED the
+        drawing: `fit` fills the whole viewport and knew nothing of the legend
+        sitting on part of it, so residues disappeared behind it. As a layout
+        sibling it simply cannot overlap, and no framing call needs a special
+        case. Shown only while an overlay is actually drawn
+        (`_refresh_color_bar`).
         """
-        self._color_bar = ReactivityColorBar(self._view.viewport())
+        self._color_bar = ReactivityColorBar()
         self._color_bar.apply_theme(self._theme_name)
+
+        canvas = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(canvas)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        row.addWidget(self._view, 1)
+        row.addWidget(self._color_bar, 0)
+        self.setCentralWidget(canvas)
 
     # -- actions ------------------------------------------------------------
 

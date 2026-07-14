@@ -41,16 +41,24 @@ _NO_DATA = QtGui.QColor(150, 150, 150)
 class ReactivityColorBar(QtWidgets.QWidget):
     """Vertical reactivity legend, pinned to the canvas's right edge."""
 
-    def __init__(self, parent: QtWidgets.QWidget) -> None:
+    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
         self._palette_name = "Reds"
         self._vmin = 0.0
         self._vmax = 1.0
         self._label = "reactivity"
         self._theme = "dark"
-        self.setFixedSize(_WIDTH, _HEIGHT)
-        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        parent.installEventFilter(self)
+        # A LAYOUT sibling of the canvas, not an overlay floating on top of it.
+        # It used to be a child of the viewport pinned to the right edge, where
+        # it OCCLUDED the drawing: `fit` filled the whole viewport, unaware that
+        # a legend sat over part of it, so residues vanished behind it. Fighting
+        # that with reserved margins meant special-casing every framing call and
+        # battling Qt's scene-rect clamping. Sitting beside the canvas, it simply
+        # cannot overlap, and `fit` needs no special case at all.
+        self.setFixedWidth(_WIDTH)
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Fixed, QtWidgets.QSizePolicy.Policy.Expanding
+        )
         self.hide()
 
     # -- state --------------------------------------------------------------
@@ -64,28 +72,12 @@ class ReactivityColorBar(QtWidgets.QWidget):
         self._palette_name = palette
         self._vmin, self._vmax = float(vmin), float(vmax)
         self._label = label
-        self._reposition()
         self.update()
 
     def apply_theme(self, name: str) -> None:
         """Adopt the "dark"/"light" chrome theme."""
         self._theme = name if name in _THEMES else "dark"
         self.update()
-
-    # -- placement ----------------------------------------------------------
-
-    def eventFilter(self, obj: QtCore.QObject, event: QtCore.QEvent) -> bool:  # noqa: N802
-        """Re-pin to the right edge whenever the canvas viewport resizes."""
-        if event.type() == QtCore.QEvent.Type.Resize and obj is self.parent():
-            self._reposition()
-        return False
-
-    def _reposition(self) -> None:
-        parent = self.parentWidget()
-        if parent is None:
-            return
-        self.move(max(0, parent.width() - _WIDTH - _MARGIN), _MARGIN)
-        self.raise_()
 
     # -- paint --------------------------------------------------------------
 
