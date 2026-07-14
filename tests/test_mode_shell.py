@@ -183,10 +183,10 @@ def test_stylize_selection_styling_widgets_refresh_on_mode_show(win):
     win._view._select_at(8)
     assert win._model.sel_kind == "helix"
 
-    win._sel_readout.setText("stale")  # simulate a stale readout from before
+    win._stylize.card._title.setText("stale")  # simulate a stale title from before
     win._mode_controller.set_mode(EditorMode.STYLIZE)
-    assert "helix" in win._sel_readout.text()
-    assert all(w.isEnabled() for w in win._sel_apply_widgets)
+    assert "helix" in win._stylize.card._title.text().lower()
+    assert win._stylize.card._helix_widget.isHidden() is False
 
 
 # -- the persistent hint must match what the mode actually allows -----------

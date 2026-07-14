@@ -42,18 +42,18 @@ class PairStyleSection(QtWidgets.QWidget):
     styleSelected = QtCore.Signal(str)
     lwRequested = QtCore.Signal()
 
-    def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
+    def __init__(self, parent: QtWidgets.QWidget | None = None, show_hint: bool = True) -> None:
         super().__init__(parent)
         self._loading = False
         self._pair_style = "auto"
         self._group = QtWidgets.QButtonGroup(self)
         self._group.setExclusive(True)
         self._buttons: dict[str, QtWidgets.QPushButton] = {}
-        self._build_ui()
+        self._build_ui(show_hint)
 
     # -- construction ---------------------------------------------------
 
-    def _build_ui(self) -> None:
+    def _build_ui(self, show_hint: bool) -> None:
         col = QtWidgets.QVBoxLayout(self)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(6)
@@ -67,6 +67,8 @@ class PairStyleSection(QtWidgets.QWidget):
         row.addWidget(self._lw_btn)
         col.addLayout(row)
 
+        if not show_hint:
+            return
         hint = QtWidgets.QLabel(_HINT_TEXT)
         hint.setWordWrap(True)
         hint.setStyleSheet("color:#7a828d; font-size:10.5px;")

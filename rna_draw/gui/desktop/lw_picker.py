@@ -14,12 +14,17 @@ from PySide6 import QtCore, QtWidgets
 
 from rna_draw.gui.model import LW_GROUPS, PAIR_SYMBOLS, PairSymbol
 
+from .popover import clamp_near
 from .theme import THEMES
 
 _WIDTH = 214
 _MAX_LIST_HEIGHT = 340
 _MARGIN_TOP = 20
 _MARGIN_RIGHT = 16
+#: Gap/edge used when anchoring next to a selected pair (mirrors
+#: `FloatingSelectionPanel`'s own constants -- see `place_near`).
+_GAP = 12
+_EDGE = 6
 
 _HONEST_LIMIT_NOTICE = (
     "rna_draw cannot infer the edge or cis/trans from a dot-bracket. What you "
@@ -139,15 +144,29 @@ class LwPickerPopover(QtWidgets.QFrame):
         for row_key, btn in self._rows.items():
             btn.setChecked(row_key == key)
 
-    def place_top_right(self, viewport_rect: QtCore.QRect) -> None:
-        """Pin the popover to the top-right of `viewport_rect` (pure geometry).
+    def place_near(self, anchor: QtCore.QRect, viewport: QtCore.QRect) -> None:
+        """Anchor the popover next to the SELECTED PAIR's view rect.
 
-        Mirrors the mockup's ``top:20px; right:16px``; safe to call headlessly.
+        Mirrors `FloatingSelectionPanel.place_near` (same `clamp_near` math)
+        so the picker sits by the canvas selection instead of covering
+        anything else, and never drifts outside `viewport`.
         """
         self.adjustSize()
-        x = viewport_rect.right() - self.width() - _MARGIN_RIGHT
-        y = viewport_rect.top() + _MARGIN_TOP
-        self.move(max(viewport_rect.left(), int(x)), int(y))
+        self.move(clamp_near(self.size(), anchor, viewport, _GAP, _EDGE))
+
+    def place_top_right(self, viewport_rect: QtCore.QRect) -> None:
+        """Fallback placement (nothing selected): clamped near the top-right.
+
+        Mirrors the mockup's ``top:20px; right:16px``, but -- unlike the
+        original unclamped math -- BOTH axes are clamped into `viewport_rect`,
+        so a small viewport (or a tall popover) can never push it off-screen.
+        Safe to call headlessly.
+        """
+        self.adjustSize()
+        anchor = QtCore.QRect(
+            viewport_rect.right() - _MARGIN_RIGHT, viewport_rect.top() + _MARGIN_TOP, 0, 0
+        )
+        self.move(clamp_near(self.size(), anchor, viewport_rect, gap=0, edge=_EDGE))
 
     def apply_theme(self, name: str) -> None:
         """Restyle the popover with the active theme tokens (dark/light)."""

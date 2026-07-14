@@ -342,7 +342,7 @@ def test_lw_symbol_assigns_to_selected_pair_in_one_undo_step(win_stylize):
     model = win_stylize._model
     model.select_pair(0, 11)
     assert model.can_undo() is False
-    win_stylize._on_lw_symbol("wh_cis")
+    win_stylize._stylize.on_lw_symbol("wh_cis")
     assert model.pair_symbols == {(0, 11): "wh_cis"}
     assert len(model._undo) == 1
     assert "manual annotation" in win_stylize.statusBar().currentMessage()
@@ -354,7 +354,7 @@ def test_lw_symbol_with_nothing_selected_sets_document_default_and_keeps_overrid
     model = win_stylize._model
     model.set_pair_symbol(1, 10, "au_cis_wc")  # pre-existing manual pick
     model.deselect()
-    win_stylize._on_lw_symbol("ww_trans")
+    win_stylize._stylize.on_lw_symbol("ww_trans")
     view = model.preset.extra["view"]
     assert view["pair_style"] == "lw"
     assert view["pair_lw_default"] == "ww_trans"

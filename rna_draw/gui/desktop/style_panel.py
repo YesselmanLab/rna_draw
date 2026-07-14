@@ -1,14 +1,17 @@
 """`StylePanel`: the left-dock style editor bound to a `StylePreset`.
 
-A single scrollable widget of grouped controls (nucleotides, connectors,
-palette/scheme, canvas) that mutate one live `StylePreset` in place. Visual
-changes (colors, widths, letters, background, palette, render-type) emit
-`visualChanged` for an immediate, layout-free canvas restyle; geometry knobs
-(node_r, spacing) only stage the preset and are applied on the explicit
-`relayoutRequested` -- never silently rescaling stored coordinates (B3).
+3 pinned blocks (`SelectionCard` -- inserted externally by `StylizeActions`,
+`RenderSection`, `ColorBySection`) + 4 folded `CollapsibleSection`s
+(Nucleotides / Base pairs / Backbone & numbering / Canvas) + a folded
+"Advanced" section (presets). Visual changes (colors, widths, letters,
+background, palette, render-type) emit `visualChanged` for an immediate,
+layout-free canvas restyle; geometry knobs (node_r, spacing) only stage the
+preset and are applied on the explicit `relayoutRequested` -- never silently
+rescaling stored coordinates (B3).
 
 The panel imports Qt but no layout/checker code: it edits a preset and emits;
-`MainWindow` wires the emissions to `EditorModel.set_style` / `relayout`.
+`MainWindow` (via `StylizeActions` for the card) wires the emissions to
+`EditorModel.set_style` / `relayout`.
 """
 
 from __future__ import annotations
@@ -18,8 +21,10 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from rna_draw.gui.model import DEFAULT_VIEW, view_style
 from rna_draw.style import StylePreset, default_preset
 
-from .collapsible import CollapsibleSection, advanced_disclosure_label
+from .collapsible import CollapsibleSection
+from .color_by_section import ColorBySection
 from .pair_style_section import PairStyleSection
+from .render_section import RenderSection
 
 _PALETTE_LABELS = {
     "r": "red",
@@ -32,18 +37,7 @@ _PALETTE_LABELS = {
     "e": "grey",
     "o": "orange",
 }
-_RENDER_TYPES = ["none", "res_type", "paired"]
-# Overall render STYLE: display label -> stored `extra["view"]["render_style"]`
-# value. A plain string mapping so new styles are one line to add. Default is
-# "spheres" (the classic disk look).
-_RENDER_STYLES = {"Spheres": "spheres", "Letters": "letters"}
-_RENDER_STYLE_LABELS = {v: k for k, v in _RENDER_STYLES.items()}
-#: Reds first -- the SHAPE/DMS field convention, and rna_draw's default.
-_DATA_PALETTES = ["Reds", "viridis", "plasma", "inferno", "magma", "cividis", "coolwarm"]
 _LINE_STYLES = ["solid", "dash", "dot"]
-#: Stylize's own accent (matches `modes.MODE_META[EditorMode.STYLIZE].accent`);
-#: a bare literal here avoids a `modes` import purely for one disclosure label.
-_STYLIZE_ACCENT = "#3aa0ff"
 
 
 class ColorButton(QtWidgets.QPushButton):
@@ -92,8 +86,8 @@ class StylePanel(QtWidgets.QWidget):
             without re-laying-out (safe -- no geometry moved).
         relayoutRequested: the user asked to apply staged GEOMETRY changes
             (node_r / spacing); the canvas must re-run layout + re-check.
-        lwRequested: the "LW…" quick-pick was clicked; MainWindow shows/hides
-            the `LwPickerPopover` (this signal never itself changes style).
+        lwRequested: the GLOBAL pair-style section's "LW…" was clicked;
+            `MainWindow`/`StylizeActions` shows/hides the `LwPickerPopover`.
     """
 
     visualChanged = QtCore.Signal()
@@ -142,9 +136,9 @@ class StylePanel(QtWidgets.QWidget):
     def set_view_values(self, band: dict) -> None:
         """Bulk-update view extras from an injected section, then restyle.
 
-        The `DataOverlaySection`'s own write path into the shared view band
-        (mirrors `_set_view`'s single-key path for everything else); a live
-        visual change like any other, never touching geometry.
+        The shared write path for `RenderSection`/`ColorBySection`/
+        `DataOverlaySection` -- a live visual change like any other, never
+        touching geometry.
         """
         if self._loading:
             return
@@ -167,6 +161,10 @@ class StylePanel(QtWidgets.QWidget):
 
     def _view(self) -> dict:
         return self._preset.extra.setdefault("view", dict(DEFAULT_VIEW))
+
+    def render_style(self) -> str:
+        """The current overall render style (``"spheres"`` or ``"letters"``)."""
+        return str(self._view().get("render_style", "spheres"))
 
     def set_render_type(self, name: str) -> None:
         """Set the coloring scheme (none/res_type/paired) and restyle."""
@@ -222,40 +220,33 @@ class StylePanel(QtWidgets.QWidget):
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
 
-        # "Selection styling" and "Numbering" (bottom) are injected by
-        # MainWindow via `add_section_bottom` (D3 -- Stylize also owns
-        # selection STYLING); the style groups sit above them. Nucleotides
-        # opens by default, the rest fold.
-        self._build_render_style_group()
+        # Pinned blocks (no accordion). The `SelectionCard` is inserted at
+        # index 0 externally via `set_selection_card` (owned + wired by
+        # `StylizeActions`, built after this panel).
+        self._render_section = RenderSection()
+        self._render_section.viewChanged.connect(self.set_view_values)
+        self._render_section.lettersToggled.connect(self.set_show_letters)
+        self._form.addWidget(self._render_section)
+
+        self._color_by_section = ColorBySection()
+        self._color_by_section.viewChanged.connect(self.set_view_values)
+        self._form.addWidget(self._color_by_section)
+
+        # Folded groups, every one collapsed by default.
         self._build_nucleotides_group()
-        self._build_letters_group()
-        self._build_scheme_group()
         self._build_pair_style_group()
         self._build_backbone_group()
         self._build_canvas_group()
         self._form.addStretch(1)
-        self._build_buttons()
-        outer.addWidget(self._button_row)
-        outer.addWidget(
-            advanced_disclosure_label(
-                _STYLIZE_ACCENT, "export DPI / scale, data clamp, ignore G/U, theme"
-            )
-        )
+        self._build_advanced_section()
+
+    def set_selection_card(self, widget: QtWidgets.QWidget) -> None:
+        """Insert the externally-owned `SelectionCard` at the very top."""
+        self._form.insertWidget(0, widget)
 
     def section(self, title: str) -> CollapsibleSection | None:
         """The `CollapsibleSection` for `title` (for tests / default folding)."""
         return self._sections.get(title)
-
-    def add_section_top(self, section: CollapsibleSection) -> None:
-        """Insert an externally-built section above the style groups."""
-        self._sections[section._title] = section
-        self._form.insertWidget(0, section)
-
-    def add_section_bottom(self, section: CollapsibleSection) -> None:
-        """Insert an externally-built section below the style groups (above the stretch)."""
-        self._sections[section._title] = section
-        # The trailing item in `_form` is the stretch; insert just before it.
-        self._form.insertWidget(self._form.count() - 1, section)
 
     def _group(self, title: str, expanded: bool = False) -> QtWidgets.QFormLayout:
         section = CollapsibleSection(title, expanded=expanded)
@@ -329,75 +320,20 @@ class StylePanel(QtWidgets.QWidget):
         cb.setMinimumContentsLength(10)
         return cb
 
-    def _build_render_style_group(self) -> None:
-        # Overall render style ("Spheres" = classic disks; "Letters" = the
-        # RFview-style colored-letters mode). Extensible: add entries to
-        # `_RENDER_STYLES`. The show-spheres/show-letters toggles in their
-        # own groups below apply WITHIN the Spheres style; Letters is its
-        # own self-contained mode.
-        f = self._group("Render style", expanded=True)
-        self._render_style_cb = self._combo(list(_RENDER_STYLES.keys()))
-        self._render_style_cb.setToolTip(
-            "Spheres: classic disks. Letters: RFview-style colored letters with "
-            "typed base-pair symbols."
-        )
-        self._render_style_cb.currentTextChanged.connect(self._on_render_style)
-        f.addRow("Style", self._render_style_cb)
-
     def _build_nucleotides_group(self) -> None:
-        f = self._group("Nucleotides", expanded=True)
+        # Merges the old "Nucleotides" + "Letters" + palette-grid controls
+        # (the show-spheres/show-letters TOGGLES themselves moved to the
+        # pinned `RenderSection`; only their sizing/color knobs stay here).
+        f = self._group("Nucleotides")
         self._default_fill_btn = self._color_row(self._on_default_fill)
         f.addRow("Default fill", self._default_fill_btn)
-        self._spheres_cb = QtWidgets.QCheckBox("Show spheres")
-        self._spheres_cb.toggled.connect(self._on_spheres)
-        f.addRow("", self._spheres_cb)
         f.addRow("Sphere size", self._pct_slider("sphere_pct", 20, 250))
         self._edge_color_btn = self._color_row(lambda c: self._set_view("nt_edge_color", c))
         f.addRow("Outline color", self._edge_color_btn)
         f.addRow("Outline width", self._pct_slider("edge_pct", 0, 300))
-
-    def _build_letters_group(self) -> None:
-        f = self._group("Letters")
-        self._letters_cb = QtWidgets.QCheckBox("Show letters")
-        self._letters_cb.toggled.connect(self._on_letters)
-        f.addRow("", self._letters_cb)
         f.addRow("Letter size", self._pct_slider("letter_pct", 40, 200))
         self._letter_color_btn = self._color_row(lambda c: self._set_view("letter_color", c))
         f.addRow("Letter color", self._letter_color_btn)
-
-    def _build_pair_style_group(self) -> None:
-        f = self._group("Base-pair style")
-        self._pair_style_section = PairStyleSection()
-        self._pair_style_section.styleSelected.connect(self._on_pair_style)
-        self._pair_style_section.lwRequested.connect(self.lwRequested.emit)
-        f.addRow("Symbol", self._pair_style_section)
-        self._pair_color_btn = self._color_row(lambda c: self._set_connector("nested_pair", c))
-        f.addRow("Base-pair color", self._pair_color_btn)
-        f.addRow("Base-pair width", self._pct_slider("pair_pct", 0, 300))
-        self._pk_conn_btn = self._color_row(lambda c: self._set_connector("pk_connector", c))
-        f.addRow("PK connector color", self._pk_conn_btn)
-        self._pk_line_btn = self._color_row(lambda c: self._set_connector("pk_line", c))
-        f.addRow("PK routed color", self._pk_line_btn)
-        f.addRow("PK routed width", self._pct_slider("routed_pct", 0, 300))
-        self._routed_style_cb = self._combo(_LINE_STYLES)
-        self._routed_style_cb.currentTextChanged.connect(self._vset("routed_style"))
-        f.addRow("PK routed style", self._routed_style_cb)
-
-    def _build_backbone_group(self) -> None:
-        f = self._group("Backbone")
-        self._backbone_color_btn = self._color_row(lambda c: self._set_view("backbone_color", c))
-        f.addRow("Backbone color", self._backbone_color_btn)
-        f.addRow("Backbone width", self._pct_slider("backbone_pct", 0, 300))
-
-    def _build_scheme_group(self) -> None:
-        f = self._group("Color scheme")
-        self._render_cb = self._combo(_RENDER_TYPES)
-        self._render_cb.currentTextChanged.connect(self._on_render_type)
-        f.addRow("Render type", self._render_cb)
-        self._data_pal_cb = self._combo(_DATA_PALETTES)
-        self._data_pal_cb.currentTextChanged.connect(lambda t: self._set_view("data_palette", t))
-        f.addRow("Data palette", self._data_pal_cb)
-        # editable single-letter palette swatches, rebuilt on preset load.
         self._palette_box = QtWidgets.QGroupBox("Palette")
         self._palette_grid = QtWidgets.QGridLayout(self._palette_box)
         self._palette_grid.setSpacing(4)
@@ -421,6 +357,39 @@ class StylePanel(QtWidgets.QWidget):
             self._palette_grid.addWidget(label, row, col * 2)
             self._palette_grid.addWidget(btn, row, col * 2 + 1)
 
+    def _build_pair_style_group(self) -> None:
+        f = self._group("Base pairs")
+        self._pair_style_section = PairStyleSection()
+        self._pair_style_section.styleSelected.connect(self._on_pair_style)
+        self._pair_style_section.lwRequested.connect(self.lwRequested.emit)
+        f.addRow("Symbol", self._pair_style_section)
+        self._pair_color_btn = self._color_row(lambda c: self._set_connector("nested_pair", c))
+        f.addRow("Base-pair color", self._pair_color_btn)
+        f.addRow("Base-pair width", self._pct_slider("pair_pct", 0, 300))
+        self._pk_conn_btn = self._color_row(lambda c: self._set_connector("pk_connector", c))
+        f.addRow("PK connector color", self._pk_conn_btn)
+        self._pk_line_btn = self._color_row(lambda c: self._set_connector("pk_line", c))
+        f.addRow("PK routed color", self._pk_line_btn)
+        f.addRow("PK routed width", self._pct_slider("routed_pct", 0, 300))
+        self._routed_style_cb = self._combo(_LINE_STYLES)
+        self._routed_style_cb.currentTextChanged.connect(self._vset("routed_style"))
+        f.addRow("PK routed style", self._routed_style_cb)
+
+    def _build_backbone_group(self) -> None:
+        f = self._group("Backbone & numbering")
+        self._backbone_color_btn = self._color_row(lambda c: self._set_view("backbone_color", c))
+        f.addRow("Backbone color", self._backbone_color_btn)
+        f.addRow("Backbone width", self._pct_slider("backbone_pct", 0, 300))
+        # VARNA-style residue numbering (drives the model's scene numbers, not
+        # a view-band key -- `MainWindow` wires these two widgets directly).
+        self._numbers_cb = QtWidgets.QCheckBox("Show residue numbers")
+        self._numbers_cb.setChecked(True)
+        f.addRow("", self._numbers_cb)
+        self._number_interval_sp = QtWidgets.QSpinBox()
+        self._number_interval_sp.setRange(1, 100)
+        self._number_interval_sp.setValue(10)
+        f.addRow("Number every (nt)", self._number_interval_sp)
+
     def _build_canvas_group(self) -> None:
         f = self._group("Canvas")
         self._bg_btn = self._color_row(lambda c: self._set_view("background", c))
@@ -439,10 +408,33 @@ class StylePanel(QtWidgets.QWidget):
         self._relayout_btn.clicked.connect(self.relayoutRequested.emit)
         f.addRow("", self._relayout_btn)
 
-    def _build_buttons(self) -> None:
-        self._button_row = QtWidgets.QWidget()
-        row = QtWidgets.QHBoxLayout(self._button_row)
-        row.setContentsMargins(10, 6, 10, 10)
+    def _build_advanced_section(self) -> None:
+        """ "Advanced": presets (Reset / Load / Save) -- a genuine folded section.
+
+        Export DPI/scale is not wired anywhere yet (SHELL ONLY, like the
+        Arrange/Build pages' own advanced disclosures); data clamp + ignore
+        G/U already live inline under Color by -> Data (`DataOverlaySection`).
+        """
+        section = CollapsibleSection("Advanced", expanded=False)
+        col = QtWidgets.QVBoxLayout()
+        col.setContentsMargins(6, 4, 6, 8)
+        col.setSpacing(8)
+        note = QtWidgets.QLabel(
+            "Export DPI/scale is not wired yet. Data clamp + ignore G/U live "
+            "under Color by → Data. Presets:"
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#7a828d; font-size:11px; font-style:italic;")
+        col.addWidget(note)
+        col.addWidget(self._build_button_row())
+        section.set_content_layout(col)
+        self._sections["Advanced"] = section
+        self._form.addWidget(section)
+
+    def _build_button_row(self) -> QtWidgets.QWidget:
+        row_widget = QtWidgets.QWidget()
+        row = QtWidgets.QHBoxLayout(row_widget)
+        row.setContentsMargins(0, 0, 0, 0)
         reset_btn = QtWidgets.QPushButton("Reset")
         reset_btn.clicked.connect(self.reset)
         load_btn = QtWidgets.QPushButton("Load...")
@@ -452,6 +444,7 @@ class StylePanel(QtWidgets.QWidget):
         row.addWidget(reset_btn)
         row.addWidget(load_btn)
         row.addWidget(save_btn)
+        return row_widget
 
     # -- widget <-> preset sync ---------------------------------------------
 
@@ -462,27 +455,22 @@ class StylePanel(QtWidgets.QWidget):
             resolved = view_style(self._preset)
             ld = self._preset.layout_defaults
             view = {**DEFAULT_VIEW, **self._preset.extra.get("view", {})}
+            self._render_section.set_values(view, bool(ld.render_in_letters))
+            self._color_by_section.set_values(view)
             self._default_fill_btn.set_color(resolved["default_fill"])
-            self._spheres_cb.setChecked(bool(view.get("show_spheres", True)))
             self._edge_color_btn.set_color(view["nt_edge_color"])
-            self._letters_cb.setChecked(bool(ld.render_in_letters))
             self._letter_color_btn.set_color(view["letter_color"])
             self._pair_color_btn.set_color(resolved["pair_color"])
             self._pk_conn_btn.set_color(resolved["crossing_color"])
             self._pk_line_btn.set_color(resolved["routed_color"])
             self._routed_style_cb.setCurrentText(view["routed_style"])
             self._backbone_color_btn.set_color(view["backbone_color"])
-            self._render_cb.setCurrentText(view["render_type"])
-            self._render_style_cb.setCurrentText(
-                _RENDER_STYLE_LABELS.get(view.get("render_style", "spheres"), "Spheres")
-            )
             self._pair_style_section.set_style(str(view.get("pair_style", "auto")))
             # Percentage sliders (and their readouts) from the stored view band.
             for key, slider in self._pct_sliders.items():
                 pct = int(round(float(view.get(key, 100))))
                 slider.setValue(pct)
                 self._pct_readouts[key].setText(f"{pct}%")
-            self._data_pal_cb.setCurrentText(view["data_palette"])
             self._bg_btn.set_color(view["background"])
             self._node_r_sp.setValue(float(ld.node_r))
             self._primary_sp.setValue(float(ld.primary_space))
@@ -512,30 +500,6 @@ class StylePanel(QtWidgets.QWidget):
         if self._loading:
             return
         self._preset.default_color = hex_color
-        self.visualChanged.emit()
-
-    def _on_letters(self, on: bool) -> None:
-        if self._loading:
-            return
-        self._preset.layout_defaults.render_in_letters = bool(on)
-        self.visualChanged.emit()
-
-    def _on_spheres(self, on: bool) -> None:
-        if self._loading:
-            return
-        self._view()["show_spheres"] = bool(on)
-        self.visualChanged.emit()
-
-    def _on_render_type(self, name: str) -> None:
-        if self._loading:
-            return
-        self._view()["render_type"] = name
-        self.visualChanged.emit()
-
-    def _on_render_style(self, label: str) -> None:
-        if self._loading:
-            return
-        self._view()["render_style"] = _RENDER_STYLES.get(label, "spheres")
         self.visualChanged.emit()
 
     def _on_pair_style(self, name: str) -> None:

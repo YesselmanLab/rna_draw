@@ -22,7 +22,7 @@ PySide6 = pytest.importorskip("PySide6")
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 
 from rna_draw.gui.desktop.app import build_app  # noqa: E402
-from rna_draw.gui.desktop.scene_view import RnaScene, _NT_INDEX_KEY  # noqa: E402
+from rna_draw.gui.desktop.scene_view import _NT_INDEX_KEY, RnaScene  # noqa: E402
 from rna_draw.gui.model import (  # noqa: E402
     DEMO_SS,
     EditorModel,
@@ -45,8 +45,7 @@ def _disk_items(scene: RnaScene) -> list[QtWidgets.QGraphicsEllipseItem]:
     return [
         it
         for it in scene.items()
-        if isinstance(it, QtWidgets.QGraphicsEllipseItem)
-        and it.data(_NT_INDEX_KEY) is not None
+        if isinstance(it, QtWidgets.QGraphicsEllipseItem) and it.data(_NT_INDEX_KEY) is not None
     ]
 
 
@@ -114,7 +113,7 @@ def test_show_spheres_off_hides_disks_only(app_window):
     assert model.scene()["style"]["show_spheres"] is True
     assert _disk_items(view._scene)  # on by default
 
-    panel._spheres_cb.setChecked(False)
+    panel._render_section.spheres_cb.setChecked(False)
     win._on_style_visual()
     assert model.scene()["style"]["show_spheres"] is False
 
@@ -123,9 +122,7 @@ def test_show_spheres_off_hides_disks_only(app_window):
     # backbone (path) and pair lines still render
     paths = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsPathItem)]
     lines = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsLineItem)]
-    texts = [
-        it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsSimpleTextItem)
-    ]
+    texts = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsSimpleTextItem)]
     assert paths  # backbone
     assert lines  # base pairs
     assert texts  # letters still visible
@@ -168,7 +165,7 @@ def test_mainwindow_has_sliders_and_toggle_live(app_window):
     panel = win._panel
     for key in ("sphere_pct", "letter_pct", "edge_pct", "pair_pct", "backbone_pct", "routed_pct"):
         assert key in panel._pct_sliders
-    assert panel._spheres_cb is not None
+    assert panel._render_section.spheres_cb is not None
 
     fired = []
     panel.visualChanged.connect(lambda: fired.append(True))
@@ -204,11 +201,11 @@ def test_render_pngs(app_window):
     os.makedirs(scratch, exist_ok=True)
 
     panel.set_show_letters(True)
-    panel._spheres_cb.setChecked(False)
+    panel._render_section.spheres_cb.setChecked(False)
     win._on_style_visual()
     _render_png(view, os.path.join(scratch, "spheres_off.png"))
 
-    panel._spheres_cb.setChecked(True)
+    panel._render_section.spheres_cb.setChecked(True)
     panel._pct_sliders["sphere_pct"].setValue(60)
     win._on_style_visual()
     _render_png(view, os.path.join(scratch, "sphere_60pct.png"))

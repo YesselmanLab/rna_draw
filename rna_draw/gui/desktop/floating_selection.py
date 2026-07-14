@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtWidgets
 
+from .popover import clamp_near
 from .style_panel import ColorButton
 from .theme import THEMES
 
@@ -150,22 +151,11 @@ class FloatingSelectionPanel(QtWidgets.QFrame):
         Prefers to sit ABOVE the selection's bounding box (`anchor`, in the
         viewport's pixel coordinates); if there is no room above, drops it
         below. Then clamps both axes so the whole panel stays within
-        `viewport`. Pure geometry -- safe to call headlessly.
+        `viewport` (see `popover.clamp_near`). Pure geometry -- safe to call
+        headlessly.
         """
         self.adjustSize()
-        w, h = self.width(), self.height()
-
-        x = anchor.center().x() - w // 2
-        y = anchor.top() - h - _GAP
-        if y < viewport.top() + _EDGE:
-            below = anchor.bottom() + _GAP
-            # Use below only if it fits better; otherwise clamp above anyway.
-            if below + h <= viewport.bottom() - _EDGE or below >= y:
-                y = below
-
-        x = max(viewport.left() + _EDGE, min(x, viewport.right() - w - _EDGE))
-        y = max(viewport.top() + _EDGE, min(y, viewport.bottom() - h - _EDGE))
-        self.move(int(x), int(y))
+        self.move(clamp_near(self.size(), anchor, viewport, _GAP, _EDGE))
 
     # -- theming ------------------------------------------------------------
 

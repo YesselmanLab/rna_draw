@@ -16,7 +16,7 @@ from datetime import datetime
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from rna_draw.document import Document
-from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, PAIR_SYMBOLS, EditorModel, PairSymbol
+from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel
 from rna_draw.gui.model.style import resolved_view
 from rna_draw.io_formats import OPEN_FILTER, parse_structure_file
 from rna_draw.reactivity import ReactivityError
@@ -24,16 +24,12 @@ from rna_draw.reactivity import ReactivityError
 from .arrange_actions import ArrangeActions
 from .arrange_panel import ArrangePanel
 from .build_panel import BuildPanel
-from .collapsible import CollapsibleSection
 from .color_bar import ReactivityColorBar
-from .data_overlay import DataOverlaySection
-from .floating_selection import FloatingSelectionPanel
-from .lw_picker import LwPickerPopover
 from .mode_switch import ModeSwitch
 from .modes import MODE_META, MODE_ORDER, EditorMode, ModeController, ModeMeta
 from .scene_view import RnaGraphicsView
-from .selection_styling import SelectionStylingSection
 from .style_panel import StylePanel
+from .stylize_actions import StylizeActions
 from .svg_export import export_scene_svg
 from .theme import mode_accent_qss, qss_for
 
@@ -126,10 +122,14 @@ class MainWindow(QtWidgets.QMainWindow):
         # Arrange's Move&rotate/Layout-template handlers + arrow-key nudge
         # shortcuts (needs `_view` and `_arrange_panel`, both built above).
         self._arrange_actions = ArrangeActions(self, self._arrange_panel, self._view)
+        # The Stylize twin: owns the SelectionCard, the floating popover, and
+        # the LW picker (needs `_panel`/`_view`, both built above).
+        self._stylize = StylizeActions(self, self._panel, self._view)
+        self._floating = self._stylize.floating
+        self._lw_picker = self._stylize.lw_picker
+        self._build_color_bar()
         self._wire_mode_controller()
         self._build_statusbar()
-        self._build_floating_panel()
-        self._build_lw_picker()
 
         self.load_ss(ss, seq)
 
@@ -244,11 +244,11 @@ class MainWindow(QtWidgets.QMainWindow):
             # rotate". Tinted in the mode's accent like the rest of the chrome.
             self._hint_label.setText(meta.hint)
             self._hint_label.setStyleSheet(f"color: {meta.accent};")
-        if mode is EditorMode.STYLIZE and hasattr(self, "_sel_readout"):
+        if mode is EditorMode.STYLIZE:
             # D3: the selection survives the switch -- refresh the (possibly
-            # stale) styling readout/enablement for the newly-shown page.
-            self._update_selection_styling()
-        if mode is not EditorMode.STYLIZE and hasattr(self, "_lw_picker"):
+            # stale) card/floating-popover/LW-picker for the newly-shown page.
+            self._stylize.refresh()
+        else:
             self._lw_picker.hide()
         self.set_theme(self._theme_name)  # re-tint accent-following controls
 
@@ -400,17 +400,27 @@ class MainWindow(QtWidgets.QMainWindow):
         self._mode_role_lbl.setText(meta.role.upper())
 
     def _build_stylize_page(self) -> None:
-        """The Stylize page: the existing `StylePanel` + injected sections.
+        """The Stylize page: the `StylePanel` + its numbering/data-overlay wiring.
 
-        D3: selection STYLING (color/highlight) lives here, not Arrange, so
-        the flow "select in Arrange -> switch to Stylize -> color it" works
-        without the selection ever being cleared on a mode switch.
+        D3: selection STYLING (color/highlight/pair symbol) lives here, not
+        Arrange -- via the pinned `SelectionCard` (`StylizeActions`, built
+        once `_panel`/`_view` both exist) -- so the flow "select in Arrange ->
+        switch to Stylize -> color it" works without the selection ever being
+        cleared on a mode switch.
         """
         self._panel = StylePanel()
         self._stylize_panel = self._panel
-        self._build_selection_styling_section()
-        self._build_numbering_section()
-        self._build_data_overlay_section()
+        # Numbering + the Data/SHAPE loader now live INSIDE the panel (folded
+        # "Backbone & numbering" / pinned "Color by" -> Data); MainWindow just
+        # keeps its old attribute names reachable (tests use them directly).
+        self._numbers_cb = self._panel._numbers_cb
+        self._number_interval_sp = self._panel._number_interval_sp
+        self._numbers_cb.toggled.connect(self._on_numbering_changed)
+        self._number_interval_sp.valueChanged.connect(self._on_numbering_changed)
+        self._color_by_section = self._panel._color_by_section
+        self._data_overlay = self._color_by_section.data_overlay
+        self._data_overlay.loadRequested.connect(self._on_load_reactivity)
+        self._data_overlay.viewChanged.connect(self._panel.set_view_values)
         self._panel.visualChanged.connect(self._on_style_visual)
         self._panel.relayoutRequested.connect(self._on_style_relayout)
 
@@ -439,46 +449,6 @@ class MainWindow(QtWidgets.QMainWindow):
         opts = self._options_panel.options()
         opts.granularity = text.strip().lower()
         self._view.set_options(opts)
-
-    def _build_numbering_section(self) -> None:
-        """VARNA-style residue numbering controls (drive the model's scene numbers)."""
-        section = CollapsibleSection("Numbering", expanded=False)
-        row = QtWidgets.QWidget()
-        num_lay = QtWidgets.QHBoxLayout(row)
-        num_lay.setContentsMargins(0, 0, 0, 0)
-        num_lay.setSpacing(6)
-        self._numbers_cb = QtWidgets.QCheckBox("Show residue numbers")
-        self._numbers_cb.setChecked(self._show_numbers)
-        self._numbers_cb.toggled.connect(self._on_numbering_changed)
-        num_lay.addWidget(self._numbers_cb)
-        num_lay.addStretch(1)
-        num_lay.addWidget(QtWidgets.QLabel("every"))
-        self._number_interval_sp = QtWidgets.QSpinBox()
-        self._number_interval_sp.setRange(1, 100)
-        self._number_interval_sp.setValue(self._number_interval)
-        self._number_interval_sp.valueChanged.connect(self._on_numbering_changed)
-        num_lay.addWidget(self._number_interval_sp)
-        num_lay.addWidget(QtWidgets.QLabel("nt"))
-        col = QtWidgets.QVBoxLayout()
-        col.setContentsMargins(6, 4, 6, 8)
-        col.addWidget(row)
-        section.set_content_layout(col)
-        self._panel.add_section_bottom(section)
-
-    def _build_data_overlay_section(self) -> None:
-        """ "Data / SHAPE overlay": load/toggle/tune a reactivity overlay.
-
-        The LOADER (`rna_draw.reactivity`) is the actual feature; this just
-        wires the widget's signals to the model + the existing
-        `visualChanged` -> `set_style` -> `_recompute_colors` restyle path
-        (no new signal plumbing, per the plan).
-        """
-        self._data_overlay = DataOverlaySection()
-        self._data_overlay.loadRequested.connect(self._on_load_reactivity)
-        self._data_overlay.viewChanged.connect(self._panel.set_view_values)
-        section = CollapsibleSection("Data / SHAPE overlay", expanded=False)
-        section.add_widget(self._data_overlay)
-        self._panel.add_section_bottom(section)
 
     def _on_load_reactivity(self, path: str) -> None:
         """ "Load…" clicked: parse+align via the model (all-or-nothing).
@@ -545,94 +515,6 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._color_bar.set_scale(str(view.get("data_palette", "Reds")), vmin, vmax)
         self._color_bar.show()
-
-    def _build_selection_styling_section(self) -> None:
-        """Per-region styling: recolor the selection or add a highlight halo.
-
-        Enabled only when a selection exists (any granularity). Purely
-        visual -- no geometry moves, so the never-silent contract is
-        untouched. The widgets live in `SelectionStylingSection`; this just
-        wires its signals to the model-mutating handlers below.
-        """
-        self._selstyle = SelectionStylingSection()
-        self._sel_readout = self._selstyle.readout
-        self._sel_apply_widgets = self._selstyle.apply_widgets
-        self._sel_color_btn = self._selstyle.color_btn
-        self._sel_highlight_btn = self._selstyle.highlight_btn
-        self._selstyle.colorRequested.connect(self._apply_selection_color)
-        self._selstyle.highlightRequested.connect(self._apply_selection_highlight)
-        self._selstyle.clearColorRequested.connect(self._on_clear_color)
-        self._selstyle.clearHighlightsRequested.connect(self._on_clear_highlights)
-
-        section = CollapsibleSection("Selection styling", expanded=False)
-        section.add_widget(self._selstyle)
-        self._panel.add_section_bottom(section)
-        self._update_selection_styling()
-
-    def _update_selection_styling(self) -> None:
-        """Refresh the Selection-styling readout + enablement from the model."""
-        has_sel = bool(self._model is not None and self._model.sel_indices)
-        n = len(self._model.sel_indices) if has_sel else 0
-        kind = (self._model.sel_kind or "selection") if has_sel else ""
-        self._selstyle.refresh(has_sel, n, kind)
-
-    def _apply_selection_color(self, hex_color: str) -> None:
-        """Recolor the selection (push_undo + model + restyle). Undoable, visual.
-
-        Shared by the left "Selection styling" section and the floating popover
-        so both routes are identical and coalesce to one undo entry per action.
-        """
-        if self._model is None:
-            return
-        self._model.push_undo()
-        self._model.apply_color_to_selection(hex_color)
-        self._view.restyle()
-        self._sync_edit_actions()
-
-    def _apply_selection_highlight(self, hex_color: str) -> None:
-        """Add a highlight halo over the selection (push_undo + model + restyle)."""
-        if self._model is None:
-            return
-        self._model.push_undo()
-        self._model.highlight_selection(hex_color)
-        self._view.restyle()
-        self._sync_edit_actions()
-
-    def _clear_selection_styling(self) -> None:
-        """Clear the selection's color override + highlight halos (one undo)."""
-        if self._model is None:
-            return
-        self._model.push_undo()
-        self._model.clear_color_on_selection()
-        self._model.clear_highlights()
-        self._view.restyle()
-        self._sync_edit_actions()
-
-    def _on_color_selection(self) -> None:
-        """Apply a per-nt color override to the current selection (visual)."""
-        self._apply_selection_color(self._sel_color_btn.color())
-
-    def _on_highlight_selection(self) -> None:
-        """Add a persistent highlight halo over the current selection (visual)."""
-        self._apply_selection_highlight(self._sel_highlight_btn.color())
-
-    def _on_clear_color(self) -> None:
-        """Drop color overrides on the current selection (revert to scheme)."""
-        if self._model is None:
-            return
-        self._model.push_undo()
-        self._model.clear_color_on_selection()
-        self._view.restyle()
-        self._sync_edit_actions()
-
-    def _on_clear_highlights(self) -> None:
-        """Remove every highlight halo (visual)."""
-        if self._model is None:
-            return
-        self._model.push_undo()
-        self._model.clear_highlights()
-        self._view.restyle()
-        self._sync_edit_actions()
 
     def _toggle_panel_dock(self, on: bool) -> None:
         self._dock.setVisible(on)
@@ -711,137 +593,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._mode_status_lbl.setText(meta.title)
         self._mode_status_lbl.setStyleSheet(f"color:{meta.accent}; font-weight:700;")
 
-    def _build_floating_panel(self) -> None:
-        """A contextual popover floating over the canvas next to a selection.
+    def _build_color_bar(self) -> None:
+        """The reactivity legend hovering over the canvas's right edge.
 
-        Lives as a child of the view's viewport so it hovers over the drawing.
-        Its actions reuse the SAME model calls + undo the left "Selection
-        styling" section uses, so the two entry points stay consistent. Shown /
-        positioned / hidden from `_update_floating_panel` on selection change,
-        and repositioned on pan/zoom (scrollbar moves).
+        Shown only while an overlay is actually drawn (`_refresh_color_bar`);
+        unrelated to the Stylize card/floating-popover/LW-picker group, which
+        `StylizeActions` owns instead (built just before this, in `__init__`).
         """
-        # The reactivity legend lives over the canvas's right edge, and is shown
-        # only while an overlay is actually drawn (`_refresh_color_bar`).
         self._color_bar = ReactivityColorBar(self._view.viewport())
         self._color_bar.apply_theme(self._theme_name)
-
-        self._floating = FloatingSelectionPanel(self._view.viewport())
-        self._floating.apply_theme(self._theme_name)
-        self._floating.colorRequested.connect(self._apply_selection_color)
-        self._floating.highlightRequested.connect(self._apply_selection_highlight)
-        self._floating.clearRequested.connect(self._clear_selection_styling)
-        self._floating.closed.connect(self._floating.hide)
-        # Reposition (only while visible) as the canvas pans/zooms.
-        self._view.horizontalScrollBar().valueChanged.connect(self._reposition_floating)
-        self._view.verticalScrollBar().valueChanged.connect(self._reposition_floating)
-
-    def _update_floating_panel(self) -> None:
-        """Show + position the popover near a live selection, or hide it."""
-        if not hasattr(self, "_floating"):
-            return
-        if self._model is not None and self._model.sel_indices:
-            self._floating.set_selection(self._model.sel_kind, self._model.sel_indices)
-            rect = self._view.selection_view_rect()
-            if rect is not None:
-                self._floating.place_near(rect, self._view.viewport().rect())
-            self._floating.show()
-            self._floating.raise_()
-        else:
-            self._floating.hide()
-
-    def _reposition_floating(self) -> None:
-        """Re-anchor the popover to the current selection's viewport bbox."""
-        if not hasattr(self, "_floating") or not self._floating.isVisible():
-            return
-        rect = self._view.selection_view_rect()
-        if rect is not None:
-            self._floating.place_near(rect, self._view.viewport().rect())
-
-    def _build_lw_picker(self) -> None:
-        """The full Leontis-Westhof symbol popover, pinned top-right of the canvas."""
-        self._lw_picker = LwPickerPopover(self._view.viewport())
-        self._lw_picker.apply_theme(self._theme_name)
-        self._lw_picker.symbolChosen.connect(self._on_lw_symbol)
-        self._lw_picker.clearRequested.connect(self._on_lw_clear)
-        self._lw_picker.closed.connect(self._lw_picker.hide)
-        self._panel.lwRequested.connect(self._toggle_lw_picker)
-        self._view.pairSelected.connect(self._on_pair_selected)
-        self._view.horizontalScrollBar().valueChanged.connect(self._reposition_lw_picker)
-        self._view.verticalScrollBar().valueChanged.connect(self._reposition_lw_picker)
-
-    def _toggle_lw_picker(self) -> None:
-        """ "LW…" clicked: show (positioned + synced) or hide the popover."""
-        if self._lw_picker.isVisible():
-            self._lw_picker.hide()
-            return
-        self._sync_lw_picker()
-        self._lw_picker.place_top_right(self._view.viewport().rect())
-        self._lw_picker.show()
-        self._lw_picker.raise_()
-
-    def _reposition_lw_picker(self) -> None:
-        """Re-pin the popover top-right as the canvas pans/zooms (while visible)."""
-        if not hasattr(self, "_lw_picker") or not self._lw_picker.isVisible():
-            return
-        self._lw_picker.place_top_right(self._view.viewport().rect())
-
-    def _on_pair_selected(self, _pair: object) -> None:
-        """A pair was (de)selected on the canvas: retarget the popover if open."""
-        if self._lw_picker.isVisible():
-            self._sync_lw_picker()
-
-    def _sync_lw_picker(self) -> None:
-        """Refresh the popover's "Assigning to: ..." line + document-default row."""
-        if self._model is None:
-            return
-        view = resolved_view(self._model.preset)
-        self._lw_picker.sync_default(str(view.get("pair_lw_default", "ww_cis")))
-        pair = self._model.sel_pair
-        if pair is not None:
-            self._lw_picker.set_target("pair", f"Pair {pair[0] + 1}·{pair[1] + 1}")
-        elif self._model.pairs_in_selection():
-            n = len(self._model.pairs_in_selection())
-            self._lw_picker.set_target("selection", f"{n} pair(s) in selection")
-        else:
-            self._lw_picker.set_target("default", "Default (all pairs)")
-
-    def _on_lw_symbol(self, key: str) -> None:
-        """A popover row was clicked: annotate the selected pair(s), or set the default."""
-        if self._model is None:
-            return
-        self._model.push_undo()
-        label = PAIR_SYMBOLS[PairSymbol(key)].label
-        pair = self._model.sel_pair
-        if pair is not None or self._model.pairs_in_selection():
-            self._model.set_pair_symbol_on_selection(key)
-            target = f"Pair {pair[0] + 1}·{pair[1] + 1}" if pair else "Selection"
-        else:
-            self._panel.set_view_values({"pair_style": "lw", "pair_lw_default": key})
-            self._panel._pair_style_section.set_style("lw")
-            target = "Default"
-        self._view.restyle()
-        self._sync_lw_picker()
-        self.statusBar().showMessage(f"{target} → {label} (manual annotation)", 6000)
-        self._sync_edit_actions()
-
-    def _on_lw_clear(self) -> None:
-        """Footer "Clear": drop the selected pair(s)' override, or reset the default."""
-        if self._model is None:
-            return
-        self._model.push_undo()
-        pair = self._model.sel_pair
-        if pair is not None:
-            self._model.clear_pair_symbol(*pair)
-        elif self._model.pairs_in_selection():
-            for lo, hi in self._model.pairs_in_selection():
-                self._model.clear_pair_symbol(lo, hi)
-        else:
-            self._panel.set_view_values({"pair_style": "auto"})
-            self._panel._pair_style_section.set_style("auto")
-        self._view.restyle()
-        self._sync_lw_picker()
-        self.statusBar().showMessage("Cleared -- back to Auto", 4000)
-        self._sync_edit_actions()
 
     # -- actions ------------------------------------------------------------
 
@@ -1186,8 +946,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._seq_edit.setText(model._seq or "")
         finally:
             self._syncing = False
-        self._update_selection_styling()
-        self._update_floating_panel()
+        self._stylize.refresh()
         self._refresh_engine_label()
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
         self._refresh_data_overlay_section()
@@ -1210,8 +969,7 @@ class MainWindow(QtWidgets.QMainWindow):
     # -- signals ------------------------------------------------------------
 
     def _on_selection(self, selection) -> None:
-        self._update_selection_styling()
-        self._update_floating_panel()
+        self._stylize.refresh()
         if selection is None:
             self._overlap_label.setText("No helix selected")
         else:

@@ -23,16 +23,17 @@ from rna_draw.gui.desktop.collapsible import CollapsibleSection  # noqa: E402
 from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel  # noqa: E402
 
 # title -> the window attribute holding the panel it now lives on, post-shell.
+# Stylize's "Render style"/"Letters"/"Color scheme"/"Numbering"/"Selection
+# styling" accordions are GONE (redesign stage 3): the first 3 are pinned
+# blocks (not sections), Numbering moved into "Backbone & numbering", and
+# "Selection styling" became the contextual `SelectionCard` (see
+# tests/test_stylize_panel.py).
 _SECTION_PANELS = {
-    "Render style": "_stylize_panel",
     "Nucleotides": "_stylize_panel",
-    "Letters": "_stylize_panel",
-    "Color scheme": "_stylize_panel",
-    "Base-pair style": "_stylize_panel",
-    "Backbone": "_stylize_panel",
+    "Base pairs": "_stylize_panel",
+    "Backbone & numbering": "_stylize_panel",
     "Canvas": "_stylize_panel",
-    "Numbering": "_stylize_panel",
-    "Selection styling": "_stylize_panel",  # D3: styling lives in Stylize
+    "Advanced": "_stylize_panel",
     "Selection scope": "_arrange_panel",
     "Editing": "_arrange_panel",
     "Versions": "_arrange_panel",
@@ -73,12 +74,11 @@ def test_all_sections_present(win):
 
 
 def test_default_fold_state(win):
-    # Structure & Sequence (Build), Render style/Nucleotides (Stylize), and
-    # Selection scope (Arrange) open by default; the rest start folded.
+    # Structure & Sequence (Build) and Selection scope (Arrange) open by
+    # default; every Stylize section now starts FOLDED -- the pinned blocks
+    # (Selection card / Render / Color by) are not `CollapsibleSection`s.
     open_by_default = (
         "Structure & Sequence",
-        "Render style",
-        "Nucleotides",
         "Selection scope",
     )
     for title in open_by_default:
@@ -93,6 +93,7 @@ def test_default_fold_state(win):
 def test_collapsible_toggles_content_visibility(win):
     sec = win._stylize_panel.section("Nucleotides")
     content = sec.content_widget()
+    sec.set_expanded(True)
     assert sec.is_expanded() is True
     assert content.isHidden() is False
     sec.set_expanded(False)
@@ -103,9 +104,10 @@ def test_collapsible_toggles_content_visibility(win):
 
 
 def test_multiple_sections_open_at_once(win):
-    win._stylize_panel.section("Letters").set_expanded(True)
+    win._stylize_panel.section("Base pairs").set_expanded(True)
+    win._stylize_panel.section("Nucleotides").set_expanded(True)
     assert win._stylize_panel.section("Nucleotides").is_expanded() is True
-    assert win._stylize_panel.section("Letters").is_expanded() is True
+    assert win._stylize_panel.section("Base pairs").is_expanded() is True
 
 
 # -- (2b) structure + sequence moved out of the toolbar, applied via Draw ----
@@ -151,14 +153,13 @@ def test_demo_starts_with_sequence(win):
     assert win._model.scene()["style"]["show_letters"] is True
 
 
-# -- (3) render-type combo carries its full item text (cutoff fix) ----------
+# -- (3) the "Color by" segmented control replaces the render-type combo ----
 
 
-def test_render_combo_has_full_items(win):
-    cb = win._panel._render_cb
-    items = [cb.itemText(i) for i in range(cb.count())]
-    assert items == ["none", "res_type", "paired"]
-    # the dock is wide enough that the field can show the longest label
+def test_color_by_has_four_segments(win):
+    labels = set(win._panel._color_by_section._buttons)
+    assert labels == {"None", "Base", "Paired", "Data"}
+    # the dock is wide enough that the segmented control never clips
     assert win._dock.minimumWidth() >= 280
 
 

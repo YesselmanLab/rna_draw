@@ -220,10 +220,8 @@ def app_window():
 def test_mainwindow_has_render_style_combo(app_window):
     _, win = app_window
     panel = win._panel
-    assert panel._render_style_cb is not None
-    labels = [panel._render_style_cb.itemText(i) for i in range(panel._render_style_cb.count())]
-    assert labels == ["Spheres", "Letters"]
-    assert panel._render_style_cb.currentText() == "Spheres"
+    assert set(panel._render_section._buttons) == {"Spheres", "Letters"}
+    assert panel.render_style() == "spheres"
 
 
 def test_render_style_combo_switches_live(app_window):
@@ -234,8 +232,8 @@ def test_render_style_combo_switches_live(app_window):
 
     fired = []
     panel.visualChanged.connect(lambda: fired.append(True))
-    panel._render_style_cb.setCurrentText("Letters")
-    assert fired  # switching the combo emits visualChanged
+    panel.set_render_style("letters")
+    assert fired  # switching the segmented control emits visualChanged
 
     win._on_style_visual()
     assert model.scene()["style"]["render_style"] == "letters"
@@ -264,13 +262,13 @@ def test_render_pngs(app_window):
 
     # 1) The demo in Letters mode (colored letters + =/- pair symbols + thin
     #    gapped backbone).
-    panel._render_style_cb.setCurrentText("Letters")
+    panel.set_render_style("letters")
     win._on_style_visual()
     _render_png(view, os.path.join(scratch, "letters_demo.png"))
 
     # 2) A structure with a GU (wobble) and a non-canonical (LW) pair.
     win.load_ss(_BOND_SS, _BOND_SEQ)
-    panel._render_style_cb.setCurrentText("Letters")
+    panel.set_render_style("letters")
     win._on_style_visual()
     view.fit()
     _render_png(view, os.path.join(scratch, "letters_gu_lw.png"))

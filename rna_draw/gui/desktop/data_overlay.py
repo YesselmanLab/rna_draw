@@ -14,7 +14,8 @@ from __future__ import annotations
 import matplotlib
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .style_panel import _DATA_PALETTES
+#: Reds first -- the SHAPE/DMS field convention, and rna_draw's default.
+_DATA_PALETTES = ["Reds", "viridis", "plasma", "inferno", "magma", "cividis", "coolwarm"]
 
 #: The default reactivity colormap (also `DEFAULT_VIEW["data_palette"]`).
 DEFAULT_DATA_PALETTE = _DATA_PALETTES[0]

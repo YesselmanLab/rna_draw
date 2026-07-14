@@ -22,7 +22,7 @@ from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel
 PySide6 = pytest.importorskip("PySide6")
 
 from rna_draw.gui.desktop.app import build_app  # noqa: E402
-from rna_draw.gui.desktop.collapsible import CollapsibleSection  # noqa: E402
+from rna_draw.gui.desktop.selection_card import SelectionCard  # noqa: E402
 
 
 def _fills(model: EditorModel) -> dict[int, str]:
@@ -142,11 +142,11 @@ def test_override_beats_render_type_scheme():
 # -- (e) MainWindow section present + applying via the window updates scene ---
 
 
-def test_window_has_selection_styling_section():
+def test_window_has_a_pinned_selection_card():
     _, win = build_app(ss=DEMO_SS, seq=DEMO_SEQ, argv=[])
     try:
-        section = win._panel.section("Selection styling")
-        assert isinstance(section, CollapsibleSection)
+        assert isinstance(win._stylize.card, SelectionCard)
+        assert win._panel.section("Selection styling") is None  # no longer a section
     finally:
         win.close()
 
@@ -155,15 +155,15 @@ def test_window_apply_color_and_highlight_updates_scene():
     _, win = build_app(ss=DEMO_SS, seq=DEMO_SEQ, argv=[])
     try:
         win._model.select_indices([0, 1, 2, 3])
-        win._sel_color_btn.set_color("#ff0000")
-        win._on_color_selection()
+        win._stylize.card.color_btn.set_color("#ff0000")
+        win._stylize.card.colorRequested.emit(win._stylize.card.color_btn.color())
         win._model.deselect()
         fills = {nt["id"]: nt["fill"] for nt in win._model.scene()["nucleotides"]}
         assert fills[0] == "#ff0000"
 
         win._model.select_indices([8, 9, 10, 11])
-        win._sel_highlight_btn.set_color("#ffd300")
-        win._on_highlight_selection()
+        win._stylize.card.highlight_btn.set_color("#ffd300")
+        win._stylize.card.highlightRequested.emit(win._stylize.card.highlight_btn.color())
         assert win._model.scene()["highlights"] == [{"indices": [8, 9, 10, 11], "color": "#ffd300"}]
     finally:
         win.close()
@@ -172,13 +172,16 @@ def test_window_apply_color_and_highlight_updates_scene():
 def test_selection_styling_enabled_only_with_selection():
     _, win = build_app(ss=DEMO_SS, seq=DEMO_SEQ, argv=[])
     try:
+        # isHidden() (not isVisible()): the window is never shown under
+        # offscreen, so isVisible() reads False regardless of setVisible().
         win._model.deselect()
-        win._update_selection_styling()
-        assert all(not w.isEnabled() for w in win._sel_apply_widgets)
-        assert win._sel_readout.text() == "No selection"
-        win._model.select_indices([0, 1, 2])
-        win._update_selection_styling()
-        assert all(w.isEnabled() for w in win._sel_apply_widgets)
-        assert "3 nt selected" in win._sel_readout.text()
+        win._stylize.refresh()
+        assert win._stylize.card._empty_lbl.isHidden() is False
+        assert win._stylize.card._residue_widget.isHidden() is True
+
+        win._model.click_select(0)  # a single-residue click -> kind "residue"
+        win._stylize.refresh()
+        assert win._stylize.card._empty_lbl.isHidden() is True
+        assert win._stylize.card._residue_widget.isHidden() is False
     finally:
         win.close()

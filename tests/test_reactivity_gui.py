@@ -210,8 +210,15 @@ class TestDataOverlaySectionWidget:
 class TestMainWindowIntegration:
     def test_stylize_page_has_data_overlay_section(self, app_window) -> None:
         _, win = app_window
-        assert win._panel.section("Data / SHAPE overlay") is not None
+        # "Data / SHAPE overlay" is no longer its own section (redesign stage
+        # 3) -- it is hosted INLINE by the pinned "Color by" block, and only
+        # shown while Color by == Data.
+        assert win._panel.section("Data / SHAPE overlay") is None
         assert isinstance(win._data_overlay, DataOverlaySection)
+        assert win._data_overlay is win._color_by_section.data_overlay
+        assert win._data_overlay.isHidden() is True  # Color by defaults to None
+        win._color_by_section._buttons["Data"].click()
+        assert win._data_overlay.isHidden() is False
 
     def test_successful_load_enables_overlay_and_recolors(self, app_window, tmp_path) -> None:
         _, win = app_window

@@ -300,7 +300,7 @@ def test_mainwindow_undo_action_reverts_state_and_refreshes(win):
 def test_mainwindow_color_selection_is_undoable(win):
     m = win._model
     m.select(8)
-    win._on_color_selection()  # discrete op pushes undo
+    win._stylize.apply_color("#ff0000")  # discrete op pushes undo
     assert win._undo_act.isEnabled() is True
     assert m.color_overrides
     win._undo_act.trigger()
