@@ -286,3 +286,50 @@ def test_a_helix_highlight_does_not_bar_across_the_drawing():
     path = region_path(centers, strands, 10.0)
     # the midpoint between the two far-apart strands must NOT be inside the region
     assert not path.contains(QtCore.QPointF(30.0, 200.0))
+
+
+# -- (f) ONE color per nucleotide: highlights never stack --------------------
+
+
+def test_re_highlighting_moves_a_residue_instead_of_stacking():
+    """A nucleotide belongs to at most ONE highlight group.
+
+    Layering a second translucent region over the first muddies the color and
+    makes "what color is this residue?" ambiguous. Re-highlighting MOVES the
+    residue to the new group; any group left empty is dropped.
+    """
+    model = EditorModel.from_ss(DEMO_SS, seq=DEMO_SEQ)
+    model.select_indices(list(range(5, 16)))
+    model.highlight_selection("#7cc576")
+    model.select_indices(list(range(11, 20)))  # OVERLAPS the first group
+    model.highlight_selection("#7fb2e5")
+
+    groups = model.highlights
+    everything = [i for g in groups for i in g["indices"]]
+    assert len(everything) == len(set(everything))  # no residue in two groups
+    assert groups[0]["indices"] == list(range(5, 11))  # green trimmed
+    assert groups[1]["indices"] == list(range(11, 20))  # blue took the rest
+
+
+def test_a_fully_overtaken_group_is_dropped():
+    model = EditorModel.from_ss(DEMO_SS, seq=DEMO_SEQ)
+    model.select_indices([4, 5, 6])
+    model.highlight_selection("#7cc576")
+    model.select_indices([3, 4, 5, 6, 7])  # swallows the first group whole
+    model.highlight_selection("#7fb2e5")
+    assert len(model.highlights) == 1
+    assert model.highlights[0]["color"] == "#7fb2e5"
+
+
+def test_the_swept_region_covers_every_residue_it_marks():
+    """The constant-width sweep must not miss a residue (no circles patch it)."""
+    from rna_draw.gui.desktop.highlight import region_path
+
+    model = EditorModel.from_ss(DEMO_SS, seq=DEMO_SEQ)
+    data = model.scene()
+    centers = {
+        i: QtCore.QPointF(float(n["x"]), -float(n["y"])) for i, n in enumerate(data["nucleotides"])
+    }
+    idx = list(range(5, 20))
+    path = region_path(centers, idx, float(data["node_r"]))
+    assert all(path.contains(centers[i]) for i in idx)

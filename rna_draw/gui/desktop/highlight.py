@@ -16,6 +16,8 @@ re-exports both for backward compatibility.
 
 from __future__ import annotations
 
+import math
+
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from .theme import SELECT_TEAL as _SELECT_TEAL_HEX
@@ -117,11 +119,17 @@ __all__ = [
 # So the per-residue circles are UNITED into a single path, which naturally
 # follows the backbone and closes the gaps between consecutive residues.
 
-#: Region-circle radius as a fraction of node_r. Big enough that consecutive
-#: residues' circles overlap and fuse into one contour, rather than pinching
-#: into a chain of beads.
-HIGHLIGHT_RADIUS_FRAC = 1.75
-_HIGHLIGHT_MIN_RADIUS = 9.0
+#: Region radius as a fraction of node_r. TIGHT -- it should hug the residues,
+#: not float around them in a fat cloud. The smoothed spine sweep (below) is
+#: what keeps the contour continuous at this radius, so tightness costs no
+#: smoothness.
+HIGHLIGHT_RADIUS_FRAC = 1.34
+_HIGHLIGHT_MIN_RADIUS = 7.0
+#: Cap on a Catmull-Rom control-point offset, as a fraction of the segment it
+#: belongs to. Uniform Catmull-Rom OVERSHOOTS at a sharp turn (a hairpin), and
+#: an overshooting spine loops back on itself -- which the sweep then renders as
+#: a keyhole notch. Clamping the tangents keeps the curve inside its segments.
+_TANGENT_CAP = 0.34
 _HIGHLIGHT_FILL_ALPHA = 78
 _HIGHLIGHT_EDGE_ALPHA = 210
 _HIGHLIGHT_EDGE_WIDTH_FRAC = 0.16
@@ -150,14 +158,15 @@ def _consecutive_runs(indices: list[int]) -> list[list[int]]:
 def region_path(
     centers: dict[int, QtCore.QPointF], indices: list[int], node_r: float
 ) -> QtGui.QPainterPath:
-    """The merged region path for `indices` -- circles UNION smoothed backbone runs.
+    """The merged region path for `indices` -- a constant-width sweep per run.
 
-    Circles alone pinch into a scalloped chain of beads (and can even leave
-    holes) because consecutive residues sit ~2*node_r apart. Sweeping a
-    round-capped stroke of the same width along each run of CONSECUTIVE indices
-    fills those pinches, giving the smooth motif contour a hand-drawn highlight
-    has. Non-consecutive indices (a helix's two strands, a scattered set) get
-    their own runs, so no bar is ever drawn across the middle of the drawing.
+    ONE smooth band, swept along a curve that passes exactly THROUGH each
+    residue center, per run of CONSECUTIVE indices. No per-residue circles: a
+    constant-width sweep already covers every residue, and pasting circles on
+    top made each nucleotide BULGE out of the band (the "bump at each
+    nucleotide"). Non-consecutive indices (a helix's two strands, a scattered
+    set) each get their own run, so no bar is ever drawn straight across the
+    middle of the drawing between them.
     """
     radius = max(node_r * HIGHLIGHT_RADIUS_FRAC, _HIGHLIGHT_MIN_RADIUS)
     region = QtGui.QPainterPath()
@@ -166,24 +175,85 @@ def region_path(
         nonlocal region
         region = other if region.isEmpty() else region.united(other)
 
+    stroker = QtGui.QPainterPathStroker()
+    stroker.setWidth(2 * radius)
+    stroker.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
+    stroker.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)
+
     for run in _consecutive_runs(indices):
         pts = [centers[i] for i in run if i in centers]
         if not pts:
             continue
-        for p in pts:
+        if len(pts) == 1:  # a lone residue has no spine to sweep -- just a disc
             blob = QtGui.QPainterPath()
-            blob.addEllipse(p, radius, radius)
+            blob.addEllipse(pts[0], radius, radius)
             _merge(blob)
-        if len(pts) >= 2:  # sweep the backbone so the beads fuse smoothly
-            spine = QtGui.QPainterPath(pts[0])
-            for p in pts[1:]:
-                spine.lineTo(p)
-            stroker = QtGui.QPainterPathStroker()
-            stroker.setWidth(2 * radius)
-            stroker.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
-            stroker.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)
-            _merge(stroker.createStroke(spine))
-    return region.simplified()
+            continue
+        _merge(stroker.createStroke(_smooth_spine(pts)))
+    return _fill_holes(region.simplified())
+
+
+def _fill_holes(path: QtGui.QPainterPath) -> QtGui.QPainterPath:
+    """Return `path` with any enclosed holes filled in.
+
+    Where the backbone makes a tight turn (a hairpin), the swept region curls
+    around and encloses a gap, which `simplified()` faithfully renders as a
+    HOLE -- a donut punched in the middle of the highlight, which is not what a
+    motif highlight means. Re-uniting every subpath as a SOLID polygon fills
+    those holes: the hole's own contour, treated as filled, merges back into the
+    outer contour.
+    """
+    solid = QtGui.QPainterPath()
+    for poly in path.toSubpathPolygons():
+        sub = QtGui.QPainterPath()
+        sub.addPolygon(poly)
+        sub.closeSubpath()
+        solid = sub if solid.isEmpty() else solid.united(sub)
+    return solid if not solid.isEmpty() else path
+
+
+def _smooth_spine(pts: list[QtCore.QPointF]) -> QtGui.QPainterPath:
+    """A Catmull-Rom curve passing exactly THROUGH every point in `pts`.
+
+    It must INTERPOLATE the residue centers, not merely be guided by them. The
+    obvious construction -- a quadratic using each center as a CONTROL point --
+    pulls the curve to the INSIDE of every residue, so a constant-width sweep no
+    longer covers them; that is why circles then had to be pasted at each center,
+    and those circles are exactly what made the contour bumpy.
+
+    Catmull-Rom passes through each point, so ONE constant-width sweep covers
+    every residue and the contour is smooth end to end. Converted to cubic
+    Beziers with the standard tangent (p[i+1] - p[i-1]) / 6; the ends are clamped
+    (duplicated) so the curve starts and finishes exactly on the run.
+    """
+    spine = QtGui.QPainterPath(pts[0])
+    if len(pts) == 2:
+        spine.lineTo(pts[1])
+        return spine
+    padded = [pts[0], *pts, pts[-1]]  # clamp the ends
+    for i in range(1, len(padded) - 2):
+        p0, p1, p2, p3 = padded[i - 1], padded[i], padded[i + 1], padded[i + 2]
+        seg = math.hypot(p2.x() - p1.x(), p2.y() - p1.y())
+        c1 = _offset(p1, p2.x() - p0.x(), p2.y() - p0.y(), seg)
+        c2 = _offset(p2, p1.x() - p3.x(), p1.y() - p3.y(), seg)
+        spine.cubicTo(c1, c2, p2)
+    return spine
+
+
+def _offset(anchor: QtCore.QPointF, dx: float, dy: float, seg: float) -> QtCore.QPointF:
+    """`anchor` + the Catmull-Rom tangent (dx, dy)/6, CAPPED to `_TANGENT_CAP * seg`.
+
+    Without the cap, a sharp turn produces a control point further away than the
+    segment itself, the cubic loops back on itself, and the swept band shows a
+    keyhole notch at every hairpin.
+    """
+    tx, ty = dx / 6.0, dy / 6.0
+    length = math.hypot(tx, ty)
+    limit = _TANGENT_CAP * seg
+    if length > limit > 0.0:
+        tx *= limit / length
+        ty *= limit / length
+    return QtCore.QPointF(anchor.x() + tx, anchor.y() + ty)
 
 
 def add_highlight_region(

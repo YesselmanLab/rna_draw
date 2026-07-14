@@ -316,16 +316,28 @@ class StyleMixin:
         self._color_overrides: dict[int, str] = {}
 
     def highlight_selection(self: ModelState, hex_color: str) -> None:
-        """Add a persistent highlight halo over the currently-selected region.
+        """Highlight the selected region -- ONE color per nucleotide, never stacked.
 
-        Appends a ``{indices, color}`` highlight for `sel_indices`; the scene
-        emits it in a ``highlights`` list and the view draws a translucent halo
-        behind those disks. Distinct from a color override (emphasis, not a
-        repaint) and from the transient teal selection tint. No-op when nothing
-        is selected.
+        A nucleotide may belong to at most ONE highlight group. Re-highlighting a
+        residue that is already highlighted MOVES it to the new group rather than
+        layering a second translucent region over the first: stacked regions
+        muddy each other's color and stop meaning anything, and "what color is
+        this residue?" must have exactly one answer.
+
+        So the selected indices are first REMOVED from every existing group (any
+        group left empty is dropped), and only then added as the new group.
+        No-op when nothing is selected.
         """
-        if self._sel_indices:
-            self._highlights.append({"indices": sorted(self._sel_indices), "color": hex_color})
+        if not self._sel_indices:
+            return
+        claimed = set(self._sel_indices)
+        kept: list[dict] = []
+        for hl in self._highlights:
+            remaining = [i for i in hl.get("indices", []) if i not in claimed]
+            if remaining:
+                kept.append({**hl, "indices": remaining})
+        kept.append({"indices": sorted(claimed), "color": hex_color})
+        self._highlights = kept
 
     def clear_highlights(self: ModelState) -> None:
         """Remove every persistent highlight."""
