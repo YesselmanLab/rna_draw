@@ -37,7 +37,8 @@ _RENDER_TYPES = ["none", "res_type", "paired"]
 # "spheres" (the classic disk look).
 _RENDER_STYLES = {"Spheres": "spheres", "Letters": "letters"}
 _RENDER_STYLE_LABELS = {v: k for k, v in _RENDER_STYLES.items()}
-_DATA_PALETTES = ["viridis", "plasma", "inferno", "magma", "cividis", "coolwarm", "Reds"]
+#: Reds first -- the SHAPE/DMS field convention, and rna_draw's default.
+_DATA_PALETTES = ["Reds", "viridis", "plasma", "inferno", "magma", "cividis", "coolwarm"]
 _LINE_STYLES = ["solid", "dash", "dot"]
 #: Stylize's own accent (matches `modes.MODE_META[EditorMode.STYLIZE].accent`);
 #: a bare literal here avoids a `modes` import purely for one disclosure label.

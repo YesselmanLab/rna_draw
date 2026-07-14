@@ -54,7 +54,7 @@ DEFAULT_VIEW = {
     # (letters, gapped backbone, typed pair symbols). Display-only; add more
     # style strings here as they are implemented.
     "render_style": "spheres",  # spheres | letters
-    "data_palette": "viridis",  # SHAPE/data colormap name (persisted; see report)
+    "data_palette": "Reds",  # SHAPE/DMS colormap; Reds is the field convention
     # Data / SHAPE overlay (Stylize panel, reactivity stage-2). The VALUES
     # themselves live on the model (`ReactivityMixin`), not here -- these are
     # just the display knobs, so they round-trip through `.rnastyle.json`

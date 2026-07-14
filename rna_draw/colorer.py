@@ -22,6 +22,13 @@ COLORS = {
     "o": [231 / 255, 115 / 255, 0 / 255],
 }
 
+#: Fill for a residue with NO reactivity data (missing value, or a restype the
+#: user chose to ignore -- e.g. G/U under DMS). Deliberately a neutral gray so
+#: "we have no measurement here" never reads as a low reactivity, and never
+#: borrows the user's default fill (which would make unprobed indistinguishable
+#: from merely-unstyled).
+NO_DATA_GRAY = [150 / 255, 150 / 255, 150 / 255]
+
 
 class Colorer(object):
     def __init__(self):
@@ -71,12 +78,15 @@ class Colorer(object):
             self.__add_rgb_colors(rgb_colors, set_colors)
 
         if data is not None:
-            rgb_colors = color_by_data(data, missing_color=self.default_color)
+            # Residues with NO DATA are explicitly GRAY -- not the user's default
+            # fill, which would make "unprobed" indistinguishable from "styled".
+            # Same for restypes deliberately ignored (G/U under DMS).
+            rgb_colors = color_by_data(data, missing_color=NO_DATA_GRAY)
             set_colors = np.ones(len(ss))
 
             for i, e in enumerate(self.seq):
                 if e in data.ignore_restype:
-                    rgb_colors[i] = self.default_color
+                    rgb_colors[i] = NO_DATA_GRAY
 
             self.__add_rgb_colors(rgb_colors, set_colors, override=True)
 

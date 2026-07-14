@@ -17,6 +17,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from rna_draw.document import Document
 from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel
+from rna_draw.gui.model.style import resolved_view
 from rna_draw.io_formats import OPEN_FILTER, parse_structure_file
 from rna_draw.reactivity import ReactivityError
 
@@ -24,6 +25,7 @@ from .arrange_actions import ArrangeActions
 from .arrange_panel import ArrangePanel
 from .build_panel import BuildPanel
 from .collapsible import CollapsibleSection
+from .color_bar import ReactivityColorBar
 from .data_overlay import DataOverlaySection
 from .floating_selection import FloatingSelectionPanel
 from .mode_switch import ModeSwitch
@@ -503,12 +505,40 @@ class MainWindow(QtWidgets.QMainWindow):
         summary = self._model.reactivity_summary if self._model is not None else None
         if summary is None:
             self._data_overlay.set_loaded(False, "")
+            self._refresh_color_bar(None)
             return
         name = summary["source"].rsplit("/", 1)[-1]
         status = f"{name} -- {summary['covered']}/{summary['total']} residues covered"
         self._data_overlay.set_loaded(True, status)
         if summary["vmin"] is not None and summary["vmax"] is not None:
             self._data_overlay.set_range(summary["vmin"], summary["vmax"])
+        self._refresh_color_bar(summary)
+
+    def _refresh_color_bar(self, summary: dict | None) -> None:
+        """Show/sync the canvas-side reactivity legend, or hide it.
+
+        Visible ONLY when an overlay is actually being drawn -- data loaded AND
+        the overlay toggle on -- otherwise the legend would describe colors that
+        nothing on the canvas is using. The clamp shown is the RESOLVED one: the
+        user's vmin/vmax when set, else the data's own range (which is exactly
+        what the colorer normalizes against).
+        """
+        if self._model is None or summary is None:
+            self._color_bar.hide()
+            return
+        view = resolved_view(self._model.preset)
+        if not view.get("data_overlay"):
+            self._color_bar.hide()
+            return
+        vmin = view.get("data_vmin")
+        vmax = view.get("data_vmax")
+        vmin = summary["vmin"] if vmin is None else vmin
+        vmax = summary["vmax"] if vmax is None else vmax
+        if vmin is None or vmax is None:
+            self._color_bar.hide()
+            return
+        self._color_bar.set_scale(str(view.get("data_palette", "Reds")), vmin, vmax)
+        self._color_bar.show()
 
     def _build_selection_styling_section(self) -> None:
         """Per-region styling: recolor the selection or add a highlight halo.
@@ -617,7 +647,9 @@ class MainWindow(QtWidgets.QMainWindow):
             accent = MODE_META[self._mode_controller.current].accent
             app.setStyleSheet(qss_for(name) + mode_accent_qss(accent))
         self._view.set_theme(name)
-        # Restyle the floating popover + mode switch so they match the theme.
+        # Restyle the floating popover + color bar + mode switch to match.
+        if hasattr(self, "_color_bar"):
+            self._color_bar.apply_theme(name)
         if hasattr(self, "_floating"):
             self._floating.apply_theme(name)
         if hasattr(self, "_mode_switch"):
@@ -680,6 +712,11 @@ class MainWindow(QtWidgets.QMainWindow):
         positioned / hidden from `_update_floating_panel` on selection change,
         and repositioned on pan/zoom (scrollbar moves).
         """
+        # The reactivity legend lives over the canvas's right edge, and is shown
+        # only while an overlay is actually drawn (`_refresh_color_bar`).
+        self._color_bar = ReactivityColorBar(self._view.viewport())
+        self._color_bar.apply_theme(self._theme_name)
+
         self._floating = FloatingSelectionPanel(self._view.viewport())
         self._floating.apply_theme(self._theme_name)
         self._floating.colorRequested.connect(self._apply_selection_color)
@@ -1005,6 +1042,9 @@ class MainWindow(QtWidgets.QMainWindow):
             self._model.push_undo()
         self._model.set_style(self._panel.preset())
         self._view.restyle()
+        # The overlay toggle / palette / clamp all live in the style preset, so
+        # the canvas legend has to follow a visual change too.
+        self._refresh_color_bar(self._model.reactivity_summary)
         if not self._syncing:
             self._sync_edit_actions()
 

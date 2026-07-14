@@ -16,6 +16,9 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from .style_panel import _DATA_PALETTES
 
+#: The default reactivity colormap (also `DEFAULT_VIEW["data_palette"]`).
+DEFAULT_DATA_PALETTE = _DATA_PALETTES[0]
+
 # Number of gradient stops sampled from the matplotlib colormap for the
 # legend bar -- enough to look continuous without repainting per-pixel.
 _GRADIENT_STOPS = 64
@@ -26,18 +29,18 @@ class GradientBar(QtWidgets.QWidget):
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
-        self._palette_name = "viridis"
+        self._palette_name = DEFAULT_DATA_PALETTE
         self.setFixedHeight(16)
         self.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed
         )
 
     def set_palette(self, name: str) -> None:
-        """Adopt a new colormap NAME and repaint; falls back to viridis."""
+        """Adopt a new colormap NAME and repaint; falls back to the default."""
         try:
             matplotlib.colormaps[name]
         except KeyError:
-            name = "viridis"
+            name = DEFAULT_DATA_PALETTE
         self._palette_name = name
         self.update()
 

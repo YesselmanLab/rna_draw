@@ -162,10 +162,12 @@ class TestDataOverlaySectionWidget:
         assert section.gradient._palette_name == "plasma"
         assert events[-1]["data_palette"] == "plasma"
 
-    def test_gradient_bar_falls_back_to_viridis_on_a_bad_name(self) -> None:
+    def test_gradient_bar_falls_back_to_the_default_on_a_bad_name(self) -> None:
+        from rna_draw.gui.desktop.data_overlay import DEFAULT_DATA_PALETTE
+
         section = DataOverlaySection()  # kept alive: GradientBar is its child
         section.gradient.set_palette("not_a_real_colormap")
-        assert section.gradient._palette_name == "viridis"
+        assert section.gradient._palette_name == DEFAULT_DATA_PALETTE == "Reds"
 
     def test_gradient_bar_paints_without_raising(self) -> None:
         from PySide6 import QtGui
@@ -254,3 +256,53 @@ class TestMainWindowIntegration:
         win._data_overlay.overlay_cb.setChecked(True)
         view = win._model.preset.extra.get("view", {})
         assert view.get("data_overlay") is True
+
+
+class TestReactivityDefaultsAndLegend:
+    """The palette default, the NO-DATA gray, and the canvas color bar."""
+
+    def test_default_palette_is_reds(self) -> None:
+        from rna_draw.gui.model.style import DEFAULT_VIEW
+
+        assert DEFAULT_VIEW["data_palette"] == "Reds"
+
+    def test_missing_values_are_gray_not_the_default_fill(self) -> None:
+        """A residue with NO data must be GRAY -- never the user's default fill.
+
+        Otherwise "we never measured this" is indistinguishable from "this is
+        styled normally", and a reader mistakes unprobed for unreactive.
+        """
+        from rna_draw.colorer import NO_DATA_GRAY, color_by_data
+        from rna_draw.data import Data
+
+        data = Data.from_values([0.5, None, 1.0])
+        colors = color_by_data(data, missing_color=NO_DATA_GRAY)
+        assert list(colors[1]) == list(NO_DATA_GRAY)
+        assert list(colors[0]) != list(NO_DATA_GRAY)
+
+    def test_color_bar_shows_only_while_an_overlay_is_drawn(self, app_window, tmp_path) -> None:
+        _, win = app_window
+        n = len(win._model._x)
+        f = tmp_path / "r.shape"
+        f.write_text("".join(f"{i}\t{i / n:.3f}\n" for i in range(1, n + 1)))
+
+        # `isHidden` (not `isVisible`): the window is never shown under offscreen,
+        # so every child reads as not-visible regardless of its own state.
+        assert win._color_bar.isHidden()  # nothing loaded
+        win._model.load_reactivity_file(str(f))
+        win._panel.set_view_values({"data_overlay": True})
+        assert not win._color_bar.isHidden()
+
+        win._panel.set_view_values({"data_overlay": False})
+        assert win._color_bar.isHidden()  # legend must not outlive the overlay
+
+    def test_color_bar_reports_the_resolved_clamp(self, app_window, tmp_path) -> None:
+        _, win = app_window
+        n = len(win._model._x)
+        f = tmp_path / "r.shape"
+        f.write_text("".join(f"{i}\t{i / n:.3f}\n" for i in range(1, n + 1)))
+        win._model.load_reactivity_file(str(f))
+        win._panel.set_view_values({"data_overlay": True, "data_vmin": 0.2, "data_vmax": 0.8})
+        # the bar must show the USER's clamp, which is what the colorer normalizes to
+        assert win._color_bar._vmin == 0.2
+        assert win._color_bar._vmax == 0.8
