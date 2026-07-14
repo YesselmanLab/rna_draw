@@ -27,9 +27,14 @@ class Selection:
     """A resolved click selection at a chosen granularity.
 
     Args:
-        kind: One of ``"residue"`` (a single nucleotide), ``"helix"`` (the
-            enclosing stem slice, the only rotatable selection), or
-            ``"motif"`` (the enclosing loop / structural element).
+        kind: Arrange/Build's granularity path is ``"residue"`` (a single
+            nucleotide), ``"helix"`` (the enclosing stem slice, the only
+            rotatable selection), or ``"motif"`` (the enclosing loop /
+            structural element); box/marquee select is ``"range"``. Stylize's
+            unified click-then-widen path (`scope.ScopeMixin`) adds
+            ``"pair"`` (a clicked rung), ``"helix"``/``"loop"`` (a widened
+            scope -- NOT rotatable, unlike Arrange's ``"helix"``, since it
+            never sets `pivot`/`start`/`end`), and ``"all"``.
         indices: The selected nucleotide indices (sorted).
         pivot: Rotation pivot in engine space; set only for a ``"helix"``
             selection (``None`` otherwise -- residues and motifs do not rotate).
@@ -56,6 +61,7 @@ class SelectionMixin:
     _sel_kind: str | None
     _sel_ref_angle: float | None
     _sel_pair: tuple[int, int] | None
+    _sel_anchor: int | None
 
     @property
     def selection(self: ModelState) -> tuple[int, int] | None:
@@ -90,7 +96,10 @@ class SelectionMixin:
         A NEW `sel_kind` ("pair"), not a new concept: it reuses the existing
         highlighted-set machinery (`_sel_indices`) so both partners highlight
         for free. `_sel_start`/`_sel_end`/`_pivot` stay ``None`` so a pair
-        selection can never arm a rotate or drag handle.
+        selection can never arm a rotate or drag handle. Sets `_sel_anchor`
+        to the lower index -- a rung click is the ONLY way to reach kind
+        ``"pair"``, and Stylize's breadcrumb (`scope.ScopeMixin`) needs an
+        anchor to offer the ``Helix`` widen step afterward.
 
         Args:
             i: One index of the pair.
@@ -108,6 +117,7 @@ class SelectionMixin:
         self._sel_indices = {lo, hi}
         self._sel_kind = "pair"
         self._sel_pair = (lo, hi)
+        self._sel_anchor = lo
         return Selection("pair", sorted(self._sel_indices))
 
     def select(self: ModelState, index: int) -> tuple[int, int, tuple[float, float]] | None:
@@ -245,17 +255,35 @@ class SelectionMixin:
             self._sel_indices = set(helix)
             self._sel_kind = "motif"
             return Selection("motif", sorted(helix))
-        stack = self._tree.enclosing_pairs.get(index, [])
-        closing = stack[-1] if stack else None
-        loop = self._tree.loop_by_closing_pair.get(closing) or self._tree.exterior
-        members = set(loop.members)
-        for child in loop.children:
-            members.add(child.end)
+        loop = self._loop_for(index)
+        members = self._loop_member_set(loop)
         self._clear_selection()
         self._sel_loop = loop
         self._sel_indices = set(members)
         self._sel_kind = "motif"
         return Selection("motif", sorted(members))
+
+    def _loop_for(self: ModelState, index: int) -> Loop:
+        """The `Loop` directly enclosing ``index`` (the exterior loop if none)."""
+        stack = self._tree.enclosing_pairs.get(index, [])
+        closing = stack[-1] if stack else None
+        return self._tree.loop_by_closing_pair.get(closing) or self._tree.exterior
+
+    def _loop_member_set(self: ModelState, loop: Loop) -> set[int]:
+        """``loop``'s own members plus each child branch's FAR endpoint.
+
+        `Loop.members` already carries each child's NEAR endpoint
+        (`child.start`; see `structure_tree.Loop`'s docstring), so this rounds
+        the ring out with `child.end` -- both ends of every stem hanging off
+        the loop highlight together. Shared by `_select_motif` (an unpaired
+        click) and `scope.ScopeMixin`'s loop-widen step; the mockup builds
+        this exact set (`LOOP[l]` there is precomputed, but the shape is the
+        same "loop members + child far endpoints" ring).
+        """
+        members = set(loop.members)
+        for child in loop.children:
+            members.add(child.end)
+        return members
 
     def _arm_rotation_clamp(
         self: ModelState, start: int, end: int, pivot: tuple[float, float], loop: Loop | None
@@ -302,5 +330,6 @@ class SelectionMixin:
         self._sel_indices = set()
         self._sel_kind = None
         self._sel_pair = None
+        self._sel_anchor = None
         self._sel_ref_angle = None
         self._sel_dev_lo = self._sel_dev_hi = 0.0

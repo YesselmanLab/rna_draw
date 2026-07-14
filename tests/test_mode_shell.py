@@ -132,12 +132,15 @@ def test_switching_mode_swaps_stack_page(win):
 def test_switching_mode_pushes_interaction_flags_to_view(win):
     win._mode_controller.set_mode(EditorMode.STYLIZE)
     opts = win._view._options
+    # allow_box_select is True in Stylize now (unified selection's "drag on
+    # empty space -> box select"; see test_stylize_select.py's Gate B).
     assert (opts.allow_rotate, opts.allow_box_select, opts.allow_residue_drag) == (
         False,
-        False,
+        True,
         False,
     )
     assert opts.select_for_style_only is True
+    assert opts.unified_select is True
 
     win._mode_controller.set_mode(EditorMode.ARRANGE)
     opts = win._view._options
@@ -173,17 +176,6 @@ def test_selection_survives_switch_from_arrange_to_stylize(win):
     win._mode_controller.set_mode(EditorMode.STYLIZE)
     assert win._model.sel_kind == "helix"  # NOT cleared by the mode switch
     assert win._model.sel_indices == list(range(8, 18))
-
-
-def test_stylize_click_selects_but_never_arms_a_drag(win):
-    win._mode_controller.set_mode(EditorMode.ARRANGE)
-    win._gran_combo.setCurrentText("Residue")
-    win._mode_controller.set_mode(EditorMode.STYLIZE)  # D5: keeps Arrange's granularity
-
-    win._view._select_at(5)
-    assert win._model.sel_kind == "residue"  # click still selects (for styling)
-    assert win._view._drag_residue is None  # but never arms a geometry drag
-    assert win._view._rotating is False
 
 
 def test_stylize_selection_styling_widgets_refresh_on_mode_show(win):
@@ -276,9 +268,16 @@ def test_stylize_drag_on_helix_cannot_rotate(win):
     assert list(win._model._y) == before_y
 
 
-def test_stylize_drag_on_empty_space_cannot_marquee(win):
-    """allow_box_select=False: an empty-space drag in Stylize starts no marquee."""
-    win._mode_controller.set_mode(EditorMode.STYLIZE)
+def test_build_drag_on_empty_space_cannot_marquee(win):
+    """allow_box_select=False: an empty-space drag in Build starts no marquee.
+
+    MOVED here from Stylize (Stage 2 of the redesign turns Stylize's
+    `allow_box_select` True -- "drag on empty -> box select" is now part of
+    its unified selection; see `test_stylize_select.py`'s Gate B for the
+    Stylize-POSITIVE counterpart). Build is still gated False, so the
+    mutation-proved gate stays honestly tested here instead of just vanishing.
+    """
+    win._mode_controller.set_mode(EditorMode.BUILD)
     view = win._view
     far = QtCore.QPointF(_nt_pt(view, 0).x() + 4000, _nt_pt(view, 0).y() + 4000)
     _mouse(view, "press", far)

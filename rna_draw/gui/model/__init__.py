@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from .basepair import LW_GROUPS, PAIR_SYMBOLS, PairStyleContext, PairSymbol, resolve_pair_symbol
 from .core import DEMO_SEQ, DEMO_SS, MAX_HELIX_ROTATION, EditorModel
+from .scope import Scope
 from .selection import Selection
 
 # `_bond_type` is intentionally NOT in `__all__` (it wasn't in the pre-split
@@ -20,6 +21,7 @@ from .transform import Result
 __all__ = [
     "EditorModel",
     "Result",
+    "Scope",
     "Selection",
     "MAX_HELIX_ROTATION",
     "DEMO_SS",

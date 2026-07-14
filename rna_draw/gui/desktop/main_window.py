@@ -230,6 +230,7 @@ class MainWindow(QtWidgets.QMainWindow):
         opts.allow_residue_drag = meta.allow_residue_drag
         opts.select_for_style_only = meta.select_for_style_only
         opts.allow_pair_select = meta.allow_pair_select
+        opts.unified_select = meta.unified_select
         opts.granularity = self._arrange_panel.granularity()
         self._view.set_options(opts)
         self._stack.setCurrentIndex(MODE_ORDER.index(mode))

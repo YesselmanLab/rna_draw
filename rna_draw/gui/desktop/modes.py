@@ -49,6 +49,11 @@ class ModeMeta:
             already-drawn nucleotides) selects that PAIR (see
             `EditorModel.select_pair`) -- True for Stylize only, so a helix
             drag near a rung in Arrange is completely untouched.
+        unified_select: Whether a nucleotide click resolves through
+            `EditorModel.click_select` (replace/widen/Shift-toggle -- see
+            `gui.model.scope.ScopeMixin`) instead of `select_at(granularity)`.
+            True for Stylize ONLY; Arrange/Build keep the granularity combo
+            untouched (`scene_view.RnaGraphicsView._select_at`).
     """
 
     key: str
@@ -61,6 +66,7 @@ class ModeMeta:
     allow_residue_drag: bool
     select_for_style_only: bool
     allow_pair_select: bool = False
+    unified_select: bool = False
 
 
 MODE_META: dict[EditorMode, ModeMeta] = {
@@ -69,12 +75,13 @@ MODE_META: dict[EditorMode, ModeMeta] = {
         title="Stylize",
         role="style & present",
         accent="#3aa0ff",
-        hint="Click a residue or helix to select it, then style it in the panel.",
+        hint="Click to select, click again to widen; Shift-click adds; drag to box-select.",
         allow_rotate=False,
-        allow_box_select=False,
+        allow_box_select=True,
         allow_residue_drag=False,
         select_for_style_only=True,
         allow_pair_select=True,
+        unified_select=True,
     ),
     EditorMode.ARRANGE: ModeMeta(
         key="arrange",

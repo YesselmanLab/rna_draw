@@ -33,6 +33,7 @@ from .history import HistoryMixin
 from .io import DocumentIOMixin
 from .pairs import PairStyleMixin, decorate_pairs
 from .reactivity import ReactivityMixin
+from .scope import ScopeMixin
 from .selection import Selection, SelectionMixin
 from .style import DEFAULT_VIEW, RENDER_TYPES, StyleMixin, resolved_view, view_style
 from .transform import Result, TransformMixin
@@ -47,6 +48,7 @@ class EditorModel(
     DocumentIOMixin,
     ReactivityMixin,
     PairStyleMixin,
+    ScopeMixin,
 ):
     """Authoritative click-to-select, rotate/translate RNA-helix editor.
 
@@ -116,6 +118,13 @@ class EditorModel(
         # currently-selected base pair (Stylize's pair click; see selection.py).
         self._pair_symbols: dict[tuple[int, int], str] = {}
         self._sel_pair: tuple[int, int] | None = None
+        # Stylize's unified click-then-widen selection (`ScopeMixin`): the
+        # residue the CURRENT selection was resolved FROM, driving the
+        # breadcrumb (`scope_path`) and the widen ladder (`click_select`).
+        # ``None`` for a hand-picked (Shift-click/box) set, which has no
+        # single scope path. Reset alongside every other selection field in
+        # `selection._clear_selection` -- never captured by undo.
+        self._sel_anchor: int | None = None
         # Undo/redo history: each entry is a full editable-state snapshot from
         # `_capture_state`. `push_undo` is called by the frontend ONCE per user
         # gesture (a whole drag = one entry). Bounded so a long session cannot

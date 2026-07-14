@@ -29,9 +29,9 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from rna_draw.gui.model import EditorModel, Selection
 
 from .highlight import OVERLAP_RED, SELECT_TEAL, add_overlap_halo, add_selection_ring
+from .marquee import Marquee
 from .options_panel import EditorOptions
 from .pair_symbols import Rung, RungStyle, draw_pair_symbol, nearest_pair
-from .theme import SELECT_TEAL as SELECT_TEAL_HEX
 from .theme import canvas_colors
 
 # Palette (works acceptably on light or dark canvas).
@@ -558,14 +558,9 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         self._drag_residue: int | None = None
         self._panning = False
         self._pan_start = QtCore.QPoint()
-        # Box / marquee selection (Select mode, drag on empty space): a live,
-        # clearly-visible teal rectangle drawn straight into the scene (a
-        # QGraphicsRectItem styles reliably across platforms where a
-        # QRubberBand does not), its scene-space origin, and whether the drag
-        # adds to (Shift) rather than replaces the current selection.
-        self._sel_rect: QtWidgets.QGraphicsRectItem | None = None
-        self._box_origin_scene = QtCore.QPointF()
-        self._box_additive = False
+        # Box/marquee selection (drag on empty space): item lifecycle lives
+        # in `Marquee` (marquee.py); `_sel_rect` below shims `marquee.item`.
+        self._marquee = Marquee(self._scene)
         # Themed canvas base + dot-grid colors (pushed in by `set_theme`).
         self._canvas_color = QtGui.QColor(canvas_colors("dark")[0])
         self._grid_color = QtGui.QColor(canvas_colors("dark")[1])
@@ -731,6 +726,22 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
             and not self._options.select_for_style_only
         )
 
+    def _select_unified(self, idx: int, additive: bool) -> None:
+        """Stylize's click-then-widen selection (gated by `unified_select`).
+
+        Clears any armed pivot/residue-drag first (a Stylize click never arms
+        a geometry gesture), then delegates to `EditorModel.click_select`
+        (replace/widen/Shift-toggle; see `gui.model.scope.ScopeMixin`).
+        """
+        self._clear_pivot()
+        self._drag_residue = None
+        if self._model is None:
+            return
+        sel = self._model.click_select(idx, additive)
+        self._rebuild()
+        indices = sel.indices if sel is not None else []
+        self.selectionChanged.emit((indices[0], indices[-1]) if indices else None)
+
     def _select_pair_at(self, i: int, j: int) -> None:
         """Select base pair ``(i, j)`` (Stylize's pair-click gesture).
 
@@ -753,46 +764,25 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         threshold = self._scene.node_r() * 0.9
         return nearest_pair(self._scene.pair_segments(), spos, threshold)
 
-    def _box_begin(self, view_pt: QtCore.QPoint, additive: bool = False) -> None:
-        """Start a visible marquee at `view_pt` (viewport coords).
+    @property
+    def _sel_rect(self) -> QtWidgets.QGraphicsRectItem | None:
+        """Read-only: the live marquee rect item, or ``None`` (delegates to `Marquee`)."""
+        return self._marquee.item
 
-        Draws a teal-tinted, teal-bordered `QGraphicsRectItem` into the scene
-        so the selection box is clearly visible while dragging (the user asked
-        to "visually see the selection box"). Factored out so a headless test
-        can drive begin/update/finish without a real mouse.
-        """
-        self._box_origin_scene = self.mapToScene(view_pt)
-        self._box_additive = bool(additive)
-        teal = QtGui.QColor(SELECT_TEAL_HEX)
-        pen = QtGui.QPen(teal, 1.5, QtCore.Qt.PenStyle.DashLine)
-        pen.setCosmetic(True)  # constant 1.5px border at any zoom
-        fill = QtGui.QColor(teal)
-        fill.setAlpha(48)  # translucent teal wash
-        rect_item = QtWidgets.QGraphicsRectItem(
-            QtCore.QRectF(self._box_origin_scene, self._box_origin_scene)
-        )
-        rect_item.setPen(pen)
-        rect_item.setBrush(QtGui.QBrush(fill))
-        rect_item.setZValue(900)  # above the nts / letters
-        self._scene.addItem(rect_item)
-        self._sel_rect = rect_item
+    def _box_begin(self, view_pt: QtCore.QPoint, additive: bool = False) -> None:
+        """Start a visible marquee at `view_pt` (viewport coords; see `Marquee`)."""
+        self._marquee.begin(self.mapToScene(view_pt), additive)
 
     def _box_update(self, view_pt: QtCore.QPoint) -> None:
         """Grow the marquee to the current pointer position (viewport coords)."""
-        if self._sel_rect is None:
-            return
-        cur = self.mapToScene(view_pt)
-        self._sel_rect.setRect(QtCore.QRectF(self._box_origin_scene, cur).normalized())
+        self._marquee.update(self.mapToScene(view_pt))
 
     def _box_finish(self) -> None:
         """Commit the marquee: select enclosed nts, then remove the box item."""
-        if self._sel_rect is None:
-            return
-        scene_rect = self._sel_rect.rect().normalized()
-        additive = self._box_additive
-        self._scene.removeItem(self._sel_rect)
-        self._sel_rect = None
-        self._finish_box(scene_rect, additive)
+        additive = self._marquee.additive
+        rect = self._marquee.finish()
+        if rect is not None:
+            self._finish_box(rect, additive)
 
     def _finish_box(self, scene_rect: QtCore.QRectF, additive: bool = False) -> None:
         """Select every nucleotide whose center lies inside ``scene_rect``.
@@ -801,7 +791,9 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         directly (a real mouse drag cannot run headlessly). Hit-tests the
         cached nt centers against the SCENE-space rectangle and sets the
         model's selection to that index set (adding to the current selection
-        when ``additive``). Highlight-only: no rotate handle is armed.
+        when ``additive``). Highlight-only: no rotate handle is armed. An
+        EMPTY enclosure deselects outright, rather than leaving a stale
+        ``sel_kind == "range"`` a styling card would misread as "selected".
 
         Args:
             scene_rect: The selection rectangle in scene coordinates.
@@ -815,7 +807,10 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
             hit |= set(self._model.sel_indices)
         self._clear_pivot()
         self._drag_residue = None
-        self._model.select_indices(hit)
+        if hit:
+            self._model.select_indices(hit)
+        else:
+            self._model.deselect()
         self._rebuild()
         self.selectionChanged.emit((min(hit), max(hit)) if hit else None)
 
@@ -834,8 +829,12 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
             # 1) click a nucleotide? (a click ON a base still selects the base)
             idx = self._nearest_nt(spos)
             if idx is not None:
-                self._select_at(idx)
-                self._arm_rotate(spos)
+                if self._options.unified_select:
+                    shift = bool(event.modifiers() & QtCore.Qt.KeyboardModifier.ShiftModifier)
+                    self._select_unified(idx, shift)
+                else:
+                    self._select_at(idx)
+                    self._arm_rotate(spos)
                 event.accept()
                 return
             # 2) click a base-pair RUNG (Stylize only)?

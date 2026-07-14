@@ -50,6 +50,10 @@ class EditorOptions:
             residue resolves.
         allow_pair_select: Whether a click on a base-pair rung selects that
             PAIR (Stylize only; see `modes.ModeMeta.allow_pair_select`).
+        unified_select: Whether a nucleotide click resolves through
+            `EditorModel.click_select` instead of `select_at(granularity)`
+            (Stylize only; see `modes.ModeMeta.unified_select`). Arrange and
+            Build ignore this and keep reading `granularity`.
     """
 
     highlight_overlaps: bool = False
@@ -62,6 +66,7 @@ class EditorOptions:
     allow_residue_drag: bool = True
     select_for_style_only: bool = False
     allow_pair_select: bool = False
+    unified_select: bool = False
 
 
 class OptionsPanel(QtWidgets.QWidget):
