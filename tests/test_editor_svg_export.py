@@ -60,16 +60,17 @@ def test_export_circle_count_matches_nucleotides(win, tmp_path):
     assert tags["text"] >= 1  # residue letters/numbers present
 
 
-def test_export_ignores_model_selection(win, tmp_path):
-    """Export builds its own tint-free scene, so a live selection can't leak in."""
-    plain = tmp_path / "plain.svg"
-    export_scene_svg(win._model.scene(), str(plain))
+def test_export_strips_selection_tint(win, tmp_path):
+    """A live selection must NOT bleed the teal tint into the exported figure."""
+    from rna_draw.gui.desktop.scene_view import SELECT_TEAL
+
     win._model.select_indices([3, 4, 5, 6])
-    selected = tmp_path / "selected.svg"
-    export_scene_svg(win._model.scene(), str(selected))
-    # same full circle count regardless of selection state
-    n_nt = len(win._model.scene()["nucleotides"])
-    assert _tags(plain)["circle"] == _tags(selected)["circle"] == n_nt
+    out = tmp_path / "selected.svg"
+    export_scene_svg(win._model.scene(), str(out))
+    text = out.read_text()
+    # the teal selection color must be absent, and the full structure still drawn
+    assert SELECT_TEAL.name() not in text.lower()
+    assert _tags(out)["circle"] == len(win._model.scene()["nucleotides"])
 
 
 def test_export_does_not_mutate_model(win, tmp_path):
@@ -94,6 +95,25 @@ def test_export_appends_svg_extension_via_helper(win, tmp_path):
     out = tmp_path / "no_ext_here"
     export_scene_svg(win._model.scene(), str(out))
     assert out.exists()
+
+
+def test_export_unwritable_path_raises(win, tmp_path):
+    """An unopenable output device surfaces as OSError, not a silent no-write."""
+    bad = tmp_path / "does_not_exist_dir" / "fig.svg"
+    with pytest.raises(OSError):
+        export_scene_svg(win._model.scene(), str(bad))
+    assert not bad.exists()
+
+
+def test_export_letters_style_has_no_circles(win, tmp_path):
+    """The letters render style draws glyphs, not disks -- still a valid export."""
+    scene = win._model.scene()
+    scene["style"] = {**scene.get("style", {}), "render_style": "letters"}
+    out = tmp_path / "letters.svg"
+    export_scene_svg(scene, str(out))
+    tags = _tags(out)
+    assert tags["circle"] == 0
+    assert tags["text"] >= len(scene["nucleotides"])
 
 
 # -- menu wiring ------------------------------------------------------------

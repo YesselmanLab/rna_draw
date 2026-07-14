@@ -42,7 +42,10 @@ def export_scene_svg(scene: dict, path: str, padding: float = SVG_PADDING) -> No
         ValueError: If the scene has no drawable geometry (empty bounding rect).
     """
     scene_obj = RnaScene()
-    scene_obj.build(scene, None, False)
+    # `RnaScene.build` reads the highlighted set from the dict's "selected" key
+    # (the `selection` arg is only a fallback), so clearing it -- not passing
+    # selection=None -- is what actually suppresses the teal selection tint.
+    scene_obj.build({**scene, "selected": []}, None, False)
     bounds = scene_obj.itemsBoundingRect()
     if bounds.isNull():  # check the RAW rect: padding would un-null an empty scene
         raise ValueError("cannot export an empty scene to SVG")
@@ -50,6 +53,12 @@ def export_scene_svg(scene: dict, path: str, padding: float = SVG_PADDING) -> No
     generator = _make_generator(path, rect)
     painter = QtGui.QPainter(generator)
     try:
+        # QPainter/QSvgGenerator don't raise when the device can't be opened;
+        # the painter just stays inactive and render() silently no-ops. Detect
+        # that so an unwritable path surfaces as an error instead of a
+        # false-success empty export.
+        if not painter.isActive():
+            raise OSError(f"cannot write SVG to {path!r}")
         scene_obj.render(painter, QtCore.QRectF(rect), QtCore.QRectF(rect))
     finally:
         painter.end()

@@ -227,7 +227,7 @@ class MainWindow(QtWidgets.QMainWindow):
         )
         if not path:
             return
-        if not path.endswith(".svg"):
+        if not path.lower().endswith(".svg"):
             path += ".svg"
         try:
             export_scene_svg(self._model.scene(), path)
