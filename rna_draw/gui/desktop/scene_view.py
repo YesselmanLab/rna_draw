@@ -452,6 +452,12 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
 
     #: Multiplicative zoom per wheel notch / +/- button press.
     _ZOOM_STEP = 1.15
+    #: Cumulative zoom is clamped to this range so repeated presses / wheel
+    #: notches can't drive the view toward 0 or an unbounded scale.
+    _MIN_ZOOM = 0.05
+    _MAX_ZOOM = 50.0
+    #: Scene-unit margin left around the selection by `zoom_to_selection`.
+    _ZOOM_FIT_PAD = 30
 
     def __init__(self, parent=None) -> None:
         self._scene = RnaScene()
@@ -839,7 +845,8 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event) -> None:
-        factor = self._ZOOM_STEP if event.angleDelta().y() > 0 else 1.0 / self._ZOOM_STEP
+        step = self._ZOOM_STEP if event.angleDelta().y() > 0 else 1.0 / self._ZOOM_STEP
+        factor = self._clamped_factor(step)
         self.scale(factor, factor)
         event.accept()
 
@@ -858,10 +865,28 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         and shortcut zooms have no meaningful cursor position, so they zoom
         about the viewport center instead.
         """
+        factor = self._clamped_factor(factor)
         prev = self.transformationAnchor()
         self.setTransformationAnchor(QtWidgets.QGraphicsView.ViewportAnchor.AnchorViewCenter)
         self.scale(factor, factor)
         self.setTransformationAnchor(prev)
+
+    def _clamped_factor(self, factor: float) -> float:
+        """Shrink ``factor`` so the resulting uniform scale stays in the zoom range.
+
+        Keeps repeated +/- presses and wheel notches from driving the view
+        toward 0 or an unbounded scale. Returns 1.0 (no-op) at a degenerate
+        zero scale.
+        """
+        current = self.transform().m11()
+        if current <= 0:
+            return 1.0
+        target = current * factor
+        if target < self._MIN_ZOOM:
+            return self._MIN_ZOOM / current
+        if target > self._MAX_ZOOM:
+            return self._MAX_ZOOM / current
+        return factor
 
     def zoom_to_selection(self) -> bool:
         """Fit the current selection's bounding rect into the viewport.
@@ -873,7 +898,10 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         rect = self.selection_scene_rect()
         if rect is None or rect.isNull():
             return False
-        self.fitInView(rect.adjusted(-30, -30, 30, 30), QtCore.Qt.AspectRatioMode.KeepAspectRatio)
+        pad = self._ZOOM_FIT_PAD
+        self.fitInView(
+            rect.adjusted(-pad, -pad, pad, pad), QtCore.Qt.AspectRatioMode.KeepAspectRatio
+        )
         return True
 
     # -- helpers ------------------------------------------------------------

@@ -60,6 +60,20 @@ def test_zoom_in_then_out_round_trips(win):
     assert _scale(view) == pytest.approx(before, rel=1e-9)
 
 
+def test_zoom_in_is_clamped_at_max(win):
+    view = win._view
+    for _ in range(300):
+        view.zoom_in()
+    assert _scale(view) <= view._MAX_ZOOM * (1 + 1e-9)
+
+
+def test_zoom_out_is_clamped_at_min(win):
+    view = win._view
+    for _ in range(300):
+        view.zoom_out()
+    assert _scale(view) >= view._MIN_ZOOM * (1 - 1e-9)
+
+
 def test_zoom_at_center_restores_the_mouse_anchor(win):
     """+/- zoom must not leave the wheel's AnchorUnderMouse clobbered."""
     from PySide6 import QtWidgets
@@ -95,6 +109,14 @@ def test_zoom_to_selection_fits_the_selected_part(win):
     big = view.selection_view_rect()
     # the selected part occupies strictly more pixels after zooming to it
     assert big.width() * big.height() > small.width() * small.height()
+
+
+def test_zoom_to_selection_single_residue(win):
+    """A single-residue selection is a 2r×2r rect — non-null, so it still zooms."""
+    view = win._view
+    win._model.select_indices([5])
+    assert view.selection_scene_rect() is not None
+    assert view.zoom_to_selection() is True
 
 
 def test_zoom_to_selection_no_op_leaves_view_unchanged(win):
