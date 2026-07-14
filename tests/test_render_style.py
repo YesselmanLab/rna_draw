@@ -157,10 +157,11 @@ def test_spheres_mode_still_draws_disks():
     assert _disk_items(scene)  # classic disks present
 
 
-def test_letters_mode_selection_rings_the_glyph():
+def test_letters_mode_selection_is_one_merged_region_not_per_glyph_rings():
     # With a selection, the letters keep their OWN fill color (never tinted
-    # teal -- the ring is the only mark) and each selected glyph gets exactly
-    # one teal ring around its measured circular footprint.
+    # teal) and the whole selected set gets ONE merged teal region (not a
+    # ring per glyph -- adjacent glyphs sit too close for that once letters
+    # became bigger; see `highlight.add_selection_region`).
     model = EditorModel.from_ss(_BOND_SS, seq=_BOND_SEQ)
     preset = default_preset()
     preset.extra["view"] = {"render_style": "letters"}
@@ -184,7 +185,16 @@ def test_letters_mode_selection_rings_the_glyph():
         and it.data(_NT_INDEX_KEY) is None
         and it.pen().color().rgb() == SELECT_TEAL.rgb()
     ]
-    assert len(rings) == len(selected)
+    assert rings == []  # no colliding per-glyph rings in this mode
+
+    regions = [
+        it
+        for it in scene.items()
+        if isinstance(it, QtWidgets.QGraphicsPathItem)
+        and it.brush().style() != QtCore.Qt.BrushStyle.NoBrush
+        and it.pen().color().rgb() == SELECT_TEAL.rgb()
+    ]
+    assert len(regions) == 1  # ONE merged band covering both selected glyphs
 
 
 # -- (c) round-trip through to_document / from_document -----------------------

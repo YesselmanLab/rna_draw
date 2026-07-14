@@ -1,17 +1,17 @@
 """`StylePanel`: the left-dock style editor bound to a `StylePreset`.
 
 3 pinned blocks (`SelectionCard` -- inserted externally by `StylizeActions`,
-`RenderSection`, `ColorBySection`) + 4 folded `CollapsibleSection`s
-(Nucleotides / Base pairs / Backbone & numbering / Canvas) + a folded
+`RenderSection`, `ColorBySection`) + folded `CollapsibleSection`s (Nucleotides
+/ Base pairs / Pseudoknots / Backbone & numbering / Canvas) + a folded
 "Advanced" section (presets). Visual changes (colors, widths, letters,
-background, palette, render-type) emit `visualChanged` for an immediate,
-layout-free canvas restyle; geometry knobs (node_r, spacing) only stage the
-preset and are applied on the explicit `relayoutRequested` -- never silently
-rescaling stored coordinates (B3).
+background, render-type) emit `visualChanged` for an immediate, layout-free
+canvas restyle. GEOMETRY (node_r / spacing / Relayout) is Arrange's job, not
+Stylize's -- it lives in `ArrangePanel` instead; this panel's Canvas section
+holds only the Background color.
 
 The panel imports Qt but no layout/checker code: it edits a preset and emits;
 `MainWindow` (via `StylizeActions` for the card) wires the emissions to
-`EditorModel.set_style` / `relayout`.
+`EditorModel.set_style`.
 """
 
 from __future__ import annotations
@@ -26,17 +26,6 @@ from .color_by_section import ColorBySection
 from .pair_style_section import PairStyleSection
 from .render_section import RenderSection
 
-_PALETTE_LABELS = {
-    "r": "red",
-    "g": "green",
-    "b": "blue",
-    "y": "yellow",
-    "c": "cyan",
-    "m": "magenta",
-    "w": "white",
-    "e": "grey",
-    "o": "orange",
-}
 _LINE_STYLES = ["solid", "dash", "dot"]
 
 
@@ -84,21 +73,17 @@ class StylePanel(QtWidgets.QWidget):
     Signals:
         visualChanged: a live-visual property changed; restyle the canvas
             without re-laying-out (safe -- no geometry moved).
-        relayoutRequested: the user asked to apply staged GEOMETRY changes
-            (node_r / spacing); the canvas must re-run layout + re-check.
         lwRequested: the GLOBAL pair-style section's "LW…" was clicked;
             `MainWindow`/`StylizeActions` shows/hides the `LwPickerPopover`.
     """
 
     visualChanged = QtCore.Signal()
-    relayoutRequested = QtCore.Signal()
     lwRequested = QtCore.Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._preset: StylePreset = self._fresh_default()
         self._loading = False
-        self._swatches: dict[str, ColorButton] = {}
         self._sections: dict[str, CollapsibleSection] = {}
         # Percentage sliders keyed by their `extra["view"]` key, plus their live
         # "NN%" readout labels, so `_sync_widgets` can push stored percents back.
@@ -121,7 +106,6 @@ class StylePanel(QtWidgets.QWidget):
         merged = dict(DEFAULT_VIEW)
         merged.update(self._preset.extra["view"])
         self._preset.extra["view"] = merged
-        self._rebuild_palette_group()
         self._sync_widgets()
         self.visualChanged.emit()
 
@@ -178,14 +162,6 @@ class StylePanel(QtWidgets.QWidget):
         self._sync_widgets()
         self.visualChanged.emit()
 
-    def set_palette_color(self, key: str, hex_color: str) -> None:
-        """Recolor palette entry `key` and restyle."""
-        rgb = QtGui.QColor(hex_color)
-        self._preset.palette[key] = [rgb.redF(), rgb.greenF(), rgb.blueF()]
-        if key in self._swatches:
-            self._swatches[key].set_color(hex_color)
-        self.visualChanged.emit()
-
     def set_show_letters(self, on: bool) -> None:
         """Toggle nucleotide letters and restyle."""
         self._preset.layout_defaults.render_in_letters = bool(on)
@@ -197,11 +173,6 @@ class StylePanel(QtWidgets.QWidget):
         self._preset.default_color = hex_color
         self._sync_widgets()
         self.visualChanged.emit()
-
-    def set_node_r(self, value: float) -> None:
-        """Stage a new disk radius (geometry); apply via `relayoutRequested`."""
-        self._preset.layout_defaults.node_r = float(value)
-        self._sync_widgets()
 
     # -- construction -------------------------------------------------------
 
@@ -235,6 +206,7 @@ class StylePanel(QtWidgets.QWidget):
         # Folded groups, every one collapsed by default.
         self._build_nucleotides_group()
         self._build_pair_style_group()
+        self._build_pk_style_group()
         self._build_backbone_group()
         self._build_canvas_group()
         self._form.addStretch(1)
@@ -268,14 +240,6 @@ class StylePanel(QtWidgets.QWidget):
     def _vset(self, key: str):
         """A change-handler that writes `key` into the view extras."""
         return lambda value: self._set_view(key, value)
-
-    def _dspin(self, lo, hi, step, on_change) -> QtWidgets.QDoubleSpinBox:
-        sp = QtWidgets.QDoubleSpinBox()
-        sp.setRange(lo, hi)
-        sp.setSingleStep(step)
-        sp.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
-        sp.valueChanged.connect(on_change)
-        return sp
 
     def _pct_slider(self, key: str, lo: int, hi: int) -> QtWidgets.QWidget:
         """A horizontal % slider bound to `extra["view"][key]` with a live readout.
@@ -321,9 +285,11 @@ class StylePanel(QtWidgets.QWidget):
         return cb
 
     def _build_nucleotides_group(self) -> None:
-        # Merges the old "Nucleotides" + "Letters" + palette-grid controls
-        # (the show-spheres/show-letters TOGGLES themselves moved to the
-        # pinned `RenderSection`; only their sizing/color knobs stay here).
+        # Merges the old "Nucleotides" + "Letters" controls (the show-spheres/
+        # show-letters TOGGLES themselves moved to the pinned `RenderSection`;
+        # only their sizing/color knobs stay here). The legacy single-letter
+        # (r/g/b/...) CLI color-key "Palette" swatches were removed -- they had
+        # no discoverable purpose in this panel.
         f = self._group("Nucleotides")
         self._default_fill_btn = self._color_row(self._on_default_fill)
         f.addRow("Default fill", self._default_fill_btn)
@@ -331,33 +297,19 @@ class StylePanel(QtWidgets.QWidget):
         self._edge_color_btn = self._color_row(lambda c: self._set_view("nt_edge_color", c))
         f.addRow("Outline color", self._edge_color_btn)
         f.addRow("Outline width", self._pct_slider("edge_pct", 0, 300))
-        f.addRow("Letter size", self._pct_slider("letter_pct", 40, 200))
+        # 100% is now the DEFAULT and the MAXIMUM (what used to be 200%) -- the
+        # user asked for today's biggest letters to become the new default, so
+        # this slider only ever goes DOWN from there.
+        f.addRow("Letter size", self._pct_slider("letter_pct", 40, 100))
         self._letter_color_btn = self._color_row(lambda c: self._set_view("letter_color", c))
         f.addRow("Letter color", self._letter_color_btn)
-        self._palette_box = QtWidgets.QGroupBox("Palette")
-        self._palette_grid = QtWidgets.QGridLayout(self._palette_box)
-        self._palette_grid.setSpacing(4)
-        f.addRow(self._palette_box)
-        self._rebuild_palette_group()
-
-    def _rebuild_palette_group(self) -> None:
-        while self._palette_grid.count():
-            item = self._palette_grid.takeAt(0)
-            w = item.widget()
-            if w is not None:
-                w.deleteLater()
-        self._swatches = {}
-        keys = [k for k in self._preset.palette if len(k) == 1]
-        for i, key in enumerate(keys):
-            label = QtWidgets.QLabel(f"{key} ({_PALETTE_LABELS.get(key, key)})")
-            btn = ColorButton()
-            btn.colorChanged.connect(lambda c, k=key: self.set_palette_color(k, c))
-            self._swatches[key] = btn
-            row, col = divmod(i, 2)
-            self._palette_grid.addWidget(label, row, col * 2)
-            self._palette_grid.addWidget(btn, row, col * 2 + 1)
 
     def _build_pair_style_group(self) -> None:
+        """ "Base pairs": the nested-pair symbol + its color/width only.
+
+        The routed/crossing PSEUDOKNOT knobs used to be buried here too; they
+        now have their own "Pseudoknots" section (`_build_pk_style_group`).
+        """
         f = self._group("Base pairs")
         self._pair_style_section = PairStyleSection()
         self._pair_style_section.styleSelected.connect(self._on_pair_style)
@@ -366,6 +318,16 @@ class StylePanel(QtWidgets.QWidget):
         self._pair_color_btn = self._color_row(lambda c: self._set_connector("nested_pair", c))
         f.addRow("Base-pair color", self._pair_color_btn)
         f.addRow("Base-pair width", self._pct_slider("pair_pct", 0, 300))
+
+    def _build_pk_style_group(self) -> None:
+        """ "Pseudoknots": the routed/crossing-pair styling, on its own now.
+
+        Previously buried inside "Base pairs" -- pseudoknot presentation is a
+        distinct enough concern (its own connector color, routed line color/
+        width/style) to earn its own collapsed section, in the same visual
+        language as the others.
+        """
+        f = self._group("Pseudoknots")
         self._pk_conn_btn = self._color_row(lambda c: self._set_connector("pk_connector", c))
         f.addRow("PK connector color", self._pk_conn_btn)
         self._pk_line_btn = self._color_row(lambda c: self._set_connector("pk_line", c))
@@ -391,22 +353,17 @@ class StylePanel(QtWidgets.QWidget):
         f.addRow("Number every (nt)", self._number_interval_sp)
 
     def _build_canvas_group(self) -> None:
+        """ "Canvas": the Background color only.
+
+        The layout GEOMETRY knobs (node_r / primary & pair space) and their
+        "Relayout" button used to live here too, but they change the LAYOUT,
+        not the styling -- that is ARRANGE's job (its "Layout template"
+        section). Moving them out is exactly the mode boundary the 3-mode
+        design rests on; see `ArrangePanel`.
+        """
         f = self._group("Canvas")
         self._bg_btn = self._color_row(lambda c: self._set_view("background", c))
         f.addRow("Background", self._bg_btn)
-        note = QtWidgets.QLabel("Geometry below needs Relayout:")
-        note.setStyleSheet("color:#7a828d; font-style:italic;")
-        f.addRow(note)
-        self._node_r_sp = self._dspin(2.0, 40.0, 1.0, self._on_node_r)
-        f.addRow("Layout radius (node_r)", self._node_r_sp)
-        self._primary_sp = self._dspin(4.0, 80.0, 1.0, self._on_primary_space)
-        f.addRow("Primary space", self._primary_sp)
-        self._pair_sp = self._dspin(4.0, 80.0, 1.0, self._on_pair_space)
-        f.addRow("Pair space", self._pair_sp)
-        self._relayout_btn = QtWidgets.QPushButton("Relayout")
-        self._relayout_btn.setToolTip("Re-run layout at the new geometry (re-checks overlaps)")
-        self._relayout_btn.clicked.connect(self.relayoutRequested.emit)
-        f.addRow("", self._relayout_btn)
 
     def _build_advanced_section(self) -> None:
         """ "Advanced": presets (Reset / Load / Save) -- a genuine folded section.
@@ -472,13 +429,6 @@ class StylePanel(QtWidgets.QWidget):
                 slider.setValue(pct)
                 self._pct_readouts[key].setText(f"{pct}%")
             self._bg_btn.set_color(view["background"])
-            self._node_r_sp.setValue(float(ld.node_r))
-            self._primary_sp.setValue(float(ld.primary_space))
-            self._pair_sp.setValue(float(ld.pair_space))
-            for key, btn in self._swatches.items():
-                rgb = self._preset.palette.get(key)
-                if rgb is not None:
-                    btn.set_color(QtGui.QColor.fromRgbF(*rgb[:3]).name())
         finally:
             self._loading = False
 
@@ -505,21 +455,6 @@ class StylePanel(QtWidgets.QWidget):
     def _on_pair_style(self, name: str) -> None:
         """A quick-pick was clicked (``"large" | "auto" | "circle"``)."""
         self._set_view("pair_style", name)
-
-    def _on_node_r(self, value: float) -> None:
-        if self._loading:
-            return
-        self._preset.layout_defaults.node_r = float(value)
-
-    def _on_primary_space(self, value: float) -> None:
-        if self._loading:
-            return
-        self._preset.layout_defaults.primary_space = float(value)
-
-    def _on_pair_space(self, value: float) -> None:
-        if self._loading:
-            return
-        self._preset.layout_defaults.pair_space = float(value)
 
     # -- file dialogs -------------------------------------------------------
 

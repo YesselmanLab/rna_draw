@@ -213,11 +213,21 @@ def test_pair_quick_pick_auto_clears_the_per_pair_override(win_stylize):
 # -- the menu: 3 pinned + 4 folded + Advanced ---------------------------------
 
 
-def test_panel_has_three_pinned_blocks_and_four_folded_sections(win):
+def test_panel_has_three_pinned_blocks_and_folded_sections(win):
     panel = win._panel
     assert isinstance(panel._render_section, RenderSection)
     assert isinstance(panel._color_by_section, ColorBySection)
-    for title in ("Nucleotides", "Base pairs", "Backbone & numbering", "Canvas", "Advanced"):
+    # "Pseudoknots" is its own folded section now (split out of "Base pairs",
+    # see item 5 of the Stylize followups); "Canvas" is Background-only (the
+    # geometry knobs moved to Arrange, see item 6).
+    for title in (
+        "Nucleotides",
+        "Base pairs",
+        "Pseudoknots",
+        "Backbone & numbering",
+        "Canvas",
+        "Advanced",
+    ):
         assert isinstance(panel.section(title), CollapsibleSection)
         assert panel.section(title).is_expanded() is False  # every one folded
 

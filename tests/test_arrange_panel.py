@@ -242,6 +242,27 @@ def test_fit_pushes_no_undo_entry(win):
     assert len(win._model._undo) == depth
 
 
+def test_relayout_applies_the_staged_geometry_and_is_checked(win):
+    """The node_r/spacing knobs (moved here from Stylize's old Canvas group,
+    see item 6 of the Stylize followups) are staged on the panel and only
+    take effect on "Relayout" -- never-silently-rescaling coordinates (B3).
+
+    The rendered `node_r` may adaptively shrink BELOW the staged ceiling (the
+    guaranteed-layout pipeline searches downward for the largest checker-clean
+    radius -- see `iter_adaptive_params`), so this asserts the ceiling was
+    actually applied, not that the render matches it exactly.
+    """
+    win._arrange_panel.node_r_sp.setValue(14.0)
+    win._arrange_panel.relayoutRequested.emit()
+    scene = win._model.scene()
+    assert 0 < scene["node_r"] <= 14.0
+    # never-silent: relayout adopts the checker's honest verdict
+    assert isinstance(win._model.flagged, bool)
+    assert len(scene["nucleotides"]) == len(DEMO_SS)
+    # the live preset backing BOTH panels reflects the new staged ceiling too
+    assert win._panel.preset().layout_defaults.node_r == pytest.approx(14.0)
+
+
 def test_relayout_pushes_one_undo_entry_and_reapplies_the_template(win):
     from rna_draw.gui.model.geometry import principal_angle
 

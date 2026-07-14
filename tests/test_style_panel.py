@@ -67,18 +67,6 @@ def test_render_type_recomputes_colors_via_colorer(app_window):
     assert fill_by_base["A"] == "#ffd300"
 
 
-def test_palette_edit_recolors_scheme(app_window):
-    _, win = app_window
-    panel, model = win._panel, win._model
-    panel.set_render_type("res_type")
-    win._on_style_visual()
-    # recolor the 'r' palette slot (used for G in res_type) to pure black
-    panel.set_palette_color("r", "#000000")
-    win._on_style_visual()
-    fills = {nt["label"]: nt["fill"] for nt in model.scene()["nucleotides"]}
-    assert fills["G"] == "#000000"
-
-
 def test_toggle_letters_updates_scene_style(app_window):
     _, win = app_window
     panel, model = win._panel, win._model
@@ -112,18 +100,6 @@ def test_visual_restyle_never_moves_geometry(app_window):
     after = [(nt["x"], nt["y"]) for nt in model.scene()["nucleotides"]]
     assert before == after  # visual restyle cannot move a coordinate
     assert model.flagged == flagged_before
-
-
-def test_relayout_at_new_node_r_is_checked(app_window):
-    _, win = app_window
-    panel, model = win._panel, win._model
-    panel.set_node_r(14.0)
-    win._on_style_relayout()
-    scene = model.scene()
-    assert scene["node_r"] > 0
-    # never-silent: relayout adopts the checker's honest verdict
-    assert isinstance(model.flagged, bool)
-    assert len(scene["nucleotides"]) == len(DEMO_SS)
 
 
 def test_reset_restores_defaults(app_window):
@@ -166,11 +142,10 @@ def test_preset_save_load_round_trip(app_window, tmp_path):
 
 
 def test_render_restyled_scene_to_png(app_window, tmp_path):
-    """Visual bonus: render a custom-palette, letters-on scene to a PNG."""
+    """Visual bonus: render a res_type-colored, letters-on scene to a PNG."""
     _, win = app_window
     panel, view = win._panel, win._view
     panel.set_render_type("res_type")
-    panel.set_palette_color("r", "#8e44ad")
     panel.set_show_letters(True)
     panel._set_view("background", "#101418")
     win._on_style_visual()

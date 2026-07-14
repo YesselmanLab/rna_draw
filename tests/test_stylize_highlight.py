@@ -67,6 +67,17 @@ def _halos(scene: RnaScene) -> list[QtWidgets.QGraphicsEllipseItem]:
     return _marks(scene, OVERLAP_RED)
 
 
+def _selection_regions(scene: RnaScene) -> list[QtWidgets.QGraphicsPathItem]:
+    """Filled, stroked path items in the SELECTION teal (LETTERS mode's merged region)."""
+    return [
+        it
+        for it in scene.items()
+        if isinstance(it, QtWidgets.QGraphicsPathItem)
+        and it.brush().style() != QtCore.Qt.BrushStyle.NoBrush
+        and it.pen().color().rgb() == SELECT_TEAL.rgb()
+    ]
+
+
 def _model_scene() -> tuple[EditorModel, dict]:
     model = EditorModel.from_ss(DEMO_SS, seq=DEMO_SEQ)
     return model, model.scene()
@@ -196,6 +207,13 @@ def test_show_overlaps_false_suppresses_the_halo():
 
 
 def test_letters_selected_glyph_keeps_its_own_color():
+    """LETTERS mode selection is ONE merged region, not N per-glyph rings.
+
+    Adjacent glyphs sit only ~2*node_r apart; once the letters doubled in
+    size (the default-is-the-max change) a per-glyph ring for each selected
+    residue collided into an unreadable tangle. The merged region (reusing
+    `highlight.add_selection_region`'s Catmull-Rom sweep) replaces it.
+    """
     _, data = _model_scene()
     data.setdefault("style", {})["render_style"] = "letters"
     data["selected"] = [0, 1, 2]
@@ -204,7 +222,11 @@ def test_letters_selected_glyph_keeps_its_own_color():
     texts = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsSimpleTextItem)]
     assert texts
     assert all(t.brush().color().rgb() != SELECT_TEAL.rgb() for t in texts)
-    assert len(_rings(scene)) == 3
+    assert _rings(scene) == []  # no colliding per-glyph rings in this mode
+    regions = _selection_regions(scene)
+    assert len(regions) == 1  # ONE merged band, not three
+    positions = scene.nt_positions()
+    assert all(regions[0].path().contains(positions[i]) for i in (0, 1, 2))
 
 
 def test_letters_overlapping_glyph_keeps_its_own_color_and_gets_a_halo():

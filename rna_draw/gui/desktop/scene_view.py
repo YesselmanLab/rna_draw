@@ -33,6 +33,7 @@ from .highlight import (
     SELECT_TEAL,
     add_highlight_region,
     add_overlap_halo,
+    add_selection_region,
     add_selection_ring,
 )
 from .marquee import Marquee
@@ -66,6 +67,26 @@ def _color(value: str, fallback: QtGui.QColor) -> QtGui.QColor:
     """Parse a ``#rrggbb`` string to a QColor, falling back on anything invalid."""
     c = QtGui.QColor(value)
     return c if c.isValid() else fallback
+
+
+#: The shortest connector any two glyphs are ever left with, however tight
+#: the spacing or however big the font -- see `_capped_gap`.
+_MIN_RUNG_STUB = 1.5
+
+
+def _capped_gap(gap: float, distance: float) -> float:
+    """`gap`, capped so BOTH ends together can never fully consume `distance`.
+
+    Bigger letters (item 1's default-is-the-max change) mean bigger measured
+    glyphs, and a glyph-sized gap at EACH end of a short connector (a tight
+    backbone step, or two directly bonded residues) can exceed the distance
+    between them -- `draw_pair_symbol`/`_gapped_line` then draw NOTHING
+    (silently dropping the backbone segment or the pair's type symbol).
+    Capping each end at half the distance, minus a small stub, guarantees a
+    sliver always remains to draw: a hairline touching the glyph reads far
+    better than a bond simply vanishing.
+    """
+    return min(gap, max(0.0, distance / 2.0 - _MIN_RUNG_STUB / 2.0))
 
 
 def _rung_color(
@@ -216,25 +237,19 @@ class RnaScene(QtWidgets.QGraphicsScene):
             ritem = self.addPath(rpath, QtGui.QPen(routed_col, routed_w, routed_style))
             ritem.setZValue(-4)
 
-        # Persistent highlights: ONE merged, outlined REGION per highlight group
-        # (drawn BELOW the disks, so residues/letters/rungs sit on top of it).
-        # A highlight marks a region -- a motif, a domain, a helix -- so it must
-        # read as a single shape wrapping the group. Drawing a separate
-        # translucent disk per residue (what this used to do) made a group look
-        # like a lumpy chain of beads with no edge.
         r = self._node_r
         centers = {i: p for i, p in enumerate(pos)}
-        for hl in scene.get("highlights", []):
-            col = _color(hl.get("color", "#ffff00"), QtGui.QColor("#ffff00"))
-            idxs = [i for i in hl.get("indices", []) if 0 <= i < len(pos)]
-            add_highlight_region(self, centers, idxs, r, col)
 
         if render_style == "letters":
             # RFview-style: colored letters, a gapped backbone, and typed pair
             # symbols. No disks. Draws its own backbone + pairs (skipped above).
-            self._build_letters(
+            # Returns each glyph's measured half-extent -- there is no disk in
+            # this style, so the highlight/selection regions below must hug the
+            # GLYPHS, not the larger (and invisible) layout disk.
+            glyph_r = self._build_letters(
                 nts,
                 pos,
+                centers,
                 scene,
                 selected_set,
                 overlaps,
@@ -266,6 +281,21 @@ class RnaScene(QtWidgets.QGraphicsScene):
                 node_r=r,
             )
             self._build_disks(nts, pos, selected_set, overlaps, disk_style)
+            glyph_r = None
+
+        # Persistent highlights: ONE merged, outlined REGION per highlight group
+        # (drawn BELOW the disks/letters, so residues/rungs sit on top of it).
+        # A highlight marks a region -- a motif, a domain, a helix -- so it must
+        # read as a single shape wrapping the group. Drawing a separate
+        # translucent disk per residue (what this used to do) made a group look
+        # like a lumpy chain of beads with no edge. In LETTERS mode the extent
+        # is the group's own measured glyph radius (there is no disk); in
+        # SPHERES mode it is the layout `node_r` as before.
+        for hl in scene.get("highlights", []):
+            col = _color(hl.get("color", "#ffff00"), QtGui.QColor("#ffff00"))
+            idxs = [i for i in hl.get("indices", []) if 0 <= i < len(pos)]
+            extent = max((glyph_r[i] for i in idxs), default=r) if glyph_r is not None else r
+            add_highlight_region(self, centers, idxs, extent, col)
 
         # Residue-position numbers (VARNA-style). Optional and non-interactive:
         # small text just outside the disks; they carry no nt index so the
@@ -333,7 +363,11 @@ class RnaScene(QtWidgets.QGraphicsScene):
         text = QtWidgets.QGraphicsSimpleTextItem(str(label))
         text.setBrush(QtGui.QBrush(style.label_col))
         font = text.font()
-        font.setPointSizeF(max(4.0, style.node_r * 0.9 * style.letter_scale))
+        # `letter_scale == 1.0` (the default AND the max -- the "Letter size"
+        # slider only goes DOWN from here) renders at what used to be the 200%
+        # setting, per the user's ask that today's biggest letters become the
+        # new default.
+        font.setPointSizeF(max(4.0, style.node_r * 1.8 * style.letter_scale))
         text.setFont(font)
         br = text.boundingRect()
         text.setPos(center.x() - br.width() / 2, center.y() - br.height() / 2)
@@ -381,6 +415,7 @@ class RnaScene(QtWidgets.QGraphicsScene):
         self,
         nts: list[dict],
         pos: list[QtCore.QPointF],
+        centers: dict[int, QtCore.QPointF],
         scene: dict,
         selected_set: set[int],
         overlaps: set[int],
@@ -392,24 +427,34 @@ class RnaScene(QtWidgets.QGraphicsScene):
         pair_w: float,
         crossing_col: QtGui.QColor,
         crossing_w: float,
-    ) -> None:
+    ) -> list[float]:
         """Render the scene as RFview-style COLORED LETTERS (no disks).
 
         Each nucleotide is its letter, colored by its OWN resolved ``fill``
         (never overridden by selection/overlap -- same invariant as the
-        disks); a blank-sequence position becomes a small dot. Selection and
-        overlap are drawn as a ring/halo around the glyph's measured circular
-        footprint in a second pass, once every `glyph_r` is known. The
-        backbone is a thin line drawn only BETWEEN the letters (shortened at
-        both ends so it stops clear of each glyph), and each base pair is a
-        TYPE symbol keyed off its ``bond`` (=, -, wobble, LW placeholder).
-        Letters sit on top (zvalue 1); backbone/pairs are drawn below.
+        disks); a blank-sequence position becomes a small dot. Overlap is
+        drawn as a per-glyph halo (opaque glyphs, so per-glyph still reads
+        fine); selection is ONE merged teal REGION over the whole selected set
+        (see `highlight.add_selection_region`) -- a per-glyph ring collided
+        into an unreadable tangle once the letters doubled in size, since
+        adjacent glyphs sit only ~2*node_r apart. The backbone is a thin line
+        drawn only BETWEEN the letters (shortened at both ends so it stops
+        clear of each glyph), and each base pair is a TYPE symbol keyed off
+        its ``bond`` (=, -, wobble, LW placeholder). Letters sit on top
+        (zvalue 1); backbone/pairs/selection are drawn below.
+
+        Returns:
+            `glyph_r`: each nt's measured half-extent (index-aligned with
+            `pos`), so the caller can size the highlight regions off the
+            GLYPHS rather than the invisible layout disk.
         """
         r = self._node_r
         # 1) Letters first so each glyph's radius can be measured for the gaps.
         #    `glyph_r[i]` is a half-extent of nt i's drawn glyph (or dot).
         glyph_r = [r * 0.5] * len(pos)
-        font_pt = max(4.0, r * 0.95 * letter_scale)
+        # `letter_scale == 1.0` is the new default AND the max (today's old
+        # 200% look) -- see `_add_label`'s matching coefficient doubling.
+        font_pt = max(4.0, r * 1.9 * letter_scale)
         for n in nts:
             idx = n["id"]
             center = pos[idx]
@@ -439,36 +484,47 @@ class RnaScene(QtWidgets.QGraphicsScene):
                 self.addItem(dot)
                 glyph_r[idx] = dot_r * 1.4
 
-        # 1b) Ring/halo the glyph's circular footprint -- there is no disk to
-        #     ring, so the mark uses the LARGER of the measured glyph radius
-        #     and a floor tied to the node radius (a very narrow glyph, e.g.
-        #     "I", still gets a visible mark).
-        for idx in range(len(pos)):
-            footprint = max(glyph_r[idx], r * 0.6)
-            if idx in overlaps:
-                add_overlap_halo(self, pos[idx], footprint)
-            if idx in selected_set:
-                add_selection_ring(self, pos[idx], footprint)
+        # 1b) Overlap halo, still PER-GLYPH (opaque glyphs read fine with one
+        #     each): the mark uses the LARGER of the measured glyph radius and
+        #     a floor tied to the node radius (a very narrow glyph, e.g. "I",
+        #     still gets a visible mark).
+        for idx in overlaps:
+            if 0 <= idx < len(pos):
+                add_overlap_halo(self, pos[idx], max(glyph_r[idx], r * 0.6))
+
+        # 1c) Selection: ONE merged region over the whole selected set, not a
+        #     ring per glyph -- adjacent glyphs are only ~2*node_r apart, and a
+        #     per-glyph ring collides into an unreadable tangle. Sized off the
+        #     LARGEST selected glyph's footprint so the band clears every
+        #     member, not just the average one.
+        if selected_set:
+            sel_extent = max(max(glyph_r[i], r * 0.6) for i in selected_set if 0 <= i < len(pos))
+            add_selection_region(self, centers, sorted(selected_set), sel_extent)
 
         # Extra breathing room so a connector never touches the glyph box.
         margin = max(1.5, r * 0.28)
 
         # 2) Gapped backbone: a thin line between CONSECUTIVE letters, stopping
         #    short of each glyph at both ends ("line only between letters").
+        #    Each end's gap is capped (`_capped_gap`) so a big glyph can never
+        #    fully swallow a short backbone step -- a sliver always survives.
         bb_pen = QtGui.QPen(backbone_col, backbone_w)
         for a in range(len(pos) - 1):
+            dist = math.hypot(pos[a + 1].x() - pos[a].x(), pos[a + 1].y() - pos[a].y())
             self._gapped_line(
                 pos[a],
                 pos[a + 1],
-                glyph_r[a] + margin,
-                glyph_r[a + 1] + margin,
+                _capped_gap(glyph_r[a] + margin, dist),
+                _capped_gap(glyph_r[a + 1] + margin, dist),
                 bb_pen,
                 -10.0,
             )
 
         # 3) Base-pair symbols between paired letters -- ALWAYS via
         #    `draw_pair_symbol` (table-driven off `PAIR_SYMBOLS[symbol].draw`;
-        #    see `pair_symbols.py`), gapped to clear each glyph's measured box.
+        #    see `pair_symbols.py`), gapped to clear each glyph's measured box
+        #    (capped the same way, so a bonded pair's TYPE symbol never just
+        #    disappears because its two glyphs sit close together).
         selected_pair = scene.get("selected_pair")
         for pair in scene.get("pairs", []):
             i, j = pair["i"], pair["j"]
@@ -478,10 +534,18 @@ class RnaScene(QtWidgets.QGraphicsScene):
             base_col = crossing_col if crossing else pair_col
             base_w = crossing_w if crossing else pair_w
             col, wid = _rung_color(i, j, selected_pair, base_col, base_w)
-            rung = Rung(pos[i], pos[j], glyph_r[i] + margin, glyph_r[j] + margin)
+            dist = math.hypot(pos[j].x() - pos[i].x(), pos[j].y() - pos[i].y())
+            rung = Rung(
+                pos[i],
+                pos[j],
+                _capped_gap(glyph_r[i] + margin, dist),
+                _capped_gap(glyph_r[j] + margin, dist),
+            )
             draw_pair_symbol(
                 self, rung, pair.get("symbol", "unknown"), RungStyle(col, wid, r, -5.0)
             )
+
+        return glyph_r
 
     def _gapped_line(
         self,

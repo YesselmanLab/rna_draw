@@ -105,8 +105,10 @@ __all__ = [
     "HIGHLIGHT_RADIUS_FRAC",
     "add_highlight_region",
     "add_overlap_halo",
+    "add_selection_region",
     "add_selection_ring",
     "region_path",
+    "selection_region_path",
 ]
 
 
@@ -119,11 +121,13 @@ __all__ = [
 # So the per-residue circles are UNITED into a single path, which naturally
 # follows the backbone and closes the gaps between consecutive residues.
 
-#: Region radius as a fraction of node_r. TIGHT -- it should hug the residues,
-#: not float around them in a fat cloud. The smoothed spine sweep (below) is
-#: what keeps the contour continuous at this radius, so tightness costs no
-#: smoothness.
-HIGHLIGHT_RADIUS_FRAC = 1.34
+#: Region radius as a fraction of the driving extent (node_r in SPHERES mode;
+#: the measured glyph extent in LETTERS mode -- see `RnaScene.build`, which
+#: threads the right one through rather than always assuming a disk). TIGHT --
+#: it should hug the residues/glyphs, not float around them in a fat cloud.
+#: The smoothed spine sweep (below) is what keeps the contour continuous at
+#: this radius, so tightness costs no smoothness.
+HIGHLIGHT_RADIUS_FRAC = 1.12
 _HIGHLIGHT_MIN_RADIUS = 7.0
 #: Cap on a Catmull-Rom control-point offset, as a fraction of the segment it
 #: belongs to. Uniform Catmull-Rom OVERSHOOTS at a sharp turn (a hairpin), and
@@ -158,17 +162,45 @@ def _consecutive_runs(indices: list[int]) -> list[list[int]]:
 def region_path(
     centers: dict[int, QtCore.QPointF], indices: list[int], node_r: float
 ) -> QtGui.QPainterPath:
-    """The merged region path for `indices` -- a constant-width sweep per run.
+    """The merged HIGHLIGHT region path for `indices` (`node_r`-driven radius).
 
     ONE smooth band, swept along a curve that passes exactly THROUGH each
-    residue center, per run of CONSECUTIVE indices. No per-residue circles: a
-    constant-width sweep already covers every residue, and pasting circles on
-    top made each nucleotide BULGE out of the band (the "bump at each
-    nucleotide"). Non-consecutive indices (a helix's two strands, a scattered
-    set) each get their own run, so no bar is ever drawn straight across the
-    middle of the drawing between them.
+    residue center, per run of CONSECUTIVE indices -- see `_swept_region` for
+    the actual sweep. `node_r` is whatever extent should drive the highlight's
+    tightness (the layout disk radius in SPHERES mode, or the measured glyph
+    extent in LETTERS mode -- `RnaScene.build` picks the right one).
     """
     radius = max(node_r * HIGHLIGHT_RADIUS_FRAC, _HIGHLIGHT_MIN_RADIUS)
+    return _swept_region(centers, indices, radius)
+
+
+def selection_region_path(
+    centers: dict[int, QtCore.QPointF], indices: list[int], extent_radius: float
+) -> QtGui.QPainterPath:
+    """The merged SELECTION region path for `indices` in LETTERS mode.
+
+    Reuses the same constant-width Catmull-Rom sweep as `region_path` (so
+    adjacent selected glyphs MERGE smoothly instead of each growing its own
+    colliding ring -- the tangle the per-glyph ring produced once letters
+    became twice as big), but at the selection ring's own tight gap over
+    `extent_radius` (the caller's measured glyph footprint) rather than the
+    highlight's fraction.
+    """
+    gap = max(_RING_MIN_GAP, extent_radius * RING_GAP_FRAC)
+    return _swept_region(centers, indices, extent_radius + gap)
+
+
+def _swept_region(
+    centers: dict[int, QtCore.QPointF], indices: list[int], radius: float
+) -> QtGui.QPainterPath:
+    """ONE constant-width sweep of `radius` through `indices`, run by run.
+
+    No per-residue circles: a constant-width sweep already covers every
+    residue, and pasting circles on top made each nucleotide BULGE out of the
+    band (the "bump at each nucleotide"). Non-consecutive indices (a helix's
+    two strands, a scattered set) each get their own run, so no bar is ever
+    drawn straight across the middle of the drawing between them.
+    """
     region = QtGui.QPainterPath()
 
     def _merge(other: QtGui.QPainterPath) -> None:
@@ -286,5 +318,54 @@ def add_highlight_region(
     item.setBrush(QtGui.QBrush(fill))
     item.setPen(QtGui.QPen(edge, width, QtCore.Qt.PenStyle.SolidLine))
     item.setZValue(_HIGHLIGHT_Z)
+    scene.addItem(item)
+    return item
+
+
+# -- LETTERS-mode selection: ONE merged region, not N colliding rings --------
+#
+# There is no disk to ring in LETTERS mode, so a per-glyph `add_selection_ring`
+# was used instead -- but adjacent glyphs sit only ~2*node_r apart, and once
+# the letters doubled in size (the default-is-the-max change) any per-glyph
+# ring collided into an unreadable tangle for a multi-residue selection. The
+# fix reuses the SAME merged Catmull-Rom sweep the highlight regions use, so a
+# selection reads as one smooth teal band instead of a pile of overlapping
+# circles -- SPHERES mode keeps its per-disk rings (opaque disks read fine).
+
+_SELECTION_REGION_FILL_ALPHA = 55
+_SELECTION_REGION_EDGE_ALPHA = 225
+#: Below the letters (z=1) but above the highlight region (z=-2) -- the same
+#: layer as the overlap halo, so selection/highlight/overlap all stack in a
+#: sensible, readable order under the glyph.
+_SELECTION_REGION_Z = -1.0
+
+
+def add_selection_region(
+    scene: QtWidgets.QGraphicsScene,
+    centers: dict[int, QtCore.QPointF],
+    indices: list[int],
+    extent_radius: float,
+) -> QtWidgets.QGraphicsPathItem | None:
+    """Add ONE merged, outlined teal region marking `indices` as selected.
+
+    The LETTERS-mode analogue of `add_selection_ring`: fill/glyph color is
+    untouched (the region is a separate, translucent shape drawn BELOW the
+    glyphs), and it never carries a nucleotide index, so it never enters the
+    nt hit-test. Returns None when nothing resolvable is selected.
+    """
+    region = selection_region_path(centers, indices, extent_radius)
+    if region.isEmpty():
+        return None
+
+    fill = QtGui.QColor(SELECT_TEAL)
+    fill.setAlpha(_SELECTION_REGION_FILL_ALPHA)
+    edge = QtGui.QColor(SELECT_TEAL)
+    edge.setAlpha(_SELECTION_REGION_EDGE_ALPHA)
+    width = max(_RING_MIN_WIDTH, extent_radius * RING_WIDTH_FRAC)
+
+    item = QtWidgets.QGraphicsPathItem(region)
+    item.setBrush(QtGui.QBrush(fill))
+    item.setPen(QtGui.QPen(edge, width, QtCore.Qt.PenStyle.SolidLine))
+    item.setZValue(_SELECTION_REGION_Z)
     scene.addItem(item)
     return item

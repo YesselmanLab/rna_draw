@@ -90,14 +90,16 @@ def test_sphere_pct_larger_than_layout(app_window):
 def test_letter_and_width_pcts_map_to_style(app_window):
     _, win = app_window
     panel, model = win._panel, win._model
-    panel._pct_sliders["letter_pct"].setValue(150)
+    # "Letter size" now ranges 40..100 (100% -- what used to be 200% -- is
+    # both the default AND the max; see item 1 of the Stylize followups).
+    panel._pct_sliders["letter_pct"].setValue(70)
     panel._pct_sliders["edge_pct"].setValue(200)
     panel._pct_sliders["pair_pct"].setValue(50)
     panel._pct_sliders["backbone_pct"].setValue(0)
     panel._pct_sliders["routed_pct"].setValue(300)
     win._on_style_visual()
     style = model.scene()["style"]
-    assert style["letter_scale"] == pytest.approx(1.50)
+    assert style["letter_scale"] == pytest.approx(0.70)
     assert style["nt_edge_width"] == pytest.approx(1.0 * 2.0)
     assert style["pair_width"] == pytest.approx(1.6 * 0.5)
     assert style["backbone_width"] == pytest.approx(0.0)

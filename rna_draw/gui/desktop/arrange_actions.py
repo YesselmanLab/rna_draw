@@ -2,9 +2,9 @@
 
 `main_window.py` (1026 lines) and `scene_view.py` (974 lines) already exceed
 the >=300-line style budget; every new Arrange handler lives here instead,
-following the codebase's existing undo pattern (`MainWindow._on_style_relayout`,
-`RnaGraphicsView.mouseMoveEvent`): the FRONTEND pushes exactly one undo entry
-per user gesture, before calling the model op -- the model itself never pushes.
+following the codebase's existing undo pattern (`RnaGraphicsView.mouseMoveEvent`):
+the FRONTEND pushes exactly one undo entry per user gesture, before calling
+the model op -- the model itself never pushes.
 """
 
 from __future__ import annotations
@@ -117,12 +117,26 @@ class ArrangeActions(QtCore.QObject):
         self._view.fit()
 
     def on_relayout(self) -> None:
-        """Re-run layout at the current preset, then re-apply the panel's template."""
+        """Apply the panel's staged geometry, re-run layout, re-apply the template.
+
+        node_r/primary_space/pair_space are staged on the panel's spinboxes
+        (never-silently-rescaling B3: nothing moves until this click); the
+        live `StylePreset` object is the Stylize panel's (`MainWindow._panel`
+        -- the single source of truth `EditorModel.set_style`/`relayout`
+        already read from), so writing the staged values there before
+        `relayout` keeps Stylize's own visual knobs on that same preset
+        untouched.
+        """
         model = self._model()
         if model is None:
             return
+        preset = self._window._panel.preset()
+        ld = preset.layout_defaults
+        ld.node_r = self._panel.node_r()
+        ld.primary_space = self._panel.primary_space()
+        ld.pair_space = self._panel.pair_space()
         model.push_undo()
-        model.relayout()
+        model.relayout(preset)
         result = model.orient_layout(self._panel.template())
         self._view.set_model(model)
         self._window._refresh_engine_label()

@@ -159,6 +159,13 @@ class MainWindow(QtWidgets.QMainWindow):
         save_act.triggered.connect(self._save_document)
         bar.addAction(save_act)
 
+        # One-click figure export (same handler as File -> "Export as SVG…";
+        # this is just a faster path to it, not a second implementation).
+        save_image_act = QtGui.QAction("Save Image", self)
+        save_image_act.setToolTip("Export the drawing as a vector SVG figure")
+        save_image_act.triggered.connect(self._export_svg)
+        bar.addAction(save_image_act)
+
         fit_act = QtGui.QAction("Fit", self)
         fit_act.setToolTip("Fit the whole structure in view")
         fit_act.triggered.connect(self._view.fit)
@@ -424,7 +431,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self._data_overlay.loadRequested.connect(self._on_load_reactivity)
         self._data_overlay.viewChanged.connect(self._panel.set_view_values)
         self._panel.visualChanged.connect(self._on_style_visual)
-        self._panel.relayoutRequested.connect(self._on_style_relayout)
 
     def _build_arrange_page(self) -> None:
         """The Arrange page: selection scope, editing toggles, versions."""
@@ -652,6 +658,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._ss_edit.setText(ss)
         self._seq_edit.setText(seq or "")
         self._view.set_model(model)
+        self._sync_arrange_geometry(model)
         self._engine_label.setText(f"{len(ss)} nt  |  engine: {model.engine_name}")
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
         self._refresh_data_overlay_section()
@@ -812,6 +819,7 @@ class MainWindow(QtWidgets.QMainWindow):
             # Adopt the document's style into the panel (so the controls reflect
             # it and stay bound to the same preset the model draws with).
             self._panel.load_preset(model.preset)
+            self._sync_arrange_geometry(model)
         finally:
             self._syncing = False
         self._refresh_engine_label()
@@ -913,16 +921,6 @@ class MainWindow(QtWidgets.QMainWindow):
         if not self._syncing:
             self._sync_edit_actions()
 
-    def _on_style_relayout(self) -> None:
-        """Apply staged geometry (node_r/spacing): re-run layout + re-check."""
-        if self._model is None:
-            return
-        self._model.push_undo()
-        result = self._model.relayout(self._panel.preset())
-        self._view.set_model(self._model)
-        self._refresh_engine_label()
-        self._on_overlap(result.flagged, len(result.overlaps))
-
     # -- undo / redo --------------------------------------------------------
 
     def _on_undo(self) -> None:
@@ -953,6 +951,7 @@ class MainWindow(QtWidgets.QMainWindow):
         try:
             self._view.set_model(model)
             self._panel.load_preset(model.preset)
+            self._sync_arrange_geometry(model)
             self._ss_edit.setText(model._ss or "")
             self._seq_edit.setText(model._seq or "")
         finally:
@@ -969,6 +968,17 @@ class MainWindow(QtWidgets.QMainWindow):
         self._engine_label.setText(
             f"{len(self._model.scene()['nucleotides'])} nt  |  engine: {self._model.engine_name}"
         )
+
+    def _sync_arrange_geometry(self, model: EditorModel) -> None:
+        """Push `model`'s layout geometry into Arrange's staged spinboxes.
+
+        Keeps `ArrangePanel`'s node_r/primary_space/pair_space controls
+        showing the CURRENT model's actual geometry (not stale values from a
+        previous document/undo state) at every point the style panel itself
+        re-syncs from `model.preset` (`_load_document`, `_refresh_after_history`).
+        """
+        ld = model.preset.layout_defaults
+        self._arrange_panel.set_geometry_values(ld.node_r, ld.primary_space, ld.pair_space)
 
     def _sync_edit_actions(self) -> None:
         """Enable/disable Undo/Redo from the model's history depth."""

@@ -2,10 +2,14 @@
 
 Hosts the tools for spatial layout work: what granularity a click selects
 ("Selection scope"), rigid moves on the current selection ("Move & rotate"),
-a whole-drawing orientation preset ("Layout template"), the overlap-highlight
-behavior toggles ("Editing"), and the version-snapshot history ("Versions").
-Selection STYLING (color/highlight) lives in Stylize instead (D3) -- Arrange
-only edits geometry + interaction behavior, never per-nt visual style.
+the disk-radius/spacing GEOMETRY knobs + a whole-drawing orientation preset
+("Layout template"), the overlap-highlight behavior toggles ("Editing"), and
+the version-snapshot history ("Versions"). Selection STYLING (color/highlight)
+lives in Stylize instead (D3) -- Arrange only edits geometry + interaction
+behavior, never per-nt visual style. The geometry knobs (node_r/primary_space/
+pair_space) used to live in Stylize's Canvas section, but they change the
+LAYOUT, not the styling, and re-running layout on a "Relayout" click is
+exactly Arrange's job -- see `ArrangeActions.on_relayout`.
 """
 
 from __future__ import annotations
@@ -61,7 +65,8 @@ class ArrangePanel(QtWidgets.QWidget):
         nudgeRequested: an arrow (button or pad) fine-moves the selection;
             emits ``"up"``/``"down"``/``"left"``/``"right"``.
         fitRequested: "Fit" clicked (view-only, no geometry change).
-        relayoutRequested: "Relayout" clicked (re-run layout + re-orient).
+        relayoutRequested: "Relayout" clicked -- apply the staged node_r/
+            primary_space/pair_space geometry, re-run layout, and re-orient.
         templateChanged: the Layout-template segment changed; emits
             ``"radial"``/``"horizontal"``/``"vertical"``.
     """
@@ -109,6 +114,31 @@ class ArrangePanel(QtWidgets.QWidget):
             if btn.isChecked():
                 return name
         return "radial"
+
+    def node_r(self) -> float:
+        """The staged disk radius (applied by `ArrangeActions.on_relayout`)."""
+        return float(self.node_r_sp.value())
+
+    def primary_space(self) -> float:
+        """The staged backbone-step target (applied on Relayout)."""
+        return float(self.primary_space_sp.value())
+
+    def pair_space(self) -> float:
+        """The staged base-pair connector length target (applied on Relayout)."""
+        return float(self.pair_space_sp.value())
+
+    def set_geometry_values(self, node_r: float, primary_space: float, pair_space: float) -> None:
+        """Sync the geometry spinboxes to the model's current layout (no signal).
+
+        The spinboxes carry no `valueChanged` wiring of their own -- they are
+        purely STAGED, read only when "Relayout" is clicked -- so this is a
+        plain value push, safe to call whenever the model changes underneath
+        (a fresh document, undo/redo; see `MainWindow._load_document` /
+        `_refresh_after_history`).
+        """
+        self.node_r_sp.setValue(float(node_r))
+        self.primary_space_sp.setValue(float(primary_space))
+        self.pair_space_sp.setValue(float(pair_space))
 
     def set_capabilities(self, can_flip: bool, can_move: bool, can_reset: bool) -> None:
         """Enable/disable Flip / Nudge / Reset from the model's current state.
@@ -192,10 +222,16 @@ class ArrangePanel(QtWidgets.QWidget):
         return row
 
     def _build_template_section(self) -> None:
-        """The 'Layout template' section: segmented control + Fit/Relayout."""
+        """The 'Layout template' section: geometry knobs, segments, Fit/Relayout.
+
+        The disk-radius/spacing GEOMETRY knobs live here (moved from Stylize's
+        Canvas section -- they change the LAYOUT, not the styling) so they sit
+        right next to the "Relayout" button that applies them.
+        """
         col = QtWidgets.QVBoxLayout()
         col.setContentsMargins(6, 4, 6, 8)
         col.setSpacing(6)
+        col.addLayout(self._build_geometry_form())
         col.addWidget(self._build_template_segments())
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(6)
@@ -204,10 +240,41 @@ class ArrangePanel(QtWidgets.QWidget):
         row.addWidget(self.fit_btn)
         self.relayout_btn = QtWidgets.QPushButton("Relayout")
         self.relayout_btn.setObjectName("primaryButton")
+        self.relayout_btn.setToolTip("Re-run layout at the geometry above (re-checks overlaps)")
         self.relayout_btn.clicked.connect(lambda: self.relayoutRequested.emit())
         row.addWidget(self.relayout_btn)
         col.addLayout(row)
         self._add_section("Layout template", False, col)
+
+    def _build_geometry_form(self) -> QtWidgets.QFormLayout:
+        """The staged node_r/primary_space/pair_space knobs -- applied on Relayout.
+
+        Purely local widget state (no `valueChanged` wiring): `ArrangeActions.
+        on_relayout` reads the current values only when "Relayout" is clicked,
+        matching the never-silently-rescale-coordinates contract these knobs
+        always had in Stylize (B3) -- moving PANELS must not change WHEN a
+        geometry edit actually takes effect.
+        """
+        form = QtWidgets.QFormLayout()
+        form.setContentsMargins(0, 0, 0, 6)
+        form.setSpacing(6)
+        note = QtWidgets.QLabel("Geometry (needs Relayout):")
+        note.setStyleSheet("color:#7a828d; font-style:italic;")
+        form.addRow(note)
+        self.node_r_sp = self._dspin(2.0, 40.0, 1.0)
+        form.addRow("Layout radius (node_r)", self.node_r_sp)
+        self.primary_space_sp = self._dspin(4.0, 80.0, 1.0)
+        form.addRow("Primary space", self.primary_space_sp)
+        self.pair_space_sp = self._dspin(4.0, 80.0, 1.0)
+        form.addRow("Pair space", self.pair_space_sp)
+        return form
+
+    def _dspin(self, lo: float, hi: float, step: float) -> QtWidgets.QDoubleSpinBox:
+        sp = QtWidgets.QDoubleSpinBox()
+        sp.setRange(lo, hi)
+        sp.setSingleStep(step)
+        sp.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
+        return sp
 
     def _build_template_segments(self) -> QtWidgets.QWidget:
         """The exclusive Radial/Horizontal/Vertical segmented control."""
