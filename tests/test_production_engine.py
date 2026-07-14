@@ -1,11 +1,9 @@
 """Tests for `rna_draw.layout.production`: the escalation + monotone,
 time-bounded post-pass composition wired into the real render pipeline.
 
-Milestone A step 10: the primary puzzler call is now the native
-`rna_draw._layout_core` extension (a default build target, no external ABI
-to drift), not the vendored `rna_draw._vienna_layout` oracle -- so, unlike
-before, this module needs no ViennaRNA-specific availability guard to
-construct any engine here.
+The primary puzzler call is the native `rna_draw._layout_core` extension
+(a default build target, no external ABI to drift), so this module needs
+no availability guard to construct any engine here.
 """
 
 from __future__ import annotations
@@ -79,15 +77,13 @@ class TestEscalatingClearanceEngineGuards:
         with pytest.raises(EngineError):
             EscalatingClearanceEngine().layout("((((....))))")
 
-    def test_native_unavailable_and_no_oracle_becomes_engine_error(
+    def test_native_unavailable_becomes_engine_error(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Milestone A step 10/11: if neither the native engine nor the
-        # (oracle-only, usually-absent-by-default) vendored fallback is
-        # built, `_layout_at_clearance` must raise `EngineError`, never an
+        # Milestone A step 10: if the native engine is not built,
+        # `_layout_at_clearance` must raise `EngineError`, never an
         # unguarded `AttributeError`/`NameError`.
         monkeypatch.setattr(production_module, "_layout_core", None)
-        monkeypatch.setattr(production_module, "_vienna_layout", None)
         with pytest.raises(EngineError):
             EscalatingClearanceEngine().layout("((((....))))")
 

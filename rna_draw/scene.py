@@ -1,8 +1,8 @@
 """Portable, serializable render-intent model shared by all rna_draw frontends.
 
-A `Scene` is the single geometry-and-style payload every future editor
-frontend (the Jupyter anywidget today, a desktop/web app later) renders and
-round-trips. It is deliberately dumb: pure data, JSON-serializable via
+A `Scene` is the single geometry-and-style payload every editor frontend
+(the desktop Qt app today, a web app later) renders and round-trips. It is
+deliberately dumb: pure data, JSON-serializable via
 `Scene.to_dict()`, no engine or checker logic. Coordinates are stored in
 ENGINE space (y-up, the same space `rna_draw.layout` and
 `rna_draw.overlap` operate in); a view is responsible for flipping y to

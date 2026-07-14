@@ -8,19 +8,19 @@ counts the total residual overlap witnesses across the set at the best
 radius in the adaptive range. That single total is the optimization target:
 lower is better, 0 is the goal.
 
-The engine is pluggable (`--engine`) so successive levers -- puzzler option
-sweeps, the turtle portfolio, and eventually an altered resolver -- are all
-measured against the *same* frozen structure set and the *same* frozen M2
-checker (`check_overlaps`), so the number is comparable across iterations.
+The engine is pluggable (`--engine`) so the shipped engines (`production`,
+`constructive`, `legacy`, ...) and the production pipeline's internal
+clearance/post-pass levers are all measured against the *same* frozen
+structure set and the *same* frozen M2 checker (`check_overlaps`), so the
+number is comparable across iterations. See `benchmarks/engines.py`.
 
 PARALLELISM: the gate runs one process per structure (never threads). This
-bounds turtle's known upstream per-call memory leak via worker recycling
-and lets a stuck C resolver be hard-killed on timeout. See
-`rna_draw/layout/vienna.py`.
+bounds any per-call memory growth via worker recycling and lets a layout
+that enters a long native loop be hard-killed on timeout.
 
 Usage:
     python -m benchmarks.hard_gate select      # build the frozen hard set (once)
-    python -m benchmarks.hard_gate run --engine puzzler [--workers 10]
+    python -m benchmarks.hard_gate run --engine production [--workers 10]
 """
 
 from __future__ import annotations

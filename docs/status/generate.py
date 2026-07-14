@@ -66,8 +66,8 @@ def render_showcase() -> dict:
     from PIL import Image  # noqa: PLC0415
     from rna_draw import render_rna  # noqa: PLC0415
     from rna_draw.colorer import COLORS, Colorer  # noqa: PLC0415
+    from rna_draw.layout.legacy import LegacyEngine  # noqa: PLC0415
     from rna_draw.layout.pipeline import layout_guaranteed, resolve_engine  # noqa: PLC0415
-    from rna_draw.layout.vienna import ViennaPuzzlerEngine  # noqa: PLC0415
     from rna_draw.overlap import check_overlaps  # noqa: PLC0415
     from rna_draw.parameters import DrawParameters  # noqa: PLC0415
 
@@ -107,7 +107,7 @@ def render_showcase() -> dict:
     for name in SHOWCASE:
         ss = hard[name]["structure"]
         pm = render_rna.get_pairmap_from_secstruct(ss)
-        sx, sy = ViennaPuzzlerEngine().layout(ss)
+        sx, sy = LegacyEngine().layout(ss)
         s_ov = check_overlaps(sx, sy, pm).num_overlaps
         draw(ss, sx, sy, params.NODE_R, tmp / f"{name}_s.png")
         res = layout_guaranteed(ss, engine=resolve_engine("production"))

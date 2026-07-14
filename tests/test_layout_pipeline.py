@@ -5,7 +5,6 @@ adaptive render-radius search.
 
 from __future__ import annotations
 
-import importlib.util
 from collections.abc import Callable
 
 import pytest
@@ -14,6 +13,7 @@ from conftest import random_structure
 from rna_draw.layout.base import empty_report, has_empty_loop, is_pseudoknot_free
 from rna_draw.layout.constructive import ConstructiveEngine
 from rna_draw.layout.legacy import LegacyEngine
+from rna_draw.layout.native import NativePuzzlerEngine
 from rna_draw.layout.pipeline import (
     _production_available,
     _try_primary,
@@ -23,22 +23,11 @@ from rna_draw.layout.pipeline import (
 )
 from rna_draw.layout.production import production_engine
 from rna_draw.layout.puzzler import PuzzlerEngine
-from rna_draw.layout.vienna import ViennaPuzzlerEngine
 from rna_draw.overlap import OverlapParams
 
 HAVE_NATIVE_EXTENSION = _production_available()
 requires_production = pytest.mark.skipif(
     not HAVE_NATIVE_EXTENSION, reason="rna_draw._layout_core not importable"
-)
-
-# Separate from `requires_production` (Milestone A step 10 made that native,
-# always available in the default build): a few regression tests construct
-# `ViennaPuzzlerEngine` directly to exercise the retired (Milestone A step
-# 11) vendored oracle specifically -- those need `_vienna_layout`, built
-# only under `-DRNA_DRAW_BUILD_ORACLE=ON`.
-HAVE_VIENNA_ORACLE = importlib.util.find_spec("rna_draw._vienna_layout") is not None
-requires_vienna_oracle = pytest.mark.skipif(
-    not HAVE_VIENNA_ORACLE, reason="rna_draw._vienna_layout not built (RNA_DRAW_BUILD_ORACLE=OFF)"
 )
 
 
@@ -182,8 +171,7 @@ class TestEngineSelection:
 class TestProductionNeverSilentOverlap:
     """The end-to-end honest contract with the new default: `layout_guaranteed`
     using the real production engine must be checker-clean or flagged --
-    never a silent overlap. Mirrors
-    `tests/test_vienna_binding.py::TestEnginesNeverSilentlyOverlapInPipeline`.
+    never a silent overlap.
     """
 
     @requires_production
@@ -209,7 +197,7 @@ class TestProductionCleansAStockDirtyStructure:
     but the production engine (escalation + bounded post-pass) can.
 
     Found by scanning `benchmarks/worst_set.json` smallest-first for the
-    first structure where `_try_primary(ViennaPuzzlerEngine(), ...)` fails
+    first structure where `_try_primary(NativePuzzlerEngine(), ...)` fails
     but `_try_primary(production_engine(), ...)` succeeds
     (`bpRNA_RFAM_35409.dbn`, 684nt).
 
@@ -234,11 +222,11 @@ class TestProductionCleansAStockDirtyStructure:
         "..............)))))))......))))))................)))))))...))))))))........."
     )  # bpRNA_RFAM_35409.dbn, benchmarks/worst_set.json (684nt)
 
-    @requires_vienna_oracle
+    @requires_production
     @pytest.mark.timeout(20)
-    def test_stock_vienna_puzzler_cannot_go_clean(self) -> None:
+    def test_stock_native_puzzler_cannot_go_clean(self) -> None:
         result = _try_primary(
-            ViennaPuzzlerEngine(), self.STOCK_DIRTY_PRODUCTION_CLEAN, OverlapParams()
+            NativePuzzlerEngine(), self.STOCK_DIRTY_PRODUCTION_CLEAN, OverlapParams()
         )
         assert result is None
 

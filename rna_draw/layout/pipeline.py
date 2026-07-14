@@ -26,22 +26,11 @@ from .native import NativePuzzlerEngine, NativeTurtleEngine
 from .production import production_engine
 from .pseudoknot import layout_pseudoknot
 from .puzzler import PuzzlerEngine
-from .vienna import (
-    EXPECTED_PUZZLER_OPTIONS_SIZEOF,
-    EXPECTED_VIENNA_ABI_VERSION,
-    ViennaPuzzlerEngine,
-    ViennaTurtleEngine,
-)
 
-# `vienna_puzzler`/`turtle` select the vendored oracle engines (parity/debug
-# only -- `RNA_DRAW_BUILD_ORACLE` build; raise `EngineUnavailableError` at
-# construction if not built, see `vienna._assert_vienna_abi`).
 # `native_puzzler`/`native_turtle` select the owned native engines directly
 # (the same engines `production_engine()` composes internally) -- always
 # constructible in the default build.
 _ENGINE_FACTORIES: dict[str, type[LayoutEngine]] = {
-    "vienna_puzzler": ViennaPuzzlerEngine,
-    "turtle": ViennaTurtleEngine,
     "native_puzzler": NativePuzzlerEngine,
     "native_turtle": NativeTurtleEngine,
 }
@@ -52,10 +41,7 @@ def _production_available() -> bool:
 
     Checks that `rna_draw._layout_core` (the native `rna_layout` engine --
     production's primary since Milestone A step 10) imports. Native links
-    no external library that could ABI-drift (unlike the vendored
-    `_vienna_layout` this replaced, which needed a version/sizeof
-    comparison against `EXPECTED_*` -- see `vienna._assert_vienna_abi`,
-    kept for the oracle-only vienna_* engines), so this is a plain import
+    no external library that could ABI-drift, so this is a plain import
     check. Kept as a standalone, monkeypatchable module-level function so
     tests can force either branch of `default_engine()`'s precedence.
 
@@ -92,8 +78,7 @@ def resolve_engine(name: str) -> LayoutEngine | None:
 
     Args:
         name: One of `"auto"`, `"legacy"`, `"puzzler"`, `"production"`,
-            `"constructive"`, `"native_puzzler"`, `"native_turtle"`,
-            `"vienna_puzzler"`, `"turtle"`.
+            `"constructive"`, `"native_puzzler"`, `"native_turtle"`.
 
     Returns:
         `None` for `"auto"` (the pipeline uses `default_engine()`), or a
@@ -101,12 +86,6 @@ def resolve_engine(name: str) -> LayoutEngine | None:
 
     Raises:
         ValueError: If `name` is none of the above.
-        EngineUnavailableError: If `name` selects an in-process ViennaRNA
-            oracle engine (`"vienna_puzzler"`/`"turtle"`) and
-            `_vienna_layout` is not built (default build, Milestone A step
-            11) or its ABI has drifted from what this was built against
-            (the guard runs in the engine's `__init__`, see
-            `rna_draw.layout.vienna._assert_vienna_abi`).
     """
     if name == "auto":
         return None
@@ -316,14 +295,8 @@ def _fallback_result(secstruct: str, params: OverlapParams) -> LayoutResult:
     return LayoutResult(x, y, "fallback", report, flagged=True, node_r=params.node_r)
 
 
-# `EXPECTED_*` are re-exported from `.vienna` (where the ABI guard now
-# lives, so it runs on every engine construction, not just the
-# `resolve_engine` path). Kept importable here for back-compat with
-# callers/tests using `pipeline.EXPECTED_*`.
 __all__ = [
     "layout_guaranteed",
     "default_engine",
     "resolve_engine",
-    "EXPECTED_VIENNA_ABI_VERSION",
-    "EXPECTED_PUZZLER_OPTIONS_SIZEOF",
 ]

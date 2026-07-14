@@ -1,11 +1,8 @@
 """Tests for `NativeTurtleEngine` (`rna_draw.layout.native`): the
 `LayoutEngine` seam over the native `rna_layout` turtle-base port.
 
-Coordinate parity against the vendored oracle lives in
-`test_native_parity.py`; this file covers the engine contract itself
-(rescale, malformed-input/pseudoknot guards, `LayoutEngine` Protocol
-conformance) -- the same shape `test_vienna_binding.py` uses for
-`ViennaTurtleEngine`.
+This file covers the engine contract itself (rescale,
+malformed-input/pseudoknot guards, `LayoutEngine` Protocol conformance).
 """
 
 from __future__ import annotations

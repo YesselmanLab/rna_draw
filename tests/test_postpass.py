@@ -278,9 +278,9 @@ class TestRemoveOverlapsMonotone:
         assert result.report_after.num_overlaps <= before
 
     @pytest.mark.parametrize("name", ["bpRNA_CRW_11829.dbn", "bpRNA_RFAM_15398.dbn"])
+    @pytest.mark.timeout(30)
     def test_real_worst_set_structures_never_worsen(self, name: str) -> None:
-        pytest.importorskip("rna_draw._vienna_layout")
-        from benchmarks.engines import EscalatingClearanceEngine
+        from rna_draw.layout.production import EscalatingClearanceEngine
 
         (structure,) = _load_worst_structures([name])
         x, y = EscalatingClearanceEngine().layout(structure)

@@ -4,8 +4,30 @@ __pycache__
 .DS_Store
 tests/test_renders/*
 build/
+cmbuild/
 dist/
 *.egg-info/
 /*.png
 secstruct.png
 test.png.png
+
+# Tooling caches / coverage
+.coverage
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Notebooks / scratch
+.ipynb_checkpoints/
+*.ipynb
+scratchpad/
+.git_bak/
+
+# Stray outputs
+*.eps
+*.rnadoc.json
+
+# Generated benchmark result outputs (inputs *_set.json / *_golden.json are tracked)
+benchmarks/gate_result_*.json
+benchmarks/quality_result.json
+benchmarks/pseudoknot_gate_result.json

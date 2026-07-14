@@ -10,27 +10,25 @@ readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Joe Yesselman", email = "jyesselm@unl.edu" }]
 classifiers = ["Programming Language :: Python :: 3"]
-dependencies = ["matplotlib", "seaborn", "anywidget"]
+dependencies = ["matplotlib", "seaborn"]
 
 [project.optional-dependencies]
-# pytest-timeout: M5.1's `tests/test_vienna_binding.py` caps individual
-# `@pytest.mark.timeout(...)`-marked cases (a verified upstream RNApuzzler
-# hang on a degenerate empty-loop structure) so a regression fails fast
-# instead of hanging CI.
+# pytest-timeout caps individual `@pytest.mark.timeout(...)`-marked cases
+# (a verified upstream RNApuzzler hang on a degenerate empty-loop
+# structure) so a regression fails fast instead of hanging CI.
 dev = ["pytest", "pytest-cov", "pytest-timeout", "pytest-xdist", "ruff", "mypy"]
 
 [project.scripts]
 rna_draw = "rna_draw.draw:main"
 rna-draw-gui = "rna_draw.gui.desktop.app:main"
 
-# M5.1: switched from setuptools to scikit-build-core + CMake so the growing
-# C++ core (this milestone's ViennaRNA bindings, later M6/M7) has a proper
-# CMake/ctest home; see .claude/plans/current-plan.md's build-system decision.
+# Switched from setuptools to scikit-build-core + CMake so the C++ core
+# (`src/layout_core/`) has a proper CMake/ctest home.
 [tool.scikit-build]
 cmake.source-dir = "."
 # The whole `rna_draw/` tree (including the `layout` subpackage) is packaged
-# as-is; the compiled `_vienna_layout` extension is installed alongside it
-# by CMakeLists.txt's `install(TARGETS ... DESTINATION rna_draw)`.
+# as-is; the compiled `_layout_core` extension is installed alongside it by
+# CMakeLists.txt's `install(TARGETS ... DESTINATION rna_draw)`.
 wheel.packages = ["rna_draw"]
 
 [tool.pytest.ini_options]

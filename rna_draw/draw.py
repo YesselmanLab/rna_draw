@@ -70,8 +70,7 @@ def get_parser():
         default="auto",
         help=(
             "layout engine: auto|legacy|puzzler|production|constructive|"
-            "native_puzzler|native_turtle|vienna_puzzler|turtle "
-            "(vienna_puzzler/turtle need a -DRNA_DRAW_BUILD_ORACLE=ON build)"
+            "native_puzzler|native_turtle"
         ),
         required=False,
     )

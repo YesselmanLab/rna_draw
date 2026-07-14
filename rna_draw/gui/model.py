@@ -4,10 +4,9 @@ This holds the authoritative geometry (`_x`, `_y`, the structure tree) and
 performs the only two rigid edits the editors expose -- rotate and translate
 a selected helix about its junction pivot. It imports NO GUI toolkit, so the
 editing logic is unit-testable headlessly (see `tests/test_desktop_mvp.py`);
-the Qt view in `rna_draw.gui.desktop` and the Jupyter widget in
-`rna_draw.gui.editor_widget` are thin shells over this same logic.
+the Qt view in `rna_draw.gui.desktop` is a thin shell over this same logic.
 
-Never-silent contract (identical to the Jupyter widget): every committed move
+Never-silent contract: every committed move
 is re-checked in-process by the REAL native overlap kernel
 (`rna_draw.overlap_native.check_overlaps_native`, the exact twin of the frozen
 arbiter) at the layout's own SCALED `node_r` -- the same radius the pipeline
