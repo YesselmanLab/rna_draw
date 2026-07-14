@@ -147,6 +147,24 @@ class MainWindow(QtWidgets.QMainWindow):
         fit_act.triggered.connect(self._view.fit)
         bar.addAction(fit_act)
 
+        zoom_out_act = QtGui.QAction("−", self)  # minus sign
+        zoom_out_act.setToolTip("Zoom out (Ctrl+-)")
+        zoom_out_act.setShortcut(QtGui.QKeySequence.StandardKey.ZoomOut)
+        zoom_out_act.triggered.connect(self._view.zoom_out)
+        bar.addAction(zoom_out_act)
+
+        zoom_in_act = QtGui.QAction("+", self)
+        zoom_in_act.setToolTip("Zoom in (Ctrl++)")
+        zoom_in_act.setShortcut(QtGui.QKeySequence.StandardKey.ZoomIn)
+        zoom_in_act.triggered.connect(self._view.zoom_in)
+        bar.addAction(zoom_in_act)
+
+        zoom_sel_act = QtGui.QAction("Zoom to selection", self)
+        zoom_sel_act.setToolTip("Zoom to the selected part (Ctrl+E)")
+        zoom_sel_act.setShortcut("Ctrl+E")
+        zoom_sel_act.triggered.connect(self._zoom_to_selection)
+        bar.addAction(zoom_sel_act)
+
         bar.addSeparator()
         self._toggle_panel_act = QtGui.QAction("Controls", self)
         self._toggle_panel_act.setToolTip("Show/hide the left controls panel")
@@ -162,6 +180,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self._theme_act.setChecked(False)
         self._theme_act.toggled.connect(self._toggle_theme)
         bar.addAction(self._theme_act)
+
+    def _zoom_to_selection(self) -> None:
+        """Zoom to the current selection, or hint the user if nothing is selected."""
+        if not self._view.zoom_to_selection():
+            self.statusBar().showMessage(
+                "Select a residue, helix, or motif first to zoom to it.", 3000
+            )
 
     def _build_file_menu(self) -> None:
         """The File menu: Open / Save / Save As over the `.rnadoc` document layer."""

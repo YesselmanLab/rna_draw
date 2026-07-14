@@ -450,6 +450,9 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
     selectionChanged = QtCore.Signal(object)
     overlapChanged = QtCore.Signal(bool, int)
 
+    #: Multiplicative zoom per wheel notch / +/- button press.
+    _ZOOM_STEP = 1.15
+
     def __init__(self, parent=None) -> None:
         self._scene = RnaScene()
         super().__init__(self._scene, parent)
@@ -836,9 +839,42 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event) -> None:
-        factor = 1.15 if event.angleDelta().y() > 0 else 1.0 / 1.15
+        factor = self._ZOOM_STEP if event.angleDelta().y() > 0 else 1.0 / self._ZOOM_STEP
         self.scale(factor, factor)
         event.accept()
+
+    def zoom_in(self) -> None:
+        """Zoom in one step, anchored at the viewport center (for +/- buttons)."""
+        self._zoom_at_center(self._ZOOM_STEP)
+
+    def zoom_out(self) -> None:
+        """Zoom out one step, anchored at the viewport center (for +/- buttons)."""
+        self._zoom_at_center(1.0 / self._ZOOM_STEP)
+
+    def _zoom_at_center(self, factor: float) -> None:
+        """Scale the view about its center, restoring the mouse-anchor after.
+
+        The wheel uses ``AnchorUnderMouse`` (zoom toward the cursor); button
+        and shortcut zooms have no meaningful cursor position, so they zoom
+        about the viewport center instead.
+        """
+        prev = self.transformationAnchor()
+        self.setTransformationAnchor(QtWidgets.QGraphicsView.ViewportAnchor.AnchorViewCenter)
+        self.scale(factor, factor)
+        self.setTransformationAnchor(prev)
+
+    def zoom_to_selection(self) -> bool:
+        """Fit the current selection's bounding rect into the viewport.
+
+        Returns True if it zoomed (something is selected with cached
+        positions), False otherwise -- so the caller can hint the user to
+        select something first rather than silently doing nothing.
+        """
+        rect = self.selection_scene_rect()
+        if rect is None or rect.isNull():
+            return False
+        self.fitInView(rect.adjusted(-30, -30, 30, 30), QtCore.Qt.AspectRatioMode.KeepAspectRatio)
+        return True
 
     # -- helpers ------------------------------------------------------------
 
@@ -863,14 +899,13 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         if self._model is not None:
             self.overlapChanged.emit(self._model.flagged, len(self._model.scene()["overlaps"]))
 
-    def selection_view_rect(self) -> QtCore.QRect | None:
-        """Bounding rect of the current selection's disks in VIEWPORT pixels.
+    def selection_scene_rect(self) -> QtCore.QRectF | None:
+        """Bounding rect of the current selection's disks in SCENE coordinates.
 
-        Unions the cached scene-space centers of every selected nucleotide
-        (padded by the disk radius), maps that scene rectangle into the
-        viewport's pixel coordinates, and returns it -- the anchor a floating
-        panel positions against. Returns ``None`` when nothing is selected or
-        no positions are cached yet.
+        Unions the cached scene-space centers of every selected nucleotide,
+        padded by the disk radius. Returns ``None`` when nothing is selected
+        or no positions are cached yet. Shared by ``selection_view_rect`` (a
+        floating panel's anchor) and ``zoom_to_selection``.
         """
         if self._model is None:
             return None
@@ -884,9 +919,20 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         r = self._scene.node_r()
         xs = [p.x() for p in pts]
         ys = [p.y() for p in pts]
-        scene_rect = QtCore.QRectF(
+        return QtCore.QRectF(
             min(xs) - r, min(ys) - r, (max(xs) - min(xs)) + 2 * r, (max(ys) - min(ys)) + 2 * r
         )
+
+    def selection_view_rect(self) -> QtCore.QRect | None:
+        """Bounding rect of the current selection's disks in VIEWPORT pixels.
+
+        Maps ``selection_scene_rect`` into the viewport's pixel coordinates --
+        the anchor a floating panel positions against. Returns ``None`` when
+        nothing is selected or no positions are cached yet.
+        """
+        scene_rect = self.selection_scene_rect()
+        if scene_rect is None:
+            return None
         return self.mapFromScene(scene_rect).boundingRect()
 
 
