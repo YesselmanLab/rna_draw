@@ -18,11 +18,13 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from rna_draw.document import Document
 from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel
 from rna_draw.io_formats import OPEN_FILTER, parse_structure_file
+from rna_draw.reactivity import ReactivityError
 
 from .arrange_actions import ArrangeActions
 from .arrange_panel import ArrangePanel
 from .build_panel import BuildPanel
 from .collapsible import CollapsibleSection
+from .data_overlay import DataOverlaySection
 from .floating_selection import FloatingSelectionPanel
 from .mode_switch import ModeSwitch
 from .modes import MODE_META, MODE_ORDER, EditorMode, ModeController, ModeMeta
@@ -400,6 +402,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._stylize_panel = self._panel
         self._build_selection_styling_section()
         self._build_numbering_section()
+        self._build_data_overlay_section()
         self._panel.visualChanged.connect(self._on_style_visual)
         self._panel.relayoutRequested.connect(self._on_style_relayout)
 
@@ -453,6 +456,59 @@ class MainWindow(QtWidgets.QMainWindow):
         col.addWidget(row)
         section.set_content_layout(col)
         self._panel.add_section_bottom(section)
+
+    def _build_data_overlay_section(self) -> None:
+        """ "Data / SHAPE overlay": load/toggle/tune a reactivity overlay.
+
+        The LOADER (`rna_draw.reactivity`) is the actual feature; this just
+        wires the widget's signals to the model + the existing
+        `visualChanged` -> `set_style` -> `_recompute_colors` restyle path
+        (no new signal plumbing, per the plan).
+        """
+        self._data_overlay = DataOverlaySection()
+        self._data_overlay.loadRequested.connect(self._on_load_reactivity)
+        self._data_overlay.viewChanged.connect(self._panel.set_view_values)
+        section = CollapsibleSection("Data / SHAPE overlay", expanded=False)
+        section.add_widget(self._data_overlay)
+        self._panel.add_section_bottom(section)
+
+    def _on_load_reactivity(self, path: str) -> None:
+        """ "Load…" clicked: parse+align via the model (all-or-nothing).
+
+        A mismatch (wrong length, ambiguous/wrong base, a sequence
+        disagreement, ...) shows a dialog and changes NOTHING -- never a
+        partial load.
+        """
+        if self._model is None:
+            return
+        try:
+            note = self._model.load_reactivity_file(path)
+        except ReactivityError as exc:
+            QtWidgets.QMessageBox.warning(self, "Could not load reactivity data", str(exc))
+            return
+        self._refresh_data_overlay_section()
+        self._data_overlay.overlay_cb.setChecked(True)
+        summary = self._model.reactivity_summary
+        covered, total = (summary["covered"], summary["total"]) if summary else (0, 0)
+        self.statusBar().showMessage(note or f"Loaded {covered}/{total} residues", 8000)
+
+    def _refresh_data_overlay_section(self) -> None:
+        """Sync the Data-overlay section's status/legend to the model's reactivity.
+
+        `EditorModel.reactivity_summary` is `None` whenever nothing is
+        loaded OR (B2) the loaded values no longer fit the live structure --
+        either way the section falls back to "no data loaded" rather than
+        show a stale readout.
+        """
+        summary = self._model.reactivity_summary if self._model is not None else None
+        if summary is None:
+            self._data_overlay.set_loaded(False, "")
+            return
+        name = summary["source"].rsplit("/", 1)[-1]
+        status = f"{name} -- {summary['covered']}/{summary['total']} residues covered"
+        self._data_overlay.set_loaded(True, status)
+        if summary["vmin"] is not None and summary["vmax"] is not None:
+            self._data_overlay.set_range(summary["vmin"], summary["vmax"])
 
     def _build_selection_styling_section(self) -> None:
         """Per-region styling: recolor the selection or add a highlight halo.
@@ -682,6 +738,11 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _apply_model(self, model: EditorModel, ss: str, seq: str | None) -> None:
         """Adopt a freshly laid-out model into the view (main thread only)."""
+        # A fresh `from_ss` model never carries reactivity over on its own,
+        # but the panel's SECTION widget is a separate, persistent object --
+        # it must be told the structure changed too (same misalignment bug
+        # by another door otherwise, plan B2).
+        had_reactivity = self._model is not None and self._model.reactivity_summary is not None
         # carry the current panel styling + numbering onto the fresh model
         model.set_style(self._panel.preset())
         model.set_numbering(self._show_numbers, self._number_interval)
@@ -691,6 +752,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._view.set_model(model)
         self._engine_label.setText(f"{len(ss)} nt  |  engine: {model.engine_name}")
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
+        self._refresh_data_overlay_section()
+        if had_reactivity:
+            self.statusBar().showMessage("reactivity overlay cleared (structure changed)", 6000)
 
     def _load_ss_threaded(self, ss: str, seq: str | None) -> None:
         """Lay `ss` out on a background thread, keeping the window responsive."""
@@ -850,6 +914,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self._syncing = False
         self._refresh_engine_label()
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
+        self._refresh_data_overlay_section()
         if model.load_note:
             self.statusBar().showMessage(model.load_note, 8000)
 
@@ -991,6 +1056,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._update_floating_panel()
         self._refresh_engine_label()
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
+        self._refresh_data_overlay_section()
 
     def _refresh_engine_label(self) -> None:
         """Update the status bar's "N nt | engine: X" readout from `_model`."""

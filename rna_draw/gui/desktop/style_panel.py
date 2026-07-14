@@ -134,6 +134,18 @@ class StylePanel(QtWidgets.QWidget):
         """Save the live preset to `path` as `.rnastyle.json`."""
         self._preset.save(path)
 
+    def set_view_values(self, band: dict) -> None:
+        """Bulk-update view extras from an injected section, then restyle.
+
+        The `DataOverlaySection`'s own write path into the shared view band
+        (mirrors `_set_view`'s single-key path for everything else); a live
+        visual change like any other, never touching geometry.
+        """
+        if self._loading:
+            return
+        self._view().update(band)
+        self.visualChanged.emit()
+
     def reset(self) -> None:
         """Restore the built-in default preset and signal a restyle."""
         self.load_preset(self._fresh_default())

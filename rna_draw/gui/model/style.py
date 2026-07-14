@@ -55,6 +55,15 @@ DEFAULT_VIEW = {
     # style strings here as they are implemented.
     "render_style": "spheres",  # spheres | letters
     "data_palette": "viridis",  # SHAPE/data colormap name (persisted; see report)
+    # Data / SHAPE overlay (Stylize panel, reactivity stage-2). The VALUES
+    # themselves live on the model (`ReactivityMixin`), not here -- these are
+    # just the display knobs, so they round-trip through `.rnastyle.json`
+    # even though the loaded data does not (see the reactivity plan's
+    # Non-goals). `data_vmin`/`data_vmax` of `None` means "auto from the data".
+    "data_overlay": False,
+    "data_vmin": None,
+    "data_vmax": None,
+    "data_ignore_restype": "",  # e.g. "GU" to skip coloring G/U for DMS
     # Percentage size sliders (100% = base default). Display-only, no relayout.
     "sphere_pct": 100,  # drawn disk radius as % of layout node_r
     "letter_pct": 100,  # letter font size as % (maps to letter_scale)
@@ -64,6 +73,16 @@ DEFAULT_VIEW = {
     "routed_pct": 100,  # PK routed line width
     "show_spheres": True,  # draw the nucleotide disks at all
 }
+
+
+def resolved_view(preset: StylePreset) -> dict:
+    """`DEFAULT_VIEW` overlaid with `preset.extra["view"]` (every key present).
+
+    Shared by `_recompute_colors`, `DocumentIOMixin.to_document`, and
+    `ReactivityMixin._overlay_data` -- the same merge, so it is a named
+    helper rather than three copies of the same dict comprehension.
+    """
+    return {**DEFAULT_VIEW, **preset.extra.get("view", {})}
 
 
 def _bond_type(a: str, b: str) -> str:
@@ -192,6 +211,11 @@ class StyleMixin:
         palette is applied by scoping the colorer's module `COLORS` table to
         the preset's palette for the duration of the call (restype/paired
         schemes read that table), then restoring it.
+
+        A loaded reactivity overlay (`ReactivityMixin._overlay_data`) WINS
+        over a render-type scheme when both are set -- `render_type` is
+        forced to `None` in that case so the colorer never sees both (it
+        raises if it does).
         """
         n = len(self._x)
         if n == 0:
@@ -200,8 +224,10 @@ class StyleMixin:
         from rna_draw import colorer as _colorer
 
         preset = self._preset
-        view = {**DEFAULT_VIEW, **preset.extra.get("view", {})}
-        render_type = RENDER_TYPES.get(view.get("render_type", "none"))
+        view = resolved_view(preset)
+        data = self._overlay_data()
+        scheme = view.get("render_type", "none")
+        render_type = None if data is not None else RENDER_TYPES.get(scheme)
         # colorer needs seq/ss of matching length; synthesize placeholders when
         # absent (labels still come from the real seq, so this only feeds color).
         seq = self._seq if self._seq is not None else "N" * n
@@ -214,7 +240,7 @@ class StyleMixin:
                 if len(key) == 1:
                     _colorer.COLORS[key] = list(rgb)
             self._colors = _colorer.Colorer().get_rgb_colors(
-                seq, ss, render_type=render_type, default_color=default_rgb
+                seq, ss, data=data, render_type=render_type, default_color=default_rgb
             )
         finally:
             _colorer.COLORS.clear()

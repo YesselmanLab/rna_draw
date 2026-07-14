@@ -1,4 +1,5 @@
 import argparse
+import sys
 import warnings
 from collections.abc import Callable
 
@@ -8,6 +9,7 @@ from rna_draw.data import Data
 from rna_draw.layout import LayoutResult, RoutedLine, layout_guaranteed, resolve_engine
 from rna_draw.layout.base import params_at_node_r
 from rna_draw.overlap import OverlapParams
+from rna_draw.reactivity import ColumnSpec, align_to_structure, load_reactivity
 from rna_draw.validate import check_routed_lines
 
 # Figure-size model fit once from four reference (area, figsize) points -- see
@@ -63,6 +65,32 @@ def get_parser():
     parser.add_argument(
         "-data_ignore_restype",
         help="data values will be ignored for these restypes, e.g. G and U for DMS",
+        required=False,
+    )
+    parser.add_argument(
+        "-data_index_col",
+        help="-data_file column override: residue-index column (0-based int or header name)",
+        required=False,
+    )
+    parser.add_argument(
+        "-data_value_col",
+        help="-data_file column override: reactivity-value column (0-based int or header name)",
+        required=False,
+    )
+    parser.add_argument(
+        "-data_error_col",
+        help="-data_file column override: stderr column (0-based int or header name)",
+        required=False,
+    )
+    parser.add_argument(
+        "-data_delimiter",
+        help='-data_file delimiter override: "\\t" "," ";" or "whitespace"',
+        required=False,
+    )
+    parser.add_argument(
+        "-data_base",
+        type=int,
+        help="-data_file index base override (0 or 1); ambiguous files otherwise refuse to load",
         required=False,
     )
     parser.add_argument(
@@ -311,19 +339,73 @@ def _set_bounds_and_size(r, params, lines):
     r.fig.set_size_inches((max(xs) - min(xs)) / denom, (max(ys) - min(ys)) / denom)
 
 
+def _col_ref(value: str | None) -> int | str | None:
+    """A `-data_*_col` flag value as an int column position, or a header name."""
+    if value is None:
+        return None
+    return int(value) if value.lstrip("-").isdigit() else value
+
+
+def _columns_from_args(args) -> ColumnSpec | None:
+    """Build a `ColumnSpec` from the CLI's `-data_*` column-override flags."""
+    overridden = (
+        args.data_index_col,
+        args.data_value_col,
+        args.data_error_col,
+        args.data_delimiter,
+        args.data_base,
+    )
+    if all(v is None for v in overridden):
+        return None
+    return ColumnSpec(
+        index=_col_ref(args.data_index_col),
+        value=_col_ref(args.data_value_col),
+        error=_col_ref(args.data_error_col),
+        delimiter=args.data_delimiter,
+        base=args.data_base,
+    )
+
+
+def _data_from_file_arg(args):
+    """`-data_file`: sniff/parse/align via the reactivity loader (see `reactivity`).
+
+    HONESTY: `-seq` is optional here (unlike the GUI, which always has a
+    sequence once a structure is loaded), so the sequence cross-check only
+    runs when `-seq` was also given; warn on stderr when it wasn't.
+    """
+    parsed = load_reactivity(args.data_file, columns=_columns_from_args(args))
+    if args.seq is None:
+        print(
+            "warning: -data_file loaded with no -seq -- no sequence cross-check "
+            "was possible; an off-by-one/base error would not be caught",
+            file=sys.stderr,
+        )
+    alignment = align_to_structure(parsed, len(args.ss), seq=args.seq)
+    for note in alignment.warnings:
+        warnings.warn(note, stacklevel=3)
+    return Data.from_values(
+        alignment.values,
+        palette=args.data_palette,
+        vmin=args.data_vmin,
+        vmax=args.data_vmax,
+        ignore_restype=args.data_ignore_restype,
+    )
+
+
 def _get_data_from_args(args):
     """Build a `Data` object from CLI-parsed `-data_*` flags, or `None`."""
-    if args.data_str is not None or args.data_file is not None:
+    if args.data_file is not None:
+        return _data_from_file_arg(args)
+    if args.data_str is not None:
         return Data(
             args.data_str,
-            args.data_file,
+            None,
             args.data_palette,
             args.data_vmin,
             args.data_vmax,
             args.data_ignore_restype,
         )
-    else:
-        return None
+    return None
 
 
 def _get_render_type(render_type_name):

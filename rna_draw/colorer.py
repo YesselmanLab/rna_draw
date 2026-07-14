@@ -1,6 +1,4 @@
 import matplotlib.colors
-import matplotlib.cm
-
 import numpy as np
 
 from rna_draw.parameters import RenderType
@@ -41,6 +39,15 @@ class Colorer(object):
 
         if len(seq) != len(ss):
             raise ValueError("sequence and structure must be the same length")
+        # B3: a SHORT data.vals used to silently color only the first k
+        # residues (a live bug affecting `-data_str` and saved `DataIntent`
+        # documents, since neither path previously checked this). Every
+        # caller of `Data`/`align_to_structure` produces full-length values,
+        # so this closes the bug class without touching any existing caller.
+        if data is not None and len(data.vals) != len(seq):
+            raise ValueError(
+                f"data has {len(data.vals)} values but the sequence has {len(seq)} residues"
+            )
 
         self.seq = seq
         self.ss = ss
@@ -64,7 +71,7 @@ class Colorer(object):
             self.__add_rgb_colors(rgb_colors, set_colors)
 
         if data is not None:
-            rgb_colors = color_by_data(data)
+            rgb_colors = color_by_data(data, missing_color=self.default_color)
             set_colors = np.ones(len(ss))
 
             for i, e in enumerate(self.seq):
@@ -185,12 +192,26 @@ def parse_color_code(color_code):
         raise ValueError("color_code: " + color_code + " is unknown")
 
 
-def color_by_data(data):
+def color_by_data(data, missing_color=None):
+    """Per-residue RGB from `data.vals` via `data.palette`, clamped to [min, max].
+
+    Args:
+        data: A `rna_draw.data.Data` (`vals` may contain `None` for missing
+            residues -- G4: a missing value is NEVER colormap-derived).
+        missing_color: Fill for a `None` value; defaults to `COLORS["e"]`.
+
+    Returns:
+        One `[r, g, b]` per entry in `data.vals`.
+    """
+    if missing_color is None:
+        missing_color = COLORS["e"]
     norm = matplotlib.colors.Normalize(vmin=data.min, vmax=data.max)
     colors = []
-    for i, d in enumerate(data.vals):
-        rgb = [x for x in data.palette(norm(d))[0:3]]
-        colors.append(rgb)
+    for value in data.vals:
+        if value is None:
+            colors.append(missing_color)
+            continue
+        colors.append(list(data.palette(norm(value))[0:3]))
     return colors
 
 

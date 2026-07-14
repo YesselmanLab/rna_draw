@@ -25,7 +25,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-import matplotlib.cm
 from matplotlib.figure import Figure
 
 from rna_draw import colorer, parameters
@@ -146,12 +145,10 @@ def resolve_style(
 def _data_from_intent(intent: DataIntent) -> Data:
     """Build a `Data` object from a `DataIntent`.
 
-    R1: resolves `intent.palette`'s NAME to a matplotlib colormap callable
-    BEFORE constructing `Data` (`colorer.color_by_data` calls
-    `data.palette(norm(d))`, so it needs a callable; the CLI's own
-    `-data_palette` string path is broken upstream -- see `data.py`'s
-    `Data.__init__` -- this fixes it for the document route without
-    touching `data.py`'s frozen-for-this-plan semantics).
+    `Data.__init__` now resolves a palette NAME to a matplotlib colormap
+    callable itself (`rna_draw.data._resolve_palette`), so the palette
+    string is passed straight through -- no pre-resolution workaround needed
+    here (reactivity stage-2 plan, B5).
 
     Args:
         intent: The stored data-coloring intent.
@@ -159,11 +156,10 @@ def _data_from_intent(intent: DataIntent) -> Data:
     Returns:
         A `Data` object ready for `colorer.Colorer.get_rgb_colors`.
     """
-    palette = matplotlib.cm.get_cmap(intent.palette)
     data_str = ";".join(str(value) for value in intent.values)
     return Data(
         data_str=data_str,
-        palette=palette,
+        palette=intent.palette,
         vmin=intent.vmin,
         vmax=intent.vmax,
         ignore_restype=intent.ignore_restype,

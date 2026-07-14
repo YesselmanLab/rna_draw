@@ -30,13 +30,20 @@ from .arrange import LayoutOpsMixin
 from .constants import _TARGET_NODE_R, DEMO_SEQ, DEMO_SS, MAX_HELIX_ROTATION
 from .history import HistoryMixin
 from .io import DocumentIOMixin
+from .reactivity import ReactivityMixin
 from .selection import Selection, SelectionMixin
 from .style import DEFAULT_VIEW, RENDER_TYPES, StyleMixin, _bond_type, view_style
 from .transform import Result, TransformMixin
 
 
 class EditorModel(
-    StyleMixin, HistoryMixin, SelectionMixin, TransformMixin, LayoutOpsMixin, DocumentIOMixin
+    StyleMixin,
+    HistoryMixin,
+    SelectionMixin,
+    TransformMixin,
+    LayoutOpsMixin,
+    DocumentIOMixin,
+    ReactivityMixin,
 ):
     """Authoritative click-to-select, rotate/translate RNA-helix editor.
 
@@ -108,6 +115,12 @@ class EditorModel(
         self._undo: list[dict] = []
         self._redo: list[dict] = []
         self._undo_cap: int = 100
+        # Loaded DMS/SHAPE reactivity overlay (`ReactivityMixin`): dense,
+        # one value per residue (`None` = no data), or `None` when nothing is
+        # loaded. Deliberately NOT captured by undo/redo (see reactivity.py's
+        # docstring) and NOT persisted yet (Non-goal, reactivity stage-2 plan).
+        self._reactivity: list[float | None] | None = None
+        self._reactivity_source: str = ""
 
     # -- read-only accessors ------------------------------------------------
 

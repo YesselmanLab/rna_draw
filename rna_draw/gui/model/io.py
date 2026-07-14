@@ -27,7 +27,7 @@ from rna_draw.style import StylePreset
 from rna_draw.validate import never_silent_gate
 
 from .constants import _TARGET_NODE_R
-from .style import DEFAULT_VIEW
+from .style import resolved_view
 from .transform import Result
 
 if TYPE_CHECKING:
@@ -55,11 +55,13 @@ def _load_overlap_note(report, dirty) -> str:
 class DocumentIOMixin:
     """`EditorModel` mixin: construction, `Document` (de)serialization, relayout."""
 
-    # Bare class-level annotation (no runtime effect): without it mypy infers
-    # a narrower non-Optional `StructureTree` type for THIS class from the
-    # `build_structure_tree(...)` assignments below, which then conflicts
-    # with the wider type `EditorModel.__init__` declares for the attribute.
+    # Bare class-level annotations (no runtime effect): without them mypy
+    # infers a narrower type for THIS class from the assignments below
+    # (`build_structure_tree(...)` / `self._reactivity = None`), which then
+    # conflicts with the wider type `EditorModel.__init__` declares for the
+    # same attribute.
     _tree: Any
+    _reactivity: list[float | None] | None
 
     @classmethod
     def from_ss(
@@ -135,7 +137,7 @@ class DocumentIOMixin:
         n = len(self._x)
         ss = self._ss if self._ss is not None else "." * n
         seq = self._seq if self._seq is not None else ""
-        view = {**DEFAULT_VIEW, **self._preset.extra.get("view", {})}
+        view = resolved_view(self._preset)
         source = SourceInputs(
             ss=ss,
             seq=seq,
@@ -205,6 +207,19 @@ class DocumentIOMixin:
         self._seq = structure.seq or None
         self._clear_selection()
         self._restore_region_styling(doc)
+        # B2 (reactivity plan): this mutates the EXISTING model in place with
+        # a new structure/length -- a `clear_reactivity()` hung off a GUI
+        # handler would never run on this path (and undo/redo across an
+        # adopt does the same). Stale reactivity must not ride onto a
+        # different structure, so it is dropped HERE, not by the caller.
+        # (Fields reset directly, not via `clear_reactivity()`: `self._x` is
+        # still the OLD structure's coords at this point, so an immediate
+        # `_recompute_colors()` would see a mismatched seq/coord length; the
+        # branches below already call `_recompute_colors()` once coords are
+        # updated. `_overlay_data`'s own length check is the second,
+        # independent net either way.)
+        self._reactivity = None
+        self._reactivity_source = ""
         layout = doc.derived.layout
         if layout is None:
             # Source-only document: no stored coords, lay out fresh (gated by
