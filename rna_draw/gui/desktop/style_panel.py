@@ -25,6 +25,7 @@ from .collapsible import CollapsibleSection
 from .color_by_section import ColorBySection
 from .pair_style_section import PairStyleSection
 from .render_section import RenderSection
+from .style_presets import build_preset_row, named_preset
 
 _LINE_STYLES = ["solid", "dash", "dot"]
 
@@ -293,7 +294,11 @@ class StylePanel(QtWidgets.QWidget):
         f = self._group("Nucleotides")
         self._default_fill_btn = self._color_row(self._on_default_fill)
         f.addRow("Default fill", self._default_fill_btn)
-        f.addRow("Sphere size", self._pct_slider("sphere_pct", 20, 250))
+        # 100% is both the DEFAULT and the MAXIMUM: spheres of radius node_r
+        # exactly TOUCH their neighbours at 100% (the layout's own primary
+        # spacing), so anything above that is spheres grossly overlapping --
+        # this slider only ever goes DOWN from there, same as "Letter size".
+        f.addRow("Sphere size", self._pct_slider("sphere_pct", 20, 100))
         self._edge_color_btn = self._color_row(lambda c: self._set_view("nt_edge_color", c))
         f.addRow("Outline color", self._edge_color_btn)
         f.addRow("Outline width", self._pct_slider("edge_pct", 0, 300))
@@ -303,6 +308,9 @@ class StylePanel(QtWidgets.QWidget):
         f.addRow("Letter size", self._pct_slider("letter_pct", 40, 100))
         self._letter_color_btn = self._color_row(lambda c: self._set_view("letter_color", c))
         f.addRow("Letter color", self._letter_color_btn)
+        # Letters-mode connector end-gap (item 3): independent of the letter
+        # size above -- see `letters_render._BASE_BOND_GAP_FRAC`/`_end_gap`.
+        f.addRow("Bond gap (letters)", self._pct_slider("bond_gap_pct", 20, 250))
 
     def _build_pair_style_group(self) -> None:
         """ "Base pairs": the nested-pair symbol + its color/width only.
@@ -318,6 +326,12 @@ class StylePanel(QtWidgets.QWidget):
         self._pair_color_btn = self._color_row(lambda c: self._set_connector("nested_pair", c))
         f.addRow("Base-pair color", self._pair_color_btn)
         f.addRow("Base-pair width", self._pct_slider("pair_pct", 0, 300))
+        # Line STYLE (item 4), separate from the length/gap control (item 3)
+        # and from the width above. NESTED pairs only -- crossing (PK) rungs
+        # keep solid; their own presentation lives under "Pseudoknots".
+        self._pair_style_line_cb = self._combo(_LINE_STYLES)
+        self._pair_style_line_cb.currentTextChanged.connect(self._vset("pair_line_style"))
+        f.addRow("Base-pair style", self._pair_style_line_cb)
 
     def _build_pk_style_group(self) -> None:
         """ "Pseudoknots": the routed/crossing-pair styling, on its own now.
@@ -342,6 +356,11 @@ class StylePanel(QtWidgets.QWidget):
         self._backbone_color_btn = self._color_row(lambda c: self._set_view("backbone_color", c))
         f.addRow("Backbone color", self._backbone_color_btn)
         f.addRow("Backbone width", self._pct_slider("backbone_pct", 0, 300))
+        # Line STYLE (item 4), separate from the length/gap control (item 3,
+        # "Bond gap (letters)" under Nucleotides) and from the width above.
+        self._backbone_style_cb = self._combo(_LINE_STYLES)
+        self._backbone_style_cb.currentTextChanged.connect(self._vset("backbone_style"))
+        f.addRow("Backbone style", self._backbone_style_cb)
         # VARNA-style residue numbering (drives the model's scene numbers, not
         # a view-band key -- `MainWindow` wires these two widgets directly).
         self._numbers_cb = QtWidgets.QCheckBox("Show residue numbers")
@@ -366,7 +385,7 @@ class StylePanel(QtWidgets.QWidget):
         f.addRow("Background", self._bg_btn)
 
     def _build_advanced_section(self) -> None:
-        """ "Advanced": presets (Reset / Load / Save) -- a genuine folded section.
+        """ "Advanced": built-in presets + Reset/Load/Save -- a folded section.
 
         Export DPI/scale is not wired anywhere yet (SHELL ONLY, like the
         Arrange/Build pages' own advanced disclosures); data clamp + ignore
@@ -378,15 +397,31 @@ class StylePanel(QtWidgets.QWidget):
         col.setSpacing(8)
         note = QtWidgets.QLabel(
             "Export DPI/scale is not wired yet. Data clamp + ignore G/U live "
-            "under Color by → Data. Presets:"
+            "under Color by → Data. Built-in presets, or your own:"
         )
         note.setWordWrap(True)
         note.setStyleSheet("color:#7a828d; font-size:11px; font-style:italic;")
         col.addWidget(note)
+        col.addWidget(build_preset_row(self._apply_named_preset))
         col.addWidget(self._build_button_row())
         section.set_content_layout(col)
         self._sections["Advanced"] = section
         self._form.addWidget(section)
+
+    def _apply_named_preset(self, label: str) -> None:
+        """Apply a built-in `NamedPreset` (Advanced -> Preset combo).
+
+        Loads the preset's whole view band like `load_preset`, then applies
+        its numbering state directly on the (already-built) numbering
+        widgets -- they fire their own `toggled`/`valueChanged` signals,
+        which `MainWindow` already listens to, so no extra wiring is needed.
+        """
+        entry = named_preset(label)
+        if entry is None:
+            return
+        self.load_preset(entry.build())
+        self._numbers_cb.setChecked(entry.show_numbers)
+        self._number_interval_sp.setValue(entry.number_interval)
 
     def _build_button_row(self) -> QtWidgets.QWidget:
         row_widget = QtWidgets.QWidget()
@@ -422,6 +457,8 @@ class StylePanel(QtWidgets.QWidget):
             self._pk_line_btn.set_color(resolved["routed_color"])
             self._routed_style_cb.setCurrentText(view["routed_style"])
             self._backbone_color_btn.set_color(view["backbone_color"])
+            self._backbone_style_cb.setCurrentText(view["backbone_style"])
+            self._pair_style_line_cb.setCurrentText(view["pair_line_style"])
             self._pair_style_section.set_style(str(view.get("pair_style", "auto")))
             # Percentage sliders (and their readouts) from the stored view band.
             for key, slider in self._pct_sliders.items():

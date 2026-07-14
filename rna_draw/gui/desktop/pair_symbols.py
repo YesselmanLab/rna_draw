@@ -48,12 +48,16 @@ class RungStyle:
         node_r: The layout's disk radius, used to scale marker size and the
             double-line offset (mirrors the pre-existing `gc`/wobble sizing).
         z: Z-value for the drawn items (markers sit half a step above).
+        line_style: Solid/dash/dot (item 4's base-pair line-style control);
+            defaults to solid so every pre-existing 4-arg call site is
+            unaffected.
     """
 
     color: QtGui.QColor
     width: float
     node_r: float
     z: float
+    line_style: QtCore.Qt.PenStyle = QtCore.Qt.PenStyle.SolidLine
 
 
 def draw_pair_symbol(
@@ -82,7 +86,7 @@ def draw_pair_symbol(
     if segment is None:
         return
     s, e = segment
-    pen = QtGui.QPen(style.color, style.width)
+    pen = QtGui.QPen(style.color, style.width, style.line_style)
     _draw_rung_lines(scene, s, e, spec.lines, style, pen)
     _place_markers(scene, s, e, spec.markers, spec.filled, style, pen)
 

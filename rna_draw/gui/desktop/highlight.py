@@ -102,7 +102,7 @@ __all__ = [
     "RING_GAP_FRAC",
     "RING_WIDTH_FRAC",
     "SELECT_TEAL",
-    "HIGHLIGHT_RADIUS_FRAC",
+    "HIGHLIGHT_MARGIN_FRAC",
     "add_highlight_region",
     "add_overlap_halo",
     "add_selection_region",
@@ -121,14 +121,19 @@ __all__ = [
 # So the per-residue circles are UNITED into a single path, which naturally
 # follows the backbone and closes the gaps between consecutive residues.
 
-#: Region radius as a fraction of the driving extent (node_r in SPHERES mode;
-#: the measured glyph extent in LETTERS mode -- see `RnaScene.build`, which
-#: threads the right one through rather than always assuming a disk). TIGHT --
-#: it should hug the residues/glyphs, not float around them in a fat cloud.
-#: The smoothed spine sweep (below) is what keeps the contour continuous at
-#: this radius, so tightness costs no smoothness.
-HIGHLIGHT_RADIUS_FRAC = 1.12
-_HIGHLIGHT_MIN_RADIUS = 7.0
+#: The region hugs the DRAWN extent (a SPHERES disk's drawn radius --
+#: `node_r * sphere_scale` -- or a LETTERS glyph's measured half-extent; see
+#: `RnaScene.build`, which threads the right one through) plus a MARGIN, not
+#: a fraction of the drawn extent itself. The old fraction-of-node_r formula
+#: sized the ring off the LAYOUT radius while the sphere is drawn at
+#: `node_r * sphere_scale` -- at the (then-)default 100% that left only a
+#: ~1.2px sliver, invisible behind the sphere, and above 112% the sphere burst
+#: out of its own highlight entirely. The margin itself is a fraction of the
+#: layout `node_r` (a stable, sphere-scale-independent reference), so the band
+#: stays a genuinely visible width at every sphere size instead of vanishing
+#: or blowing out.
+HIGHLIGHT_MARGIN_FRAC = 0.45
+_HIGHLIGHT_MIN_MARGIN = 3.0
 #: Cap on a Catmull-Rom control-point offset, as a fraction of the segment it
 #: belongs to. Uniform Catmull-Rom OVERSHOOTS at a sharp turn (a hairpin), and
 #: an overshooting spine loops back on itself -- which the sweep then renders as
@@ -159,34 +164,52 @@ def _consecutive_runs(indices: list[int]) -> list[list[int]]:
     return runs
 
 
+def _margin(node_r: float) -> float:
+    """A visible band width, a fraction of the layout `node_r` (never the
+    drawn/scaled extent -- see `HIGHLIGHT_MARGIN_FRAC`)."""
+    return max(node_r * HIGHLIGHT_MARGIN_FRAC, _HIGHLIGHT_MIN_MARGIN)
+
+
 def region_path(
-    centers: dict[int, QtCore.QPointF], indices: list[int], node_r: float
+    centers: dict[int, QtCore.QPointF],
+    indices: list[int],
+    extent_radius: float,
+    node_r: float | None = None,
 ) -> QtGui.QPainterPath:
-    """The merged HIGHLIGHT region path for `indices` (`node_r`-driven radius).
+    """The merged HIGHLIGHT region path for `indices`.
 
     ONE smooth band, swept along a curve that passes exactly THROUGH each
     residue center, per run of CONSECUTIVE indices -- see `_swept_region` for
-    the actual sweep. `node_r` is whatever extent should drive the highlight's
-    tightness (the layout disk radius in SPHERES mode, or the measured glyph
-    extent in LETTERS mode -- `RnaScene.build` picks the right one).
+    the actual sweep. `extent_radius` is the DRAWN extent driving the region's
+    inner edge (a SPHERES disk's drawn radius `node_r * sphere_scale`, or the
+    measured glyph extent in LETTERS mode -- `RnaScene.build` picks the right
+    one); `node_r` is the layout radius the margin is sized off (defaults to
+    `extent_radius` when the caller has no separate layout scale, e.g. a bare
+    unit test).
     """
-    radius = max(node_r * HIGHLIGHT_RADIUS_FRAC, _HIGHLIGHT_MIN_RADIUS)
+    radius = extent_radius + _margin(node_r if node_r is not None else extent_radius)
     return _swept_region(centers, indices, radius)
 
 
 def selection_region_path(
-    centers: dict[int, QtCore.QPointF], indices: list[int], extent_radius: float
+    centers: dict[int, QtCore.QPointF],
+    indices: list[int],
+    extent_radius: float,
+    node_r: float | None = None,
 ) -> QtGui.QPainterPath:
     """The merged SELECTION region path for `indices` in LETTERS mode.
 
     Reuses the same constant-width Catmull-Rom sweep as `region_path` (so
     adjacent selected glyphs MERGE smoothly instead of each growing its own
     colliding ring -- the tangle the per-glyph ring produced once letters
-    became twice as big), but at the selection ring's own tight gap over
-    `extent_radius` (the caller's measured glyph footprint) rather than the
-    highlight's fraction.
+    became twice as big). The gap over `extent_radius` (the caller's measured
+    glyph footprint) is sized off the layout `node_r` the same way the
+    highlight's margin is (see `region_path`), so the ring reads as a
+    consistent width regardless of letter size, rather than one that swells
+    or shrinks with the glyph it rings.
     """
-    gap = max(_RING_MIN_GAP, extent_radius * RING_GAP_FRAC)
+    base = node_r if node_r is not None else extent_radius
+    gap = max(_RING_MIN_GAP, base * RING_GAP_FRAC)
     return _swept_region(centers, indices, extent_radius + gap)
 
 
@@ -292,6 +315,7 @@ def add_highlight_region(
     scene: QtWidgets.QGraphicsScene,
     centers: dict[int, QtCore.QPointF],
     indices: list[int],
+    extent_radius: float,
     node_r: float,
     color: QtGui.QColor,
 ) -> QtWidgets.QGraphicsPathItem | None:
@@ -299,12 +323,14 @@ def add_highlight_region(
 
     Filled translucently and stroked in the same hue at higher alpha, so the
     region has a definite edge (as in a published motif highlight). Sits BELOW
-    the disks, so residues and letters read on top of it.
+    the disks, so residues and letters read on top of it. `extent_radius` is
+    the DRAWN extent (disk or glyph, see `region_path`); `node_r` is the
+    layout radius the margin/edge-width are scaled off.
 
     Non-interactive: carries no nucleotide index, so it never enters the nt
     hit-test. Returns None when nothing resolvable is highlighted.
     """
-    region = region_path(centers, indices, node_r)
+    region = region_path(centers, indices, extent_radius, node_r)
     if region.isEmpty():
         return None
 
@@ -345,15 +371,18 @@ def add_selection_region(
     centers: dict[int, QtCore.QPointF],
     indices: list[int],
     extent_radius: float,
+    node_r: float | None = None,
 ) -> QtWidgets.QGraphicsPathItem | None:
     """Add ONE merged, outlined teal region marking `indices` as selected.
 
     The LETTERS-mode analogue of `add_selection_ring`: fill/glyph color is
     untouched (the region is a separate, translucent shape drawn BELOW the
     glyphs), and it never carries a nucleotide index, so it never enters the
-    nt hit-test. Returns None when nothing resolvable is selected.
+    nt hit-test. `node_r` sizes the ring's gap consistently across letter
+    sizes (see `selection_region_path`); defaults to `extent_radius` when
+    omitted. Returns None when nothing resolvable is selected.
     """
-    region = selection_region_path(centers, indices, extent_radius)
+    region = selection_region_path(centers, indices, extent_radius, node_r)
     if region.isEmpty():
         return None
 

@@ -74,14 +74,19 @@ def test_sphere_pct_scales_drawn_radius_without_moving_geometry(app_window):
     assert drawn_r == pytest.approx(model._node_r * 0.60)
 
 
-def test_sphere_pct_larger_than_layout(app_window):
+def test_sphere_pct_slider_is_capped_at_100(app_window):
+    """100% is both the default AND the maximum -- spheres exactly TOUCH
+    their neighbours at 100% (item 1 of the Stylize followups); the slider
+    must not be able to push them into gross overlap above that."""
     _, win = app_window
     panel, model, view = win._panel, win._model, win._view
-    panel._pct_sliders["sphere_pct"].setValue(220)
+    slider = panel._pct_sliders["sphere_pct"]
+    assert slider.maximum() == 100
+    slider.setValue(220)  # Qt clamps an out-of-range setValue to the max
     win._on_style_visual()
     disks = _disk_items(view._scene)
     drawn_r = disks[0].rect().width() / 2.0
-    assert drawn_r == pytest.approx(model._node_r * 2.20)
+    assert drawn_r == pytest.approx(model._node_r * 1.0)
 
 
 # -- (b) letter % and width % map through to the style block -------------------
@@ -171,11 +176,18 @@ def test_mainwindow_has_sliders_and_toggle_live(app_window):
 
     fired = []
     panel.visualChanged.connect(lambda: fired.append(True))
-    panel._pct_sliders["sphere_pct"].setValue(180)
+    # "sphere_pct" tops out at 100% (item 1); use a slider whose range still
+    # allows a genuine move to prove the wiring, then check sphere_pct
+    # separately at its own max.
+    panel._pct_sliders["edge_pct"].setValue(180)
     assert fired  # moving a slider emits visualChanged
     # and the model restyles through the wired handler
     win._on_style_visual()
-    assert win._model.scene()["style"]["sphere_scale"] == pytest.approx(1.80)
+    assert win._model.scene()["style"]["nt_edge_width"] == pytest.approx(1.0 * 1.80)
+
+    panel._pct_sliders["sphere_pct"].setValue(60)
+    win._on_style_visual()
+    assert win._model.scene()["style"]["sphere_scale"] == pytest.approx(0.60)
 
 
 # -- PNGs: spheres OFF (letters + backbone) and 60% sphere size ----------------

@@ -45,8 +45,10 @@ _BASE_BACKBONE_WIDTH = 2.0
 DEFAULT_VIEW = {
     "background": "#ffffff",
     "backbone_color": "#8a8f98",
+    "backbone_style": "solid",  # solid | dash | dot (item 4)
     "nt_edge_color": "#2b2f36",
     "letter_color": "#101418",
+    "pair_line_style": "solid",  # solid | dash | dot -- NESTED pairs (item 4)
     "routed_style": "dash",  # solid | dash | dot
     "render_type": "none",  # none | res_type | paired
     # Overall render STYLE (extensible string): "spheres" = the classic
@@ -65,12 +67,19 @@ DEFAULT_VIEW = {
     "data_vmax": None,
     "data_ignore_restype": "",  # e.g. "GU" to skip coloring G/U for DMS
     # Percentage size sliders (100% = base default). Display-only, no relayout.
+    # `sphere_pct`'s 100% is both the default AND the maximum (spheres exactly
+    # touching, per their layout spacing) -- see item 1 of the Stylize
+    # followups; the slider only ever goes DOWN from there, like `letter_pct`.
     "sphere_pct": 100,  # drawn disk radius as % of layout node_r
     "letter_pct": 100,  # letter font size as % (maps to letter_scale)
     "edge_pct": 100,  # nucleotide outline width
     "pair_pct": 100,  # base-pair line width
     "backbone_pct": 100,  # backbone line width
     "routed_pct": 100,  # PK routed line width
+    # LETTERS-mode connector end-gap (item 3): independent of `letter_pct` --
+    # the glyph only acts as a MINIMUM clearance floor, never the driver. See
+    # `scene_view._BASE_BOND_GAP_FRAC` / `_end_gap`.
+    "bond_gap_pct": 100,
     "show_spheres": True,  # draw the nucleotide disks at all
     # Base-pair SYMBOL style (display-only; see `basepair.resolve_pair_symbol`).
     # "auto" is the ZERO-REGRESSION default: it resolves to today's plain rung
@@ -158,6 +167,7 @@ def view_style(preset: StylePreset) -> dict:
         "background": view["background"],
         "backbone_color": view["backbone_color"],
         "backbone_width": _BASE_BACKBONE_WIDTH * _pct("backbone_pct"),
+        "backbone_style": view["backbone_style"],
         "default_fill": _resolve_color(preset.default_color, palette),
         "nt_edge_color": view["nt_edge_color"],
         "nt_edge_width": _BASE_EDGE_WIDTH * _pct("edge_pct"),
@@ -172,11 +182,15 @@ def view_style(preset: StylePreset) -> dict:
         "letter_color": view["letter_color"],
         "pair_color": _resolve_color(cc.get("nested_pair", "e"), palette),
         "pair_width": _BASE_PAIR_WIDTH * _pct("pair_pct"),
+        "pair_line_style": view["pair_line_style"],
         "crossing_color": _resolve_color(cc.get("pk_connector", "o"), palette),
         "crossing_width": _BASE_CROSSING_WIDTH,
         "routed_color": _resolve_color(cc.get("pk_line", "r"), palette),
         "routed_width": _BASE_ROUTED_WIDTH * _pct("routed_pct"),
         "routed_style": view["routed_style"],
+        # LETTERS-mode connector end-gap scale (item 3); see DEFAULT_VIEW's
+        # `bond_gap_pct` docstring.
+        "bond_gap_scale": _pct("bond_gap_pct"),
         # Overall render style ("spheres" | "letters"); a plain string so more
         # styles can be added without touching the value model.
         "render_style": view.get("render_style", "spheres"),

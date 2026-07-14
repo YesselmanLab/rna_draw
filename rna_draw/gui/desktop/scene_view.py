@@ -33,73 +33,37 @@ from .highlight import (
     SELECT_TEAL,
     add_highlight_region,
     add_overlap_halo,
-    add_selection_region,
     add_selection_ring,
 )
+from .letters_render import build_letters
 from .marquee import Marquee
 from .options_panel import EditorOptions
 from .pair_symbols import Rung, RungStyle, draw_pair_symbol, nearest_pair
+from .render_common import (
+    _PEN_STYLES,
+    BACKBONE,
+    CROSSING,
+    LABEL,
+    NT_EDGE,
+    NUMBER,
+    PAIR,
+    ROUTED,
+    _color,
+    _line_style,
+    _rung_color,
+)
 from .theme import canvas_colors
-
-# Palette (works acceptably on light or dark canvas).
-BACKBONE = QtGui.QColor("#8a8f98")
-PAIR = QtGui.QColor("#5b6068")
-CROSSING = QtGui.QColor("#c0673a")
-ROUTED = QtGui.QColor("#3a7bd5")
-NT_EDGE = QtGui.QColor("#2b2f36")
-LABEL = QtGui.QColor("#101418")
-NUMBER = QtGui.QColor("#6b7280")
 
 # `SELECT_TEAL` / `OVERLAP_RED` are re-exported from `highlight.py` (the one
 # source of truth for both colors) purely so existing call sites that import
-# them from `scene_view` keep working.
+# them from `scene_view` keep working. The palette constants + `_color` /
+# `_line_style` / `_rung_color` / `_PEN_STYLES` helpers now live in
+# `render_common.py` (shared with `letters_render.py`) so this already-
+# oversized module stops growing every time a style knob is added. Routed
+# PK-A lines look up their pen style directly against `_PEN_STYLES` (default
+# "dash", unlike every other line-style control here, which defaults solid).
 
 _NT_INDEX_KEY = 0
-
-_PEN_STYLES = {
-    "solid": QtCore.Qt.PenStyle.SolidLine,
-    "dash": QtCore.Qt.PenStyle.DashLine,
-    "dot": QtCore.Qt.PenStyle.DotLine,
-}
-
-
-def _color(value: str, fallback: QtGui.QColor) -> QtGui.QColor:
-    """Parse a ``#rrggbb`` string to a QColor, falling back on anything invalid."""
-    c = QtGui.QColor(value)
-    return c if c.isValid() else fallback
-
-
-#: The shortest connector any two glyphs are ever left with, however tight
-#: the spacing or however big the font -- see `_capped_gap`.
-_MIN_RUNG_STUB = 1.5
-
-
-def _capped_gap(gap: float, distance: float) -> float:
-    """`gap`, capped so BOTH ends together can never fully consume `distance`.
-
-    Bigger letters (item 1's default-is-the-max change) mean bigger measured
-    glyphs, and a glyph-sized gap at EACH end of a short connector (a tight
-    backbone step, or two directly bonded residues) can exceed the distance
-    between them -- `draw_pair_symbol`/`_gapped_line` then draw NOTHING
-    (silently dropping the backbone segment or the pair's type symbol).
-    Capping each end at half the distance, minus a small stub, guarantees a
-    sliver always remains to draw: a hairline touching the glyph reads far
-    better than a bond simply vanishing.
-    """
-    return min(gap, max(0.0, distance / 2.0 - _MIN_RUNG_STUB / 2.0))
-
-
-def _rung_color(
-    i: int, j: int, selected_pair: list | tuple | None, base_col: QtGui.QColor, base_w: float
-) -> tuple[QtGui.QColor, float]:
-    """``(color, width)`` for pair ``(i, j)``'s rung -- teal + thicker when SELECTED.
-
-    Shared by both render branches (spheres + letters) so the selected-pair
-    emphasis is defined in exactly one place.
-    """
-    if selected_pair is not None and {i, j} == set(selected_pair):
-        return SELECT_TEAL, base_w * 1.6
-    return base_col, base_w
 
 
 @dataclass
@@ -177,11 +141,11 @@ class RnaScene(QtWidgets.QGraphicsScene):
         style = scene.get("style") or {}
         backbone_col = _color(style.get("backbone_color", ""), BACKBONE)
         backbone_w = float(style.get("backbone_width", 2.0))
-        backbone_pen = QtGui.QPen(backbone_col, backbone_w)
-        pair_col = _color(style.get("pair_color", ""), PAIR)
-        pair_w = float(style.get("pair_width", 1.6))
-        crossing_col = _color(style.get("crossing_color", ""), CROSSING)
-        crossing_w = float(style.get("crossing_width", 1.6))
+        backbone_pen = QtGui.QPen(backbone_col, backbone_w, _line_style(style, "backbone_style"))
+        # `pair_color`/`pair_width`/`crossing_color`/`crossing_width` are NOT
+        # re-parsed here: `_build_pair_rungs` (SPHERES) and `build_letters`
+        # (LETTERS) each independently resolve them from `style` (the
+        # pre-existing pattern `_build_pair_rungs` already followed).
         routed_col = _color(style.get("routed_color", ""), ROUTED)
         routed_w = float(style.get("routed_width", 1.6))
         routed_style = _PEN_STYLES.get(
@@ -195,8 +159,12 @@ class RnaScene(QtWidgets.QGraphicsScene):
         letter_scale = float(style.get("letter_scale", 1.0))
         # Live display scale on the drawn disk radius (NOT the layout node_r the
         # hit-test / handle / halos key off) and whether to draw disks at all.
+        # `draw_r` is also what the highlight region below hugs in SPHERES mode
+        # (the DRAWN extent, not the layout `node_r` -- see item 2 of the
+        # Stylize followups / `highlight.HIGHLIGHT_MARGIN_FRAC`).
         show_spheres = bool(style.get("show_spheres", True))
         sphere_scale = float(style.get("sphere_scale", 1.0))
+        draw_r = self._node_r * sphere_scale
 
         pos = [QtCore.QPointF(float(n["x"]), -float(n["y"])) for n in nts]
         self._nt_positions = pos
@@ -214,7 +182,7 @@ class RnaScene(QtWidgets.QGraphicsScene):
         render_style = str(style.get("render_style", "spheres"))
 
         # Backbone + base pairs for the SPHERES style (the letters style draws
-        # its own gapped backbone + typed pair symbols in `_build_letters`).
+        # its own gapped backbone + typed pair symbols in `build_letters`).
         if render_style != "letters":
             # Backbone path (consecutive nts).
             if len(pos) >= 2:
@@ -246,21 +214,8 @@ class RnaScene(QtWidgets.QGraphicsScene):
             # Returns each glyph's measured half-extent -- there is no disk in
             # this style, so the highlight/selection regions below must hug the
             # GLYPHS, not the larger (and invisible) layout disk.
-            glyph_r = self._build_letters(
-                nts,
-                pos,
-                centers,
-                scene,
-                selected_set,
-                overlaps,
-                default_fill,
-                letter_scale,
-                backbone_col,
-                backbone_w,
-                pair_col,
-                pair_w,
-                crossing_col,
-                crossing_w,
+            glyph_r = build_letters(
+                self, r, nts, pos, centers, scene, style, selected_set, overlaps
             )
         else:
             # Nucleotide disks + letters. The DRAWN disk radius is the layout
@@ -277,7 +232,7 @@ class RnaScene(QtWidgets.QGraphicsScene):
                 letter_scale=letter_scale,
                 show_spheres=show_spheres,
                 show_letters=show_letters,
-                draw_r=r * sphere_scale,
+                draw_r=draw_r,
                 node_r=r,
             )
             self._build_disks(nts, pos, selected_set, overlaps, disk_style)
@@ -290,12 +245,15 @@ class RnaScene(QtWidgets.QGraphicsScene):
         # translucent disk per residue (what this used to do) made a group look
         # like a lumpy chain of beads with no edge. In LETTERS mode the extent
         # is the group's own measured glyph radius (there is no disk); in
-        # SPHERES mode it is the layout `node_r` as before.
+        # SPHERES mode it is the DRAWN disk radius `draw_r` (NOT the layout
+        # `node_r` -- see item 2 of the Stylize followups).
         for hl in scene.get("highlights", []):
             col = _color(hl.get("color", "#ffff00"), QtGui.QColor("#ffff00"))
             idxs = [i for i in hl.get("indices", []) if 0 <= i < len(pos)]
-            extent = max((glyph_r[i] for i in idxs), default=r) if glyph_r is not None else r
-            add_highlight_region(self, centers, idxs, extent, col)
+            extent = (
+                max((glyph_r[i] for i in idxs), default=draw_r) if glyph_r is not None else draw_r
+            )
+            add_highlight_region(self, centers, idxs, extent, r, col)
 
         # Residue-position numbers (VARNA-style). Optional and non-interactive:
         # small text just outside the disks; they carry no nt index so the
@@ -374,7 +332,7 @@ class RnaScene(QtWidgets.QGraphicsScene):
         text.setZValue(1)
         self.addItem(text)
 
-    # -- base-pair rungs (SPHERES style; letters draws its own in `_build_letters`) --
+    # -- base-pair rungs (SPHERES style; letters draws its own in `build_letters`) --
 
     def _build_pair_rungs(self, pos: list[QtCore.QPointF], scene: dict, style: dict) -> None:
         """Draw every base-pair rung for the SPHERES style.
@@ -383,12 +341,16 @@ class RnaScene(QtWidgets.QGraphicsScene):
         path (byte-identical look, so no existing test/appearance regresses);
         any other symbol delegates to `draw_pair_symbol`, gapped by the drawn
         disk radius (0 when disks are hidden). The selected pair's rung is
-        tinted + thickened via `_rung_color` (shared with `_build_letters`).
+        tinted + thickened via `_rung_color` (shared with `build_letters`).
+        The line-STYLE control (item 4) only applies to NESTED pairs -- a
+        crossing (pseudoknot) rung keeps solid, its own presentation living
+        under the "Pseudoknots" section instead.
         """
         pair_col = _color(style.get("pair_color", ""), PAIR)
         pair_w = float(style.get("pair_width", 1.6))
         crossing_col = _color(style.get("crossing_color", ""), CROSSING)
         crossing_w = float(style.get("crossing_width", 1.6))
+        pair_pen_style = _line_style(style, "pair_line_style")
         show_spheres = bool(style.get("show_spheres", True))
         draw_r = self._node_r * float(style.get("sphere_scale", 1.0))
         gap = draw_r if show_spheres else 0.0
@@ -401,176 +363,15 @@ class RnaScene(QtWidgets.QGraphicsScene):
             base_col = crossing_col if crossing else pair_col
             base_w = crossing_w if crossing else pair_w
             col, wid = _rung_color(i, j, selected_pair, base_col, base_w)
+            line_style = QtCore.Qt.PenStyle.SolidLine if crossing else pair_pen_style
             symbol = pair.get("symbol", "large")
             if symbol == "large":
-                line = self.addLine(QtCore.QLineF(pos[i], pos[j]), QtGui.QPen(col, wid))
+                line = self.addLine(QtCore.QLineF(pos[i], pos[j]), QtGui.QPen(col, wid, line_style))
                 line.setZValue(-5)
                 continue
             rung = Rung(pos[i], pos[j], gap, gap)
-            draw_pair_symbol(self, rung, symbol, RungStyle(col, wid, self._node_r, -5.0))
-
-    # -- "Letters" render style (RFview-like) -------------------------------
-
-    def _build_letters(
-        self,
-        nts: list[dict],
-        pos: list[QtCore.QPointF],
-        centers: dict[int, QtCore.QPointF],
-        scene: dict,
-        selected_set: set[int],
-        overlaps: set[int],
-        default_fill: str,
-        letter_scale: float,
-        backbone_col: QtGui.QColor,
-        backbone_w: float,
-        pair_col: QtGui.QColor,
-        pair_w: float,
-        crossing_col: QtGui.QColor,
-        crossing_w: float,
-    ) -> list[float]:
-        """Render the scene as RFview-style COLORED LETTERS (no disks).
-
-        Each nucleotide is its letter, colored by its OWN resolved ``fill``
-        (never overridden by selection/overlap -- same invariant as the
-        disks); a blank-sequence position becomes a small dot. Overlap is
-        drawn as a per-glyph halo (opaque glyphs, so per-glyph still reads
-        fine); selection is ONE merged teal REGION over the whole selected set
-        (see `highlight.add_selection_region`) -- a per-glyph ring collided
-        into an unreadable tangle once the letters doubled in size, since
-        adjacent glyphs sit only ~2*node_r apart. The backbone is a thin line
-        drawn only BETWEEN the letters (shortened at both ends so it stops
-        clear of each glyph), and each base pair is a TYPE symbol keyed off
-        its ``bond`` (=, -, wobble, LW placeholder). Letters sit on top
-        (zvalue 1); backbone/pairs/selection are drawn below.
-
-        Returns:
-            `glyph_r`: each nt's measured half-extent (index-aligned with
-            `pos`), so the caller can size the highlight regions off the
-            GLYPHS rather than the invisible layout disk.
-        """
-        r = self._node_r
-        # 1) Letters first so each glyph's radius can be measured for the gaps.
-        #    `glyph_r[i]` is a half-extent of nt i's drawn glyph (or dot).
-        glyph_r = [r * 0.5] * len(pos)
-        # `letter_scale == 1.0` is the new default AND the max (today's old
-        # 200% look) -- see `_add_label`'s matching coefficient doubling.
-        font_pt = max(4.0, r * 1.9 * letter_scale)
-        for n in nts:
-            idx = n["id"]
-            center = pos[idx]
-            col = QtGui.QColor(n.get("fill", default_fill))
-            label = n.get("label", "")
-            if label and str(label).strip():
-                text = QtWidgets.QGraphicsSimpleTextItem(str(label))
-                text.setBrush(QtGui.QBrush(col))
-                font = text.font()
-                font.setPointSizeF(font_pt)
-                font.setBold(True)
-                text.setFont(font)
-                br = text.boundingRect()
-                text.setPos(center.x() - br.width() / 2, center.y() - br.height() / 2)
-                text.setZValue(1)
-                self.addItem(text)
-                glyph_r[idx] = 0.5 * math.hypot(br.width(), br.height())
-            else:
-                # No letter (blank sequence): a small dot marks the position.
-                dot_r = r * 0.28
-                dot = QtWidgets.QGraphicsEllipseItem(
-                    center.x() - dot_r, center.y() - dot_r, 2 * dot_r, 2 * dot_r
-                )
-                dot.setBrush(QtGui.QBrush(col))
-                dot.setPen(QtGui.QPen(QtCore.Qt.PenStyle.NoPen))
-                dot.setZValue(1)
-                self.addItem(dot)
-                glyph_r[idx] = dot_r * 1.4
-
-        # 1b) Overlap halo, still PER-GLYPH (opaque glyphs read fine with one
-        #     each): the mark uses the LARGER of the measured glyph radius and
-        #     a floor tied to the node radius (a very narrow glyph, e.g. "I",
-        #     still gets a visible mark).
-        for idx in overlaps:
-            if 0 <= idx < len(pos):
-                add_overlap_halo(self, pos[idx], max(glyph_r[idx], r * 0.6))
-
-        # 1c) Selection: ONE merged region over the whole selected set, not a
-        #     ring per glyph -- adjacent glyphs are only ~2*node_r apart, and a
-        #     per-glyph ring collides into an unreadable tangle. Sized off the
-        #     LARGEST selected glyph's footprint so the band clears every
-        #     member, not just the average one.
-        if selected_set:
-            sel_extent = max(max(glyph_r[i], r * 0.6) for i in selected_set if 0 <= i < len(pos))
-            add_selection_region(self, centers, sorted(selected_set), sel_extent)
-
-        # Extra breathing room so a connector never touches the glyph box.
-        margin = max(1.5, r * 0.28)
-
-        # 2) Gapped backbone: a thin line between CONSECUTIVE letters, stopping
-        #    short of each glyph at both ends ("line only between letters").
-        #    Each end's gap is capped (`_capped_gap`) so a big glyph can never
-        #    fully swallow a short backbone step -- a sliver always survives.
-        bb_pen = QtGui.QPen(backbone_col, backbone_w)
-        for a in range(len(pos) - 1):
-            dist = math.hypot(pos[a + 1].x() - pos[a].x(), pos[a + 1].y() - pos[a].y())
-            self._gapped_line(
-                pos[a],
-                pos[a + 1],
-                _capped_gap(glyph_r[a] + margin, dist),
-                _capped_gap(glyph_r[a + 1] + margin, dist),
-                bb_pen,
-                -10.0,
-            )
-
-        # 3) Base-pair symbols between paired letters -- ALWAYS via
-        #    `draw_pair_symbol` (table-driven off `PAIR_SYMBOLS[symbol].draw`;
-        #    see `pair_symbols.py`), gapped to clear each glyph's measured box
-        #    (capped the same way, so a bonded pair's TYPE symbol never just
-        #    disappears because its two glyphs sit close together).
-        selected_pair = scene.get("selected_pair")
-        for pair in scene.get("pairs", []):
-            i, j = pair["i"], pair["j"]
-            if i >= len(pos) or j >= len(pos):
-                continue
-            crossing = pair.get("kind") == "crossing"
-            base_col = crossing_col if crossing else pair_col
-            base_w = crossing_w if crossing else pair_w
-            col, wid = _rung_color(i, j, selected_pair, base_col, base_w)
-            dist = math.hypot(pos[j].x() - pos[i].x(), pos[j].y() - pos[i].y())
-            rung = Rung(
-                pos[i],
-                pos[j],
-                _capped_gap(glyph_r[i] + margin, dist),
-                _capped_gap(glyph_r[j] + margin, dist),
-            )
-            draw_pair_symbol(
-                self, rung, pair.get("symbol", "unknown"), RungStyle(col, wid, r, -5.0)
-            )
-
-        return glyph_r
-
-    def _gapped_line(
-        self,
-        p_a: QtCore.QPointF,
-        p_b: QtCore.QPointF,
-        gap_a: float,
-        gap_b: float,
-        pen: QtGui.QPen,
-        z: float,
-    ) -> tuple[QtCore.QPointF, QtCore.QPointF] | None:
-        """Draw a line from ``p_a`` to ``p_b`` shortened by a gap at each end.
-
-        Returns the shortened endpoints, or ``None`` when the endpoints are too
-        close for anything to remain after the gaps (nothing drawn).
-        """
-        dx, dy = p_b.x() - p_a.x(), p_b.y() - p_a.y()
-        length = math.hypot(dx, dy)
-        if length <= gap_a + gap_b:
-            return None
-        ux, uy = dx / length, dy / length
-        s = QtCore.QPointF(p_a.x() + ux * gap_a, p_a.y() + uy * gap_a)
-        e = QtCore.QPointF(p_b.x() - ux * gap_b, p_b.y() - uy * gap_b)
-        line = self.addLine(QtCore.QLineF(s, e), pen)
-        line.setZValue(z)
-        return s, e
+            rung_style = RungStyle(col, wid, self._node_r, -5.0, line_style)
+            draw_pair_symbol(self, rung, symbol, rung_style)
 
 
 class RnaGraphicsView(QtWidgets.QGraphicsView):
