@@ -24,6 +24,7 @@ from .floating_selection import FloatingSelectionPanel
 from .options_panel import OptionsPanel
 from .scene_view import RnaGraphicsView
 from .style_panel import ColorButton, StylePanel
+from .svg_export import export_scene_svg
 from .theme import qss_for
 
 HINT = "Click a helix to select it, then drag it to rotate about its junction."
@@ -209,6 +210,31 @@ class MainWindow(QtWidgets.QMainWindow):
         save_as_act.setShortcut(QtGui.QKeySequence.StandardKey.SaveAs)
         save_as_act.triggered.connect(self._save_document_as)
         menu.addAction(save_as_act)
+
+        menu.addSeparator()
+
+        export_svg_act = QtGui.QAction("Export as &SVG...", self)
+        export_svg_act.setToolTip("Export the drawing as a vector SVG figure")
+        export_svg_act.triggered.connect(self._export_svg)
+        menu.addAction(export_svg_act)
+
+    def _export_svg(self) -> None:
+        """Prompt for a path and export the current drawing as a vector SVG."""
+        if self._model is None:
+            return
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "Export as SVG", "drawing.svg", "SVG image (*.svg)"
+        )
+        if not path:
+            return
+        if not path.endswith(".svg"):
+            path += ".svg"
+        try:
+            export_scene_svg(self._model.scene(), path)
+        except (OSError, ValueError) as exc:
+            self._overlap_label.setText(f"SVG export failed: {exc}")
+            return
+        self.statusBar().showMessage(f"Exported {path}", 4000)
 
     def _build_edit_menu(self) -> None:
         """The Edit menu: Undo / Redo over the model's full-state history.
