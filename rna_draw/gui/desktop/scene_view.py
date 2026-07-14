@@ -25,6 +25,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from rna_draw.gui.model import EditorModel, Selection
 
 from .options_panel import EditorOptions
+from .pair_symbols import Rung, RungStyle, draw_pair_symbol, nearest_pair
 from .theme import SELECT_TEAL as SELECT_TEAL_HEX
 from .theme import canvas_colors
 
@@ -54,6 +55,19 @@ def _color(value: str, fallback: QtGui.QColor) -> QtGui.QColor:
     return c if c.isValid() else fallback
 
 
+def _rung_color(
+    i: int, j: int, selected_pair: list | tuple | None, base_col: QtGui.QColor, base_w: float
+) -> tuple[QtGui.QColor, float]:
+    """``(color, width)`` for pair ``(i, j)``'s rung -- teal + thicker when SELECTED.
+
+    Shared by both render branches (spheres + letters) so the selected-pair
+    emphasis is defined in exactly one place.
+    """
+    if selected_pair is not None and {i, j} == set(selected_pair):
+        return SELECT_TEAL, base_w * 1.6
+    return base_col, base_w
+
+
 class RnaScene(QtWidgets.QGraphicsScene):
     """Renders a model's scene dict; caches nt screen positions for hit tests."""
 
@@ -61,6 +75,10 @@ class RnaScene(QtWidgets.QGraphicsScene):
         super().__init__()
         self._nt_positions: list[QtCore.QPointF] = []
         self._node_r: float = 10.0
+        # Every drawn pair's raw (unshortened) endpoints, cached on every
+        # `build` regardless of render style -- the rung hit-test index for
+        # `RnaGraphicsView`'s pair-click selection (Stylize only).
+        self._pair_segments: list[tuple[int, int, QtCore.QPointF, QtCore.QPointF]] = []
 
     def nt_positions(self) -> list[QtCore.QPointF]:
         """Per-nucleotide center in scene coords, index-aligned."""
@@ -69,6 +87,10 @@ class RnaScene(QtWidgets.QGraphicsScene):
     def node_r(self) -> float:
         """Disk radius in scene units."""
         return self._node_r
+
+    def pair_segments(self) -> list[tuple[int, int, QtCore.QPointF, QtCore.QPointF]]:
+        """Every drawn pair's raw ``(i, j, p_i, p_j)`` centers (the rung hit-test index)."""
+        return self._pair_segments
 
     def build(
         self,
@@ -129,6 +151,13 @@ class RnaScene(QtWidgets.QGraphicsScene):
 
         pos = [QtCore.QPointF(float(n["x"]), -float(n["y"])) for n in nts]
         self._nt_positions = pos
+        # Every drawn pair's RAW (unshortened) endpoints, cached regardless of
+        # render style -- the rung hit-test index (`RnaGraphicsView._nearest_pair`).
+        self._pair_segments = [
+            (p["i"], p["j"], pos[p["i"]], pos[p["j"]])
+            for p in scene.get("pairs", [])
+            if p["i"] < len(pos) and p["j"] < len(pos)
+        ]
         # Overall render style ("spheres" = classic disks; "letters" = the
         # RFview-style colored-letters mode). A plain string so more styles can
         # be added later without touching the hit-test / interaction paths
@@ -146,16 +175,7 @@ class RnaScene(QtWidgets.QGraphicsScene):
                 bb = self.addPath(path, backbone_pen)
                 bb.setZValue(-10)
 
-            # Base pairs.
-            for pair in scene.get("pairs", []):
-                i, j = pair["i"], pair["j"]
-                if i >= len(pos) or j >= len(pos):
-                    continue
-                crossing = pair.get("kind") == "crossing"
-                col = crossing_col if crossing else pair_col
-                wid = crossing_w if crossing else pair_w
-                line = self.addLine(QtCore.QLineF(pos[i], pos[j]), QtGui.QPen(col, wid))
-                line.setZValue(-5)
+            self._build_pair_rungs(pos, scene, style)
 
         # Routed PK-A polylines.
         for routed in scene.get("routed_lines", []):
@@ -264,6 +284,41 @@ class RnaScene(QtWidgets.QGraphicsScene):
             ntext.setZValue(2)
             self.addItem(ntext)
 
+    # -- base-pair rungs (SPHERES style; letters draws its own in `_build_letters`) --
+
+    def _build_pair_rungs(self, pos: list[QtCore.QPointF], scene: dict, style: dict) -> None:
+        """Draw every base-pair rung for the SPHERES style.
+
+        ``symbol == "large"`` keeps today's EXACT full-length plain-line code
+        path (byte-identical look, so no existing test/appearance regresses);
+        any other symbol delegates to `draw_pair_symbol`, gapped by the drawn
+        disk radius (0 when disks are hidden). The selected pair's rung is
+        tinted + thickened via `_rung_color` (shared with `_build_letters`).
+        """
+        pair_col = _color(style.get("pair_color", ""), PAIR)
+        pair_w = float(style.get("pair_width", 1.6))
+        crossing_col = _color(style.get("crossing_color", ""), CROSSING)
+        crossing_w = float(style.get("crossing_width", 1.6))
+        show_spheres = bool(style.get("show_spheres", True))
+        draw_r = self._node_r * float(style.get("sphere_scale", 1.0))
+        gap = draw_r if show_spheres else 0.0
+        selected_pair = scene.get("selected_pair")
+        for pair in scene.get("pairs", []):
+            i, j = pair["i"], pair["j"]
+            if i >= len(pos) or j >= len(pos):
+                continue
+            crossing = pair.get("kind") == "crossing"
+            base_col = crossing_col if crossing else pair_col
+            base_w = crossing_w if crossing else pair_w
+            col, wid = _rung_color(i, j, selected_pair, base_col, base_w)
+            symbol = pair.get("symbol", "large")
+            if symbol == "large":
+                line = self.addLine(QtCore.QLineF(pos[i], pos[j]), QtGui.QPen(col, wid))
+                line.setZValue(-5)
+                continue
+            rung = Rung(pos[i], pos[j], gap, gap)
+            draw_pair_symbol(self, rung, symbol, RungStyle(col, wid, self._node_r, -5.0))
+
     # -- "Letters" render style (RFview-like) -------------------------------
 
     def _build_letters(
@@ -347,22 +402,21 @@ class RnaScene(QtWidgets.QGraphicsScene):
                 -10.0,
             )
 
-        # 3) Typed pair symbols between paired letters.
+        # 3) Base-pair symbols between paired letters -- ALWAYS via
+        #    `draw_pair_symbol` (table-driven off `PAIR_SYMBOLS[symbol].draw`;
+        #    see `pair_symbols.py`), gapped to clear each glyph's measured box.
+        selected_pair = scene.get("selected_pair")
         for pair in scene.get("pairs", []):
             i, j = pair["i"], pair["j"]
             if i >= len(pos) or j >= len(pos):
                 continue
             crossing = pair.get("kind") == "crossing"
-            col = crossing_col if crossing else pair_col
-            wid = crossing_w if crossing else pair_w
-            self._pair_symbol(
-                pos[i],
-                pos[j],
-                glyph_r[i] + margin,
-                glyph_r[j] + margin,
-                pair.get("bond", "other"),
-                col,
-                wid,
+            base_col = crossing_col if crossing else pair_col
+            base_w = crossing_w if crossing else pair_w
+            col, wid = _rung_color(i, j, selected_pair, base_col, base_w)
+            rung = Rung(pos[i], pos[j], glyph_r[i] + margin, glyph_r[j] + margin)
+            draw_pair_symbol(
+                self, rung, pair.get("symbol", "unknown"), RungStyle(col, wid, r, -5.0)
             )
 
     def _gapped_line(
@@ -390,63 +444,6 @@ class RnaScene(QtWidgets.QGraphicsScene):
         line.setZValue(z)
         return s, e
 
-    def _pair_symbol(
-        self,
-        p_i: QtCore.QPointF,
-        p_j: QtCore.QPointF,
-        gap_i: float,
-        gap_j: float,
-        bond: str,
-        col: QtGui.QColor,
-        wid: float,
-    ) -> None:
-        """Draw the pair rung as a TYPE symbol keyed off ``bond``.
-
-        ``gc`` -> a double line (``=``, two parallel offset lines); ``au`` -> a
-        single line (``-``); ``gu`` -> a single line + an OPEN circle at the
-        midpoint (wobble); anything else -> a single line + a filled circle
-        marker (a Leontis-Westhof cis-WC-style placeholder). The rung is
-        shortened at both ends so it stops clear of the letters. A small helper
-        so more bond styles are trivial to add. Drawn below the letters (z=-5).
-        """
-        dx, dy = p_j.x() - p_i.x(), p_j.y() - p_i.y()
-        length = math.hypot(dx, dy)
-        if length <= gap_i + gap_j:
-            return
-        ux, uy = dx / length, dy / length
-        s = QtCore.QPointF(p_i.x() + ux * gap_i, p_i.y() + uy * gap_i)
-        e = QtCore.QPointF(p_j.x() - ux * gap_j, p_j.y() - uy * gap_j)
-        px, py = -uy, ux  # unit perpendicular to the rung
-        r = self._node_r
-        pen = QtGui.QPen(col, wid)
-        z = -5.0
-        if bond == "gc":
-            # Double line: two short parallel lines offset perpendicular.
-            off = max(1.2, r * 0.16)
-            for sgn in (-1.0, 1.0):
-                ox, oy = px * off * sgn, py * off * sgn
-                line = self.addLine(
-                    QtCore.QLineF(s.x() + ox, s.y() + oy, e.x() + ox, e.y() + oy), pen
-                )
-                line.setZValue(z)
-            return
-        # Single line for au / gu / other.
-        line = self.addLine(QtCore.QLineF(s, e), pen)
-        line.setZValue(z)
-        if bond in ("gu", "other"):
-            mx, my = (s.x() + e.x()) / 2.0, (s.y() + e.y()) / 2.0
-            cr = max(1.6, r * 0.22)
-            circ = QtWidgets.QGraphicsEllipseItem(mx - cr, my - cr, 2 * cr, 2 * cr)
-            circ.setPen(pen)
-            # gu wobble = open circle; other (LW placeholder) = filled marker.
-            circ.setBrush(
-                QtGui.QBrush(QtCore.Qt.BrushStyle.NoBrush)
-                if bond == "gu"
-                else QtGui.QBrush(QtGui.QColor(col))
-            )
-            circ.setZValue(z + 0.5)
-            self.addItem(circ)
-
 
 class RnaGraphicsView(QtWidgets.QGraphicsView):
     """Interactive view: click-to-select, then drag-the-helix-to-rotate.
@@ -454,10 +451,14 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
     Signals:
         selectionChanged: emits ``(start, end)`` tuple or ``None``.
         overlapChanged: emits ``(flagged: bool, count: int)`` after a commit.
+        pairSelected: emits the selected ``(i, j)`` base pair, or ``None`` --
+            lets `MainWindow` retarget the LW popover without reaching into
+            the model.
     """
 
     selectionChanged = QtCore.Signal(object)
     overlapChanged = QtCore.Signal(bool, int)
+    pairSelected = QtCore.Signal(object)
 
     #: Multiplicative zoom per wheel notch / +/- button press.
     _ZOOM_STEP = 1.15
@@ -663,6 +664,28 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
             and not self._options.select_for_style_only
         )
 
+    def _select_pair_at(self, i: int, j: int) -> None:
+        """Select base pair ``(i, j)`` (Stylize's pair-click gesture).
+
+        A pair click is a SELECT, never a geometry gesture: clears any armed
+        pivot/residue-drag so it can never interact with a rotate/drag path,
+        then delegates to `EditorModel.select_pair` (kind "pair", not
+        rotatable -- see that method's docstring).
+        """
+        self._clear_pivot()
+        self._drag_residue = None
+        if self._model is None:
+            return
+        self._model.select_pair(i, j)
+        self._rebuild()
+        self.selectionChanged.emit((min(i, j), max(i, j)))
+        self.pairSelected.emit((min(i, j), max(i, j)))
+
+    def _nearest_pair(self, spos: QtCore.QPointF) -> tuple[int, int] | None:
+        """The base pair whose rung is nearest ``spos``, within a click threshold."""
+        threshold = self._scene.node_r() * 0.9
+        return nearest_pair(self._scene.pair_segments(), spos, threshold)
+
     def _box_begin(self, view_pt: QtCore.QPoint, additive: bool = False) -> None:
         """Start a visible marquee at `view_pt` (viewport coords).
 
@@ -741,14 +764,21 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
             return
         if button == QtCore.Qt.MouseButton.LeftButton and self._model is not None:
             spos = self.mapToScene(event.position().toPoint())
-            # 1) click a nucleotide?
+            # 1) click a nucleotide? (a click ON a base still selects the base)
             idx = self._nearest_nt(spos)
             if idx is not None:
                 self._select_at(idx)
                 self._arm_rotate(spos)
                 event.accept()
                 return
-            # 2) empty space: box/marquee when allowed; else deselect
+            # 2) click a base-pair RUNG (Stylize only)?
+            if self._options.allow_pair_select:
+                pair = self._nearest_pair(spos)
+                if pair is not None:
+                    self._select_pair_at(*pair)
+                    event.accept()
+                    return
+            # 3) empty space: box/marquee when allowed; else deselect
             if self._options.allow_box_select:
                 additive = bool(event.modifiers() & QtCore.Qt.KeyboardModifier.ShiftModifier)
                 self._box_begin(event.position().toPoint(), additive)

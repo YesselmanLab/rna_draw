@@ -55,6 +55,7 @@ class SelectionMixin:
     _pivot: tuple[float, float] | None
     _sel_kind: str | None
     _sel_ref_angle: float | None
+    _sel_pair: tuple[int, int] | None
 
     @property
     def selection(self: ModelState) -> tuple[int, int] | None:
@@ -77,6 +78,37 @@ class SelectionMixin:
     def sel_kind(self: ModelState) -> str | None:
         """The current selection kind (``"residue"``/``"helix"``/``"motif"``) or ``None``."""
         return self._sel_kind
+
+    @property
+    def sel_pair(self: ModelState) -> tuple[int, int] | None:
+        """The currently selected base pair ``(min, max)``, or ``None``."""
+        return self._sel_pair
+
+    def select_pair(self: ModelState, i: int, j: int) -> Selection | None:
+        """Select base pair ``(i, j)``: both partners highlight, nothing rotates.
+
+        A NEW `sel_kind` ("pair"), not a new concept: it reuses the existing
+        highlighted-set machinery (`_sel_indices`) so both partners highlight
+        for free. `_sel_start`/`_sel_end`/`_pivot` stay ``None`` so a pair
+        selection can never arm a rotate or drag handle.
+
+        Args:
+            i: One index of the pair.
+            j: The other index of the pair.
+
+        Returns:
+            A `Selection` of kind ``"pair"``, or ``None`` (selection cleared)
+            when ``(i, j)`` is not an actual pair in the current structure.
+        """
+        lo, hi = (i, j) if i < j else (j, i)
+        if not (0 <= lo < len(self._pair_map)) or self._pair_map[lo] != hi:
+            self._clear_selection()
+            return None
+        self._clear_selection()
+        self._sel_indices = {lo, hi}
+        self._sel_kind = "pair"
+        self._sel_pair = (lo, hi)
+        return Selection("pair", sorted(self._sel_indices))
 
     def select(self: ModelState, index: int) -> tuple[int, int, tuple[float, float]] | None:
         """Select the innermost helix containing ``index`` and set its pivot.
@@ -269,5 +301,6 @@ class SelectionMixin:
         self._sel_loop = None
         self._sel_indices = set()
         self._sel_kind = None
+        self._sel_pair = None
         self._sel_ref_angle = None
         self._sel_dev_lo = self._sel_dev_hi = 0.0

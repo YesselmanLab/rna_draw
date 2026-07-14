@@ -27,12 +27,14 @@ from rna_draw.scene import build_scene
 from rna_draw.style import StylePreset, default_preset
 
 from .arrange import LayoutOpsMixin
+from .basepair import PairStyleContext
 from .constants import _TARGET_NODE_R, DEMO_SEQ, DEMO_SS, MAX_HELIX_ROTATION
 from .history import HistoryMixin
 from .io import DocumentIOMixin
+from .pairs import PairStyleMixin, decorate_pairs
 from .reactivity import ReactivityMixin
 from .selection import Selection, SelectionMixin
-from .style import DEFAULT_VIEW, RENDER_TYPES, StyleMixin, _bond_type, view_style
+from .style import DEFAULT_VIEW, RENDER_TYPES, StyleMixin, resolved_view, view_style
 from .transform import Result, TransformMixin
 
 
@@ -44,6 +46,7 @@ class EditorModel(
     LayoutOpsMixin,
     DocumentIOMixin,
     ReactivityMixin,
+    PairStyleMixin,
 ):
     """Authoritative click-to-select, rotate/translate RNA-helix editor.
 
@@ -108,6 +111,11 @@ class EditorModel(
         # round-trip through the Document's `extra` band.
         self._color_overrides: dict[int, str] = {}
         self._highlights: list[dict] = []
+        # Per-pair LW symbol overrides (manual annotations; see basepair.py's
+        # "honest limit"), keyed by normalized (min, max) index tuple, and the
+        # currently-selected base pair (Stylize's pair click; see selection.py).
+        self._pair_symbols: dict[tuple[int, int], str] = {}
+        self._sel_pair: tuple[int, int] | None = None
         # Undo/redo history: each entry is a full editable-state snapshot from
         # `_capture_state`. `push_undo` is called by the frontend ONCE per user
         # gesture (a whole drag = one entry). Bounded so a long session cannot
@@ -222,19 +230,18 @@ class EditorModel(
             pivot=self._pivot,
         )
         data = scene.to_dict()
-        # Tag each drawn base pair with a `bond` type from the SEQUENCE bases at
-        # (i, j): gc / au / gu / other. Crossing (PK) pairs keep kind="crossing"
-        # but also carry a bond. Display-only -- consumed by the letters render
-        # style to pick a pair symbol (=, -, wobble, LW placeholder).
-        seq = self._seq
-        for pair in data["pairs"]:
-            i, j = pair["i"], pair["j"]
-            if seq is not None:
-                a = seq[i] if i < len(seq) else ""
-                b = seq[j] if j < len(seq) else ""
-                pair["bond"] = _bond_type(a, b)
-            else:
-                pair["bond"] = "other"
+        # Tag each drawn base pair with a `bond` type (gc/au/gu/other) and its
+        # resolved display `symbol` (Large/Circle/AUTO composition symbol/a
+        # manual LW pick) -- see `pairs.decorate_pairs` + `basepair.py`'s
+        # "honest limit". Crossing (PK) pairs keep kind="crossing" but also
+        # carry both.
+        view = resolved_view(self._preset)
+        ctx = PairStyleContext(
+            pair_style=str(view.get("pair_style", "auto")),
+            lw_default=str(view.get("pair_lw_default", "ww_cis")),
+            render_style=str(view.get("render_style", "spheres")),
+        )
+        decorate_pairs(data["pairs"], self._seq, self._pair_symbols, ctx)
         # Per-nt color overrides win over the scheme/style fill (HIGHEST
         # precedence), layered on top of the colorer output in `build_scene`.
         if self._color_overrides:
@@ -248,6 +255,10 @@ class EditorModel(
         # view can teal-tint non-contiguous selections (a motif ring) too.
         data["selected"] = sorted(self._sel_indices)
         data["selection_kind"] = self._sel_kind
+        # The selected base PAIR (Stylize's pair click), so a view can tint
+        # just that rung teal (distinct from the nucleotide "selected" set,
+        # which already contains both its endpoints).
+        data["selected_pair"] = list(self._sel_pair) if self._sel_pair is not None else None
         # Residue-position numbers (optional; absent for the Jupyter payload).
         if self._show_numbers:
             data["numbers"] = self._numbers()

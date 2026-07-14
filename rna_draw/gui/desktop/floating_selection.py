@@ -107,9 +107,7 @@ class FloatingSelectionPanel(QtWidgets.QFrame):
         hl_act = QtWidgets.QPushButton("Highlight")
         hl_act.setToolTip("Add a translucent halo over the selection")
         hl_act.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
-        hl_act.clicked.connect(
-            lambda: self.highlightRequested.emit(self._highlight_btn.color())
-        )
+        hl_act.clicked.connect(lambda: self.highlightRequested.emit(self._highlight_btn.color()))
         hl_row.addWidget(self._highlight_btn, 0)
         hl_row.addWidget(hl_act, 1)
         outer.addLayout(hl_row)
@@ -138,6 +136,9 @@ class FloatingSelectionPanel(QtWidgets.QFrame):
             return f"Helix {lo}–{hi} · {n} nt"
         if kind == "residue" and n == 1:
             return f"Residue {indices[0] + 1}"
+        if kind == "pair" and n == 2:
+            lo, hi = min(indices) + 1, max(indices) + 1
+            return f"Pair {lo}·{hi}"
         label = {"motif": "Motif", "range": "Selection"}.get(kind or "", "Selection")
         return f"{label} · {n} nt selected"
 
@@ -178,32 +179,32 @@ def _panel_qss(t: dict) -> str:
     """QSS for the popover from a theme token dict (see `theme.THEMES`)."""
     return f"""
 QFrame#floatingSelection {{
-    background: {t['panel']};
-    border: 1px solid {t['line']};
+    background: {t["panel"]};
+    border: 1px solid {t["line"]};
     border-radius: 10px;
 }}
-QFrame#floatingSelection QLabel {{ color: {t['ink']}; background: transparent; }}
-QLabel#floatReadout {{ color: {t['ink']}; font-weight: 600; }}
+QFrame#floatingSelection QLabel {{ color: {t["ink"]}; background: transparent; }}
+QLabel#floatReadout {{ color: {t["ink"]}; font-weight: 600; }}
 QFrame#floatingSelection QPushButton {{
     padding: 4px 12px;
     border-radius: 6px;
-    background: {t['field']};
-    color: {t['ink']};
-    border: 1px solid {t['line']};
+    background: {t["field"]};
+    color: {t["ink"]};
+    border: 1px solid {t["line"]};
 }}
 QFrame#floatingSelection QPushButton:hover {{
-    background: {t['hover']};
-    border: 1px solid {t['accent']};
+    background: {t["hover"]};
+    border: 1px solid {t["accent"]};
 }}
 QToolButton#floatClose {{
     border: none;
     background: transparent;
-    color: {t['muted']};
+    color: {t["muted"]};
     font-size: 16px;
     font-weight: 600;
     padding: 0 3px;
 }}
-QToolButton#floatClose:hover {{ color: {t['ink']}; }}
+QToolButton#floatClose:hover {{ color: {t["ink"]}; }}
 """
 
 

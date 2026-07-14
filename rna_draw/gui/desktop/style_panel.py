@@ -19,6 +19,7 @@ from rna_draw.gui.model import DEFAULT_VIEW, view_style
 from rna_draw.style import StylePreset, default_preset
 
 from .collapsible import CollapsibleSection, advanced_disclosure_label
+from .pair_style_section import PairStyleSection
 
 _PALETTE_LABELS = {
     "r": "red",
@@ -91,10 +92,13 @@ class StylePanel(QtWidgets.QWidget):
             without re-laying-out (safe -- no geometry moved).
         relayoutRequested: the user asked to apply staged GEOMETRY changes
             (node_r / spacing); the canvas must re-run layout + re-check.
+        lwRequested: the "LW…" quick-pick was clicked; MainWindow shows/hides
+            the `LwPickerPopover` (this signal never itself changes style).
     """
 
     visualChanged = QtCore.Signal()
     relayoutRequested = QtCore.Signal()
+    lwRequested = QtCore.Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -363,6 +367,10 @@ class StylePanel(QtWidgets.QWidget):
 
     def _build_pair_style_group(self) -> None:
         f = self._group("Base-pair style")
+        self._pair_style_section = PairStyleSection()
+        self._pair_style_section.styleSelected.connect(self._on_pair_style)
+        self._pair_style_section.lwRequested.connect(self.lwRequested.emit)
+        f.addRow("Symbol", self._pair_style_section)
         self._pair_color_btn = self._color_row(lambda c: self._set_connector("nested_pair", c))
         f.addRow("Base-pair color", self._pair_color_btn)
         f.addRow("Base-pair width", self._pct_slider("pair_pct", 0, 300))
@@ -468,6 +476,7 @@ class StylePanel(QtWidgets.QWidget):
             self._render_style_cb.setCurrentText(
                 _RENDER_STYLE_LABELS.get(view.get("render_style", "spheres"), "Spheres")
             )
+            self._pair_style_section.set_style(str(view.get("pair_style", "auto")))
             # Percentage sliders (and their readouts) from the stored view band.
             for key, slider in self._pct_sliders.items():
                 pct = int(round(float(view.get(key, 100))))
@@ -528,6 +537,10 @@ class StylePanel(QtWidgets.QWidget):
             return
         self._view()["render_style"] = _RENDER_STYLES.get(label, "spheres")
         self.visualChanged.emit()
+
+    def _on_pair_style(self, name: str) -> None:
+        """A quick-pick was clicked (``"large" | "auto" | "circle"``)."""
+        self._set_view("pair_style", name)
 
     def _on_node_r(self, value: float) -> None:
         if self._loading:

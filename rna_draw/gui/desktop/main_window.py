@@ -16,7 +16,7 @@ from datetime import datetime
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from rna_draw.document import Document
-from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel
+from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, PAIR_SYMBOLS, EditorModel, PairSymbol
 from rna_draw.gui.model.style import resolved_view
 from rna_draw.io_formats import OPEN_FILTER, parse_structure_file
 from rna_draw.reactivity import ReactivityError
@@ -28,6 +28,7 @@ from .collapsible import CollapsibleSection
 from .color_bar import ReactivityColorBar
 from .data_overlay import DataOverlaySection
 from .floating_selection import FloatingSelectionPanel
+from .lw_picker import LwPickerPopover
 from .mode_switch import ModeSwitch
 from .modes import MODE_META, MODE_ORDER, EditorMode, ModeController, ModeMeta
 from .scene_view import RnaGraphicsView
@@ -128,6 +129,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._wire_mode_controller()
         self._build_statusbar()
         self._build_floating_panel()
+        self._build_lw_picker()
 
         self.load_ss(ss, seq)
 
@@ -227,6 +229,7 @@ class MainWindow(QtWidgets.QMainWindow):
         opts.allow_box_select = meta.allow_box_select
         opts.allow_residue_drag = meta.allow_residue_drag
         opts.select_for_style_only = meta.select_for_style_only
+        opts.allow_pair_select = meta.allow_pair_select
         opts.granularity = self._arrange_panel.granularity()
         self._view.set_options(opts)
         self._stack.setCurrentIndex(MODE_ORDER.index(mode))
@@ -244,6 +247,8 @@ class MainWindow(QtWidgets.QMainWindow):
             # D3: the selection survives the switch -- refresh the (possibly
             # stale) styling readout/enablement for the newly-shown page.
             self._update_selection_styling()
+        if mode is not EditorMode.STYLIZE and hasattr(self, "_lw_picker"):
+            self._lw_picker.hide()
         self.set_theme(self._theme_name)  # re-tint accent-following controls
 
     def _build_file_menu(self) -> None:
@@ -652,6 +657,8 @@ class MainWindow(QtWidgets.QMainWindow):
             self._color_bar.apply_theme(name)
         if hasattr(self, "_floating"):
             self._floating.apply_theme(name)
+        if hasattr(self, "_lw_picker"):
+            self._lw_picker.apply_theme(name)
         if hasattr(self, "_mode_switch"):
             self._mode_switch.apply_theme(name)
         # Keep the toggle in sync without re-triggering `_toggle_theme`.
@@ -748,6 +755,92 @@ class MainWindow(QtWidgets.QMainWindow):
         rect = self._view.selection_view_rect()
         if rect is not None:
             self._floating.place_near(rect, self._view.viewport().rect())
+
+    def _build_lw_picker(self) -> None:
+        """The full Leontis-Westhof symbol popover, pinned top-right of the canvas."""
+        self._lw_picker = LwPickerPopover(self._view.viewport())
+        self._lw_picker.apply_theme(self._theme_name)
+        self._lw_picker.symbolChosen.connect(self._on_lw_symbol)
+        self._lw_picker.clearRequested.connect(self._on_lw_clear)
+        self._lw_picker.closed.connect(self._lw_picker.hide)
+        self._panel.lwRequested.connect(self._toggle_lw_picker)
+        self._view.pairSelected.connect(self._on_pair_selected)
+        self._view.horizontalScrollBar().valueChanged.connect(self._reposition_lw_picker)
+        self._view.verticalScrollBar().valueChanged.connect(self._reposition_lw_picker)
+
+    def _toggle_lw_picker(self) -> None:
+        """ "LW…" clicked: show (positioned + synced) or hide the popover."""
+        if self._lw_picker.isVisible():
+            self._lw_picker.hide()
+            return
+        self._sync_lw_picker()
+        self._lw_picker.place_top_right(self._view.viewport().rect())
+        self._lw_picker.show()
+        self._lw_picker.raise_()
+
+    def _reposition_lw_picker(self) -> None:
+        """Re-pin the popover top-right as the canvas pans/zooms (while visible)."""
+        if not hasattr(self, "_lw_picker") or not self._lw_picker.isVisible():
+            return
+        self._lw_picker.place_top_right(self._view.viewport().rect())
+
+    def _on_pair_selected(self, _pair: object) -> None:
+        """A pair was (de)selected on the canvas: retarget the popover if open."""
+        if self._lw_picker.isVisible():
+            self._sync_lw_picker()
+
+    def _sync_lw_picker(self) -> None:
+        """Refresh the popover's "Assigning to: ..." line + document-default row."""
+        if self._model is None:
+            return
+        view = resolved_view(self._model.preset)
+        self._lw_picker.sync_default(str(view.get("pair_lw_default", "ww_cis")))
+        pair = self._model.sel_pair
+        if pair is not None:
+            self._lw_picker.set_target("pair", f"Pair {pair[0] + 1}·{pair[1] + 1}")
+        elif self._model.pairs_in_selection():
+            n = len(self._model.pairs_in_selection())
+            self._lw_picker.set_target("selection", f"{n} pair(s) in selection")
+        else:
+            self._lw_picker.set_target("default", "Default (all pairs)")
+
+    def _on_lw_symbol(self, key: str) -> None:
+        """A popover row was clicked: annotate the selected pair(s), or set the default."""
+        if self._model is None:
+            return
+        self._model.push_undo()
+        label = PAIR_SYMBOLS[PairSymbol(key)].label
+        pair = self._model.sel_pair
+        if pair is not None or self._model.pairs_in_selection():
+            self._model.set_pair_symbol_on_selection(key)
+            target = f"Pair {pair[0] + 1}·{pair[1] + 1}" if pair else "Selection"
+        else:
+            self._panel.set_view_values({"pair_style": "lw", "pair_lw_default": key})
+            self._panel._pair_style_section.set_style("lw")
+            target = "Default"
+        self._view.restyle()
+        self._sync_lw_picker()
+        self.statusBar().showMessage(f"{target} → {label} (manual annotation)", 6000)
+        self._sync_edit_actions()
+
+    def _on_lw_clear(self) -> None:
+        """Footer "Clear": drop the selected pair(s)' override, or reset the default."""
+        if self._model is None:
+            return
+        self._model.push_undo()
+        pair = self._model.sel_pair
+        if pair is not None:
+            self._model.clear_pair_symbol(*pair)
+        elif self._model.pairs_in_selection():
+            for lo, hi in self._model.pairs_in_selection():
+                self._model.clear_pair_symbol(lo, hi)
+        else:
+            self._panel.set_view_values({"pair_style": "auto"})
+            self._panel._pair_style_section.set_style("auto")
+        self._view.restyle()
+        self._sync_lw_picker()
+        self.statusBar().showMessage("Cleared -- back to Auto", 4000)
+        self._sync_edit_actions()
 
     # -- actions ------------------------------------------------------------
 

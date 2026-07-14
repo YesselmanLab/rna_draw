@@ -45,6 +45,10 @@ class ModeMeta:
             implied already by the two drag flags being False, but kept
             explicit so `scene_view._select_at` can assert it directly
             rather than relying on flag combinations alone.
+        allow_pair_select: Whether a click on a base-pair RUNG (between two
+            already-drawn nucleotides) selects that PAIR (see
+            `EditorModel.select_pair`) -- True for Stylize only, so a helix
+            drag near a rung in Arrange is completely untouched.
     """
 
     key: str
@@ -56,6 +60,7 @@ class ModeMeta:
     allow_box_select: bool
     allow_residue_drag: bool
     select_for_style_only: bool
+    allow_pair_select: bool = False
 
 
 MODE_META: dict[EditorMode, ModeMeta] = {
@@ -69,6 +74,7 @@ MODE_META: dict[EditorMode, ModeMeta] = {
         allow_box_select=False,
         allow_residue_drag=False,
         select_for_style_only=True,
+        allow_pair_select=True,
     ),
     EditorMode.ARRANGE: ModeMeta(
         key="arrange",
@@ -84,6 +90,7 @@ MODE_META: dict[EditorMode, ModeMeta] = {
         allow_box_select=True,
         allow_residue_drag=True,
         select_for_style_only=False,
+        allow_pair_select=False,
     ),
     EditorMode.BUILD: ModeMeta(
         key="build",
@@ -95,6 +102,7 @@ MODE_META: dict[EditorMode, ModeMeta] = {
         allow_box_select=False,
         allow_residue_drag=False,
         select_for_style_only=False,
+        allow_pair_select=False,
     ),
 }
 

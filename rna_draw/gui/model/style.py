@@ -72,6 +72,12 @@ DEFAULT_VIEW = {
     "backbone_pct": 100,  # backbone line width
     "routed_pct": 100,  # PK routed line width
     "show_spheres": True,  # draw the nucleotide disks at all
+    # Base-pair SYMBOL style (display-only; see `basepair.resolve_pair_symbol`).
+    # "auto" is the ZERO-REGRESSION default: it resolves to today's plain rung
+    # in the spheres style and today's typed composition symbol in letters --
+    # byte-identical to what the editor draws without this feature.
+    "pair_style": "auto",  # large | auto | circle | lw
+    "pair_lw_default": "ww_cis",  # document-default LW symbol when pair_style=="lw"
 }
 
 
@@ -174,6 +180,10 @@ def view_style(preset: StylePreset) -> dict:
         # Overall render style ("spheres" | "letters"); a plain string so more
         # styles can be added without touching the value model.
         "render_style": view.get("render_style", "spheres"),
+        # Base-pair symbol style + document-default LW pick (see `basepair.py`);
+        # carried through so a test can assert the round trip via `scene()`.
+        "pair_style": view.get("pair_style", "auto"),
+        "pair_lw_default": view.get("pair_lw_default", "ww_cis"),
     }
 
 

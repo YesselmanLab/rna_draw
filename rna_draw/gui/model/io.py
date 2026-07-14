@@ -26,6 +26,7 @@ from rna_draw.render_rna import get_pairmap_from_secstruct
 from rna_draw.style import StylePreset
 from rna_draw.validate import never_silent_gate
 
+from .basepair import pair_key
 from .constants import _TARGET_NODE_R
 from .style import resolved_view
 from .transform import Result
@@ -174,6 +175,10 @@ class DocumentIOMixin:
             doc.extra["highlights"] = [
                 {"indices": list(h["indices"]), "color": h["color"]} for h in self._highlights
             ]
+        if self._pair_symbols:
+            doc.extra["pair_symbols"] = {
+                pair_key(i, j): key for (i, j), key in sorted(self._pair_symbols.items())
+            }
         return doc
 
     @classmethod
@@ -207,6 +212,7 @@ class DocumentIOMixin:
         self._seq = structure.seq or None
         self._clear_selection()
         self._restore_region_styling(doc)
+        self._restore_pair_symbols(doc)
         # B2 (reactivity plan): this mutates the EXISTING model in place with
         # a new structure/length -- a `clear_reactivity()` hung off a GUI
         # handler would never run on this path (and undo/redo across an
@@ -235,6 +241,7 @@ class DocumentIOMixin:
             self._flagged = fresh._flagged
             self._overlaps = list(fresh._overlaps)
             self._recompute_colors()
+            self._prune_pair_symbols()
             self._load_note = ""
             self._set_baseline()
             return ""
@@ -249,6 +256,7 @@ class DocumentIOMixin:
         self._engine_name = layout.engine_name
         self._tree = build_structure_tree(self._pair_map)
         self._recompute_colors()
+        self._prune_pair_symbols()
         # NEVER-SILENT: re-validate the stored coords live at the model's own
         # gate radius; the file's advisory `checker` block is ignored.
         clean, report, dirty = never_silent_gate(
@@ -295,6 +303,7 @@ class DocumentIOMixin:
         self._engine_name = result.engine_name
         self._clear_selection()
         self._recompute_colors()
+        self._prune_pair_symbols()
         self._flagged = bool(result.flagged) or len(self._overlap_indices()) > 0
         self._overlaps = self._overlap_indices() if self._flagged else []
         self._set_baseline()

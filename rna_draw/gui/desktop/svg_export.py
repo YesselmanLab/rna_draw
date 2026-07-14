@@ -45,7 +45,9 @@ def export_scene_svg(scene: dict, path: str, padding: float = SVG_PADDING) -> No
     # `RnaScene.build` reads the highlighted set from the dict's "selected" key
     # (the `selection` arg is only a fallback), so clearing it -- not passing
     # selection=None -- is what actually suppresses the teal selection tint.
-    scene_obj.build({**scene, "selected": []}, None, False)
+    # `selected_pair` is blanked the same way so an exported figure never
+    # carries the teal selected-pair RUNG either.
+    scene_obj.build({**scene, "selected": [], "selected_pair": None}, None, False)
     bounds = scene_obj.itemsBoundingRect()
     if bounds.isNull():  # check the RAW rect: padding would un-null an empty scene
         raise ValueError("cannot export an empty scene to SVG")

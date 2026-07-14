@@ -51,6 +51,7 @@ class HistoryMixin:
             "highlights": [
                 {"indices": list(h["indices"]), "color": h["color"]} for h in self._highlights
             ],
+            "pair_symbols": dict(self._pair_symbols),
             "crossing_pairs": copy.deepcopy(self._crossing_pairs),
             "crossing_lines": copy.deepcopy(self._crossing_lines),
             "engine_name": self._engine_name,
@@ -77,6 +78,7 @@ class HistoryMixin:
         self._highlights = [
             {"indices": list(h["indices"]), "color": h["color"]} for h in state["highlights"]
         ]
+        self._pair_symbols = dict(state["pair_symbols"])
         self._crossing_pairs = copy.deepcopy(state["crossing_pairs"])
         self._crossing_lines = copy.deepcopy(state["crossing_lines"])
         self._engine_name = state["engine_name"]

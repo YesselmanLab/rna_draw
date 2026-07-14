@@ -7,6 +7,7 @@ in (see the package's migration plan for the mode-aligned split).
 
 from __future__ import annotations
 
+from .basepair import LW_GROUPS, PAIR_SYMBOLS, PairStyleContext, PairSymbol, resolve_pair_symbol
 from .core import DEMO_SEQ, DEMO_SS, MAX_HELIX_ROTATION, EditorModel
 from .selection import Selection
 
@@ -26,4 +27,9 @@ __all__ = [
     "RENDER_TYPES",
     "DEFAULT_VIEW",
     "view_style",
+    "PairSymbol",
+    "PAIR_SYMBOLS",
+    "LW_GROUPS",
+    "PairStyleContext",
+    "resolve_pair_symbol",
 ]

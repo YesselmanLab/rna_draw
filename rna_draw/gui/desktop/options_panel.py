@@ -48,6 +48,8 @@ class EditorOptions:
         select_for_style_only: When True, a click only ever selects (for
             styling) and must never arm a geometry gesture, even if a
             residue resolves.
+        allow_pair_select: Whether a click on a base-pair rung selects that
+            PAIR (Stylize only; see `modes.ModeMeta.allow_pair_select`).
     """
 
     highlight_overlaps: bool = False
@@ -59,6 +61,7 @@ class EditorOptions:
     allow_box_select: bool = True
     allow_residue_drag: bool = True
     select_for_style_only: bool = False
+    allow_pair_select: bool = False
 
 
 class OptionsPanel(QtWidgets.QWidget):
