@@ -61,7 +61,7 @@ def test_export_circle_count_matches_nucleotides(win, tmp_path):
 
 
 def test_export_strips_selection_tint(win, tmp_path):
-    """A live selection must NOT bleed the teal tint into the exported figure."""
+    """A live selection must NOT bleed the teal ring into the exported figure."""
     from rna_draw.gui.desktop.scene_view import SELECT_TEAL
 
     win._model.select_indices([3, 4, 5, 6])
@@ -71,6 +71,19 @@ def test_export_strips_selection_tint(win, tmp_path):
     # the teal selection color must be absent, and the full structure still drawn
     assert SELECT_TEAL.name() not in text.lower()
     assert _tags(out)["circle"] == len(win._model.scene()["nucleotides"])
+
+
+def test_export_strips_overlap_halo(win, tmp_path):
+    """A live overlap must NOT bleed the red halo into the exported figure."""
+    from rna_draw.gui.desktop.scene_view import OVERLAP_RED
+
+    win._model.select(8)
+    result = win._model.rotate_selection(0.6)  # drive the model into an overlap
+    assert result.overlaps  # the fixture actually overlaps -- proves the test bites
+    out = tmp_path / "overlapping.svg"
+    export_scene_svg(win._model.scene(), str(out))
+    text = out.read_text()
+    assert OVERLAP_RED.name() not in text.lower()
 
 
 def test_export_does_not_mutate_model(win, tmp_path):
@@ -131,9 +144,7 @@ def test_menu_action_exports_via_dialog(win, tmp_path, monkeypatch):
     from PySide6 import QtWidgets
 
     target = tmp_path / "menu.svg"
-    monkeypatch.setattr(
-        QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), "")
-    )
+    monkeypatch.setattr(QtWidgets.QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
     _svg_action(win).trigger()
     assert target.exists() and target.stat().st_size > 0
 

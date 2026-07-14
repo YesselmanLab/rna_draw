@@ -6,11 +6,14 @@ polylines from the model's portable scene dict. Engine space is y-up, so
 scene coordinates are ``(x, -y)``; the view owns that flip.
 
 Interaction (Rotate mode = direct-manipulation):
-    * left-click a nucleotide -> `EditorModel.select` -> the helix slice
-      highlights teal (the only affordance -- no handle/ring/knob);
+    * left-click a nucleotide -> `EditorModel.select` -> the helix slice gets
+      a teal selection RING stroked outside each disk (`highlight.py`) --
+      the fill/letter underneath stays untouched, so the user can still see
+      what they are editing;
     * then DRAG that highlighted helix (grab any of its nucleotides) -> live
       `EditorModel.rotate_selection` about the junction pivot, re-checked
-      in-process every move (overlaps tint red);
+      in-process every move (overlaps get an outer red HALO, composing with
+      any selection ring rather than overwriting it);
     * a click with no drag = just a selection (no rotation, no undo entry);
     * left-click empty space -> deselect;
     * wheel -> zoom; middle/right drag -> pan.
@@ -19,11 +22,13 @@ Interaction (Rotate mode = direct-manipulation):
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from rna_draw.gui.model import EditorModel, Selection
 
+from .highlight import OVERLAP_RED, SELECT_TEAL, add_overlap_halo, add_selection_ring
 from .options_panel import EditorOptions
 from .pair_symbols import Rung, RungStyle, draw_pair_symbol, nearest_pair
 from .theme import SELECT_TEAL as SELECT_TEAL_HEX
@@ -35,10 +40,12 @@ PAIR = QtGui.QColor("#5b6068")
 CROSSING = QtGui.QColor("#c0673a")
 ROUTED = QtGui.QColor("#3a7bd5")
 NT_EDGE = QtGui.QColor("#2b2f36")
-SELECT_TEAL = QtGui.QColor("#1fb6a6")
-OVERLAP_RED = QtGui.QColor("#e5484d")
 LABEL = QtGui.QColor("#101418")
 NUMBER = QtGui.QColor("#6b7280")
+
+# `SELECT_TEAL` / `OVERLAP_RED` are re-exported from `highlight.py` (the one
+# source of truth for both colors) purely so existing call sites that import
+# them from `scene_view` keep working.
 
 _NT_INDEX_KEY = 0
 
@@ -66,6 +73,21 @@ def _rung_color(
     if selected_pair is not None and {i, j} == set(selected_pair):
         return SELECT_TEAL, base_w * 1.6
     return base_col, base_w
+
+
+@dataclass
+class _DiskStyle:
+    """Resolved SPHERES-style bits `_build_disks` needs (bundles `build`'s locals)."""
+
+    default_fill: str
+    edge_col: QtGui.QColor
+    edge_w: float
+    label_col: QtGui.QColor
+    letter_scale: float
+    show_spheres: bool
+    show_letters: bool
+    draw_r: float
+    node_r: float
 
 
 class RnaScene(QtWidgets.QGraphicsScene):
@@ -235,38 +257,18 @@ class RnaScene(QtWidgets.QGraphicsScene):
             # backbone and pairs still render). Click-select keys off cached nt
             # centers, not disk items, so interaction is unaffected by the drawn
             # size or visibility.
-            draw_r = r * sphere_scale
-            for n in nts:
-                idx = n["id"]
-                center = pos[idx]
-                selected = idx in selected_set
-                if show_spheres:
-                    if idx in overlaps:
-                        fill = OVERLAP_RED
-                    elif selected:
-                        fill = SELECT_TEAL
-                    else:
-                        fill = QtGui.QColor(n.get("fill", default_fill))
-                    item = QtWidgets.QGraphicsEllipseItem(
-                        center.x() - draw_r, center.y() - draw_r, 2 * draw_r, 2 * draw_r
-                    )
-                    edge = SELECT_TEAL if selected else edge_col
-                    item.setPen(QtGui.QPen(edge, 2.0 if selected else edge_w))
-                    item.setBrush(QtGui.QBrush(fill))
-                    item.setData(_NT_INDEX_KEY, idx)
-                    item.setZValue(0)
-                    self.addItem(item)
-                label = n.get("label", "")
-                if label and show_letters:
-                    text = QtWidgets.QGraphicsSimpleTextItem(str(label))
-                    text.setBrush(QtGui.QBrush(label_col))
-                    font = text.font()
-                    font.setPointSizeF(max(4.0, r * 0.9 * letter_scale))
-                    text.setFont(font)
-                    br = text.boundingRect()
-                    text.setPos(center.x() - br.width() / 2, center.y() - br.height() / 2)
-                    text.setZValue(1)
-                    self.addItem(text)
+            disk_style = _DiskStyle(
+                default_fill=default_fill,
+                edge_col=edge_col,
+                edge_w=edge_w,
+                label_col=label_col,
+                letter_scale=letter_scale,
+                show_spheres=show_spheres,
+                show_letters=show_letters,
+                draw_r=r * sphere_scale,
+                node_r=r,
+            )
+            self._build_disks(nts, pos, selected_set, overlaps, disk_style)
 
         # Residue-position numbers (VARNA-style). Optional and non-interactive:
         # small text just outside the disks; they carry no nt index so the
@@ -283,6 +285,63 @@ class RnaScene(QtWidgets.QGraphicsScene):
             ntext.setPos(nx - nbr.width() / 2, ny - nbr.height() / 2)
             ntext.setZValue(2)
             self.addItem(ntext)
+
+    # -- nucleotide disks (SPHERES style) ------------------------------------
+
+    def _build_disks(
+        self,
+        nts: list[dict],
+        pos: list[QtCore.QPointF],
+        selected_set: set[int],
+        overlaps: set[int],
+        style: _DiskStyle,
+    ) -> None:
+        """Draw disks + labels for the SPHERES style, ringed/haloed as needed.
+
+        Fill and pen are ALWAYS the nucleotide's own resolved values --
+        selection and overlap are separate marks (`add_selection_ring` /
+        `add_overlap_halo`) that compose instead of overwriting them. Rings
+        and halos draw even when `show_spheres` is off: a hidden disk must
+        still be selectable-and-visible.
+        """
+        for n in nts:
+            idx = n["id"]
+            center = pos[idx]
+            if style.show_spheres:
+                self._add_disk(n, idx, center, style)
+            if idx in overlaps:
+                add_overlap_halo(self, center, style.draw_r)
+            if idx in selected_set:
+                add_selection_ring(self, center, style.draw_r)
+            self._add_label(n, center, style)
+
+    def _add_disk(self, n: dict, idx: int, center: QtCore.QPointF, style: _DiskStyle) -> None:
+        """Add one nucleotide disk; fill/pen are its own, untouched by selection."""
+        radius = style.draw_r
+        fill = QtGui.QColor(n.get("fill", style.default_fill))
+        item = QtWidgets.QGraphicsEllipseItem(
+            center.x() - radius, center.y() - radius, 2 * radius, 2 * radius
+        )
+        item.setPen(QtGui.QPen(style.edge_col, style.edge_w))
+        item.setBrush(QtGui.QBrush(fill))
+        item.setData(_NT_INDEX_KEY, idx)
+        item.setZValue(0)
+        self.addItem(item)
+
+    def _add_label(self, n: dict, center: QtCore.QPointF, style: _DiskStyle) -> None:
+        """Add nucleotide ``n``'s letter label, if present and letters are shown."""
+        label = n.get("label", "")
+        if not (label and style.show_letters):
+            return
+        text = QtWidgets.QGraphicsSimpleTextItem(str(label))
+        text.setBrush(QtGui.QBrush(style.label_col))
+        font = text.font()
+        font.setPointSizeF(max(4.0, style.node_r * 0.9 * style.letter_scale))
+        text.setFont(font)
+        br = text.boundingRect()
+        text.setPos(center.x() - br.width() / 2, center.y() - br.height() / 2)
+        text.setZValue(1)
+        self.addItem(text)
 
     # -- base-pair rungs (SPHERES style; letters draws its own in `_build_letters`) --
 
@@ -339,13 +398,15 @@ class RnaScene(QtWidgets.QGraphicsScene):
     ) -> None:
         """Render the scene as RFview-style COLORED LETTERS (no disks).
 
-        Each nucleotide is its letter, colored by its resolved ``fill`` (or teal
-        when selected / red when overlapping so selection + overlap feedback
-        works without disks); a blank-sequence position becomes a small dot. The
-        backbone is a thin line drawn only BETWEEN the letters (shortened at both
-        ends so it stops clear of each glyph), and each base pair is a TYPE
-        symbol keyed off its ``bond`` (=, -, wobble, LW placeholder). Letters sit
-        on top (zvalue 1); backbone/pairs are drawn below.
+        Each nucleotide is its letter, colored by its OWN resolved ``fill``
+        (never overridden by selection/overlap -- same invariant as the
+        disks); a blank-sequence position becomes a small dot. Selection and
+        overlap are drawn as a ring/halo around the glyph's measured circular
+        footprint in a second pass, once every `glyph_r` is known. The
+        backbone is a thin line drawn only BETWEEN the letters (shortened at
+        both ends so it stops clear of each glyph), and each base pair is a
+        TYPE symbol keyed off its ``bond`` (=, -, wobble, LW placeholder).
+        Letters sit on top (zvalue 1); backbone/pairs are drawn below.
         """
         r = self._node_r
         # 1) Letters first so each glyph's radius can be measured for the gaps.
@@ -355,12 +416,7 @@ class RnaScene(QtWidgets.QGraphicsScene):
         for n in nts:
             idx = n["id"]
             center = pos[idx]
-            if idx in overlaps:
-                col = OVERLAP_RED
-            elif idx in selected_set:
-                col = SELECT_TEAL
-            else:
-                col = QtGui.QColor(n.get("fill", default_fill))
+            col = QtGui.QColor(n.get("fill", default_fill))
             label = n.get("label", "")
             if label and str(label).strip():
                 text = QtWidgets.QGraphicsSimpleTextItem(str(label))
@@ -385,6 +441,17 @@ class RnaScene(QtWidgets.QGraphicsScene):
                 dot.setZValue(1)
                 self.addItem(dot)
                 glyph_r[idx] = dot_r * 1.4
+
+        # 1b) Ring/halo the glyph's circular footprint -- there is no disk to
+        #     ring, so the mark uses the LARGER of the measured glyph radius
+        #     and a floor tied to the node radius (a very narrow glyph, e.g.
+        #     "I", still gets a visible mark).
+        for idx in range(len(pos)):
+            footprint = max(glyph_r[idx], r * 0.6)
+            if idx in overlaps:
+                add_overlap_halo(self, pos[idx], footprint)
+            if idx in selected_set:
+                add_selection_ring(self, pos[idx], footprint)
 
         # Extra breathing room so a connector never touches the glyph box.
         margin = max(1.5, r * 0.28)
@@ -1011,4 +1078,4 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         return self.mapFromScene(scene_rect).boundingRect()
 
 
-__all__ = ["RnaGraphicsView", "RnaScene"]
+__all__ = ["OVERLAP_RED", "SELECT_TEAL", "RnaGraphicsView", "RnaScene"]

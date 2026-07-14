@@ -38,7 +38,6 @@ def test_apply_color_override_recolors_only_selection():
     picked = [0, 1, 2, 3]
     model.select_indices(picked)
     model.apply_color_to_selection("#ff0000")
-    # deselect so the transient teal tint does not mask the fill readout
     model.deselect()
     fills = _fills(model)
     for i in picked:
@@ -93,8 +92,12 @@ def test_region_styling_round_trips_through_document():
     model.highlight_selection("#00ffff")
 
     doc = model.to_document()
-    assert doc.extra["color_overrides"] == {"0": "#ff0000", "1": "#ff0000",
-                                            "2": "#ff0000", "3": "#ff0000"}
+    assert doc.extra["color_overrides"] == {
+        "0": "#ff0000",
+        "1": "#ff0000",
+        "2": "#ff0000",
+        "3": "#ff0000",
+    }
     assert doc.extra["highlights"] == [{"indices": [20, 21, 22], "color": "#00ffff"}]
 
     restored = EditorModel.from_document(doc)
@@ -161,9 +164,7 @@ def test_window_apply_color_and_highlight_updates_scene():
         win._model.select_indices([8, 9, 10, 11])
         win._sel_highlight_btn.set_color("#ffd300")
         win._on_highlight_selection()
-        assert win._model.scene()["highlights"] == [
-            {"indices": [8, 9, 10, 11], "color": "#ffd300"}
-        ]
+        assert win._model.scene()["highlights"] == [{"indices": [8, 9, 10, 11], "color": "#ffd300"}]
     finally:
         win.close()
 

@@ -24,7 +24,7 @@ PySide6 = pytest.importorskip("PySide6")
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 
 from rna_draw.gui.desktop.app import build_app  # noqa: E402
-from rna_draw.gui.desktop.scene_view import RnaScene, _NT_INDEX_KEY  # noqa: E402
+from rna_draw.gui.desktop.scene_view import _NT_INDEX_KEY, SELECT_TEAL, RnaScene  # noqa: E402
 from rna_draw.gui.model import (  # noqa: E402
     DEMO_SS,
     EditorModel,
@@ -64,8 +64,7 @@ def _disk_items(scene: RnaScene) -> list[QtWidgets.QGraphicsEllipseItem]:
     return [
         it
         for it in scene.items()
-        if isinstance(it, QtWidgets.QGraphicsEllipseItem)
-        and it.data(_NT_INDEX_KEY) is not None
+        if isinstance(it, QtWidgets.QGraphicsEllipseItem) and it.data(_NT_INDEX_KEY) is not None
     ]
 
 
@@ -144,8 +143,7 @@ def test_letters_mode_pair_symbols_present():
     circles = [
         it
         for it in scene.items()
-        if isinstance(it, QtWidgets.QGraphicsEllipseItem)
-        and it.data(_NT_INDEX_KEY) is None
+        if isinstance(it, QtWidgets.QGraphicsEllipseItem) and it.data(_NT_INDEX_KEY) is None
     ]
     # gu + other = two marker circles (seq has no blank positions -> no dots).
     assert len(circles) == 2
@@ -159,20 +157,34 @@ def test_spheres_mode_still_draws_disks():
     assert _disk_items(scene)  # classic disks present
 
 
-def test_letters_mode_selection_and_overlap_tint():
-    # With a selection, the selected letters are tinted teal (not disks); the
-    # overlap set would tint red the same way. We assert the render path runs
-    # and still produces letters when a selection set is present.
+def test_letters_mode_selection_rings_the_glyph():
+    # With a selection, the letters keep their OWN fill color (never tinted
+    # teal -- the ring is the only mark) and each selected glyph gets exactly
+    # one teal ring around its measured circular footprint.
     model = EditorModel.from_ss(_BOND_SS, seq=_BOND_SEQ)
     preset = default_preset()
     preset.extra["view"] = {"render_style": "letters"}
     model.set_style(preset)
     data = model.scene()
-    data["selected"] = [0, 1]
+    selected = [0, 1]
+    data["selected"] = selected
     scene = RnaScene()
     scene.build(data, selection=None)
-    assert _text_items(scene)
+
+    texts = _text_items(scene)
+    assert texts
     assert _disk_items(scene) == []
+    # none of the default (non-teal) BOND_SEQ fills got overwritten with teal.
+    assert all(text.brush().color().rgb() != SELECT_TEAL.rgb() for text in texts)
+
+    rings = [
+        it
+        for it in scene.items()
+        if isinstance(it, QtWidgets.QGraphicsEllipseItem)
+        and it.data(_NT_INDEX_KEY) is None
+        and it.pen().color().rgb() == SELECT_TEAL.rgb()
+    ]
+    assert len(rings) == len(selected)
 
 
 # -- (c) round-trip through to_document / from_document -----------------------

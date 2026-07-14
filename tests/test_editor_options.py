@@ -24,7 +24,12 @@ from PySide6 import QtGui  # noqa: E402
 
 from rna_draw.gui.desktop.app import build_app  # noqa: E402
 from rna_draw.gui.desktop.options_panel import EditorOptions, OptionsPanel  # noqa: E402
-from rna_draw.gui.desktop.scene_view import OVERLAP_RED, RnaGraphicsView, RnaScene  # noqa: E402
+from rna_draw.gui.desktop.scene_view import (  # noqa: E402
+    _NT_INDEX_KEY,
+    OVERLAP_RED,
+    RnaGraphicsView,
+    RnaScene,
+)
 from rna_draw.gui.model import DEMO_SS, EditorModel  # noqa: E402
 
 _SEQ = "GGGGAAACCCCAAAGGGGAAACCCCAAAAGGGGAAACCCCA"[: len(DEMO_SS)]
@@ -39,15 +44,23 @@ def app():
     yield build_app(ss=DEMO_SS, seq=None)[0]
 
 
-def _red_disk_count(qscene) -> int:
-    """Number of nucleotide disks currently filled with the overlap red."""
+def _overlap_marks(qscene) -> int:
+    """Number of overlap-halo marks currently drawn.
+
+    Stage 1 replaced the red FILL tint with a stroked, unfilled red halo
+    ellipse around each overlapping nucleotide (`highlight.add_overlap_halo`);
+    it carries no nt-index data, so it never enters the nt hit-test. Counts
+    ellipse items whose PEN color is the overlap red and which carry no nt
+    index -- the disk itself is excluded even though its edge could
+    theoretically share the color.
+    """
     n = 0
     for item in qscene.items():
-        brush = getattr(item, "brush", None)
-        if brush is None:
+        pen = getattr(item, "pen", None)
+        if pen is None:
             continue
         try:
-            if item.brush().color().rgb() == OVERLAP_RED.rgb():
+            if item.pen().color().rgb() == OVERLAP_RED.rgb() and item.data(_NT_INDEX_KEY) is None:
                 n += 1
         except (TypeError, AttributeError):
             continue
@@ -115,7 +128,7 @@ def test_highlight_off_no_red_but_count_reported(app):
     view.set_model(model)
 
     # NO disk is tinted red...
-    assert _red_disk_count(view._scene) == 0
+    assert _overlap_marks(view._scene) == 0
     # ...but the overlap count the status bar reads is still correct.
     assert len(model.scene()["overlaps"]) == len(result.overlaps)
     assert model.flagged is True
@@ -141,7 +154,7 @@ def test_highlight_on_and_idle_tints_red(app):
     view = RnaGraphicsView()
     view.set_options(EditorOptions(highlight_overlaps=True))
     view.set_model(model)
-    assert _red_disk_count(view._scene) > 0  # highlighting on, not dragging
+    assert _overlap_marks(view._scene) > 0  # highlighting on, not dragging
 
 
 # -- (c) never tint during an active drag -----------------------------------
@@ -155,16 +168,16 @@ def test_no_red_during_active_drag(app):
     view = RnaGraphicsView()
     view.set_options(EditorOptions(highlight_overlaps=True, highlight_only_after_drag=True))
     view.set_model(model)
-    assert _red_disk_count(view._scene) > 0  # idle: red shows
+    assert _overlap_marks(view._scene) > 0  # idle: red shows
 
     # simulate an active drag
     view._rotating = True
     view._rebuild()
-    assert _red_disk_count(view._scene) == 0  # suppressed mid-drag
+    assert _overlap_marks(view._scene) == 0  # suppressed mid-drag
 
     view._rotating = False
     view._rebuild()
-    assert _red_disk_count(view._scene) > 0  # revealed once settled
+    assert _overlap_marks(view._scene) > 0  # revealed once settled
 
 
 def test_scene_build_show_overlaps_flag():
@@ -176,9 +189,9 @@ def test_scene_build_show_overlaps_flag():
 
     qscene = RnaScene()
     qscene.build(scene_dict, model.selection, show_overlaps=False)
-    assert _red_disk_count(qscene) == 0
+    assert _overlap_marks(qscene) == 0
     qscene.build(scene_dict, model.selection, show_overlaps=True)
-    assert _red_disk_count(qscene) > 0
+    assert _overlap_marks(qscene) > 0
 
 
 # -- (d) window construction + PNG ------------------------------------------
@@ -209,7 +222,7 @@ def test_render_png_letters_on_no_red(app):
     view = RnaGraphicsView()
     view.set_options(EditorOptions(highlight_overlaps=False))  # no red
     view.set_model(model)
-    assert _red_disk_count(view._scene) == 0
+    assert _overlap_marks(view._scene) == 0
 
     img = QtGui.QImage(700, 700, QtGui.QImage.Format.Format_ARGB32)
     img.fill(QtGui.QColor("white"))
