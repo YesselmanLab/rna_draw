@@ -190,7 +190,7 @@ def test_window_has_sequence_field_and_embedded_options(app):
     assert isinstance(win._options_panel, OptionsPanel)
     # options now live in the single LEFT dock (no separate right Options dock)
     assert not hasattr(win, "_options_dock")
-    assert win._panel.section("Editing") is not None
+    assert win._arrange_panel.section("Editing") is not None
     assert win._options_panel.options().highlight_overlaps is False
     # applying a sequence through the window relabels the disks
     win._seq_edit.setText(_SEQ)

@@ -94,7 +94,7 @@ def test_drawbackground_renders_in_both_themes(win):
 
 def test_box_select_rect_is_visible_then_removed(win):
     view = win._view
-    view._options.mode = "select"
+    view._options.allow_box_select = True
     assert view._sel_rect is None
     view._box_begin(QtCore.QPoint(20, 20), additive=False)
     assert view._sel_rect is not None

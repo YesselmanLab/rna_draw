@@ -22,7 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-from rna_draw.gui.model import MAX_HELIX_ROTATION, DEMO_SS, EditorModel, Selection
+from rna_draw.gui.model import DEMO_SS, MAX_HELIX_ROTATION, EditorModel, Selection
 
 PySide6 = pytest.importorskip("PySide6")
 
@@ -53,8 +53,12 @@ def test_huge_rotation_is_clamped_no_flip():
 
     model.rotate_selection(3.0)  # ~171 deg: would flip an unclamped helix
 
-    dev = abs(math.atan2(math.sin(_helix_base_dir(model, start, end, pivot) - ref),
-                         math.cos(_helix_base_dir(model, start, end, pivot) - ref)))
+    dev = abs(
+        math.atan2(
+            math.sin(_helix_base_dir(model, start, end, pivot) - ref),
+            math.cos(_helix_base_dir(model, start, end, pivot) - ref),
+        )
+    )
     assert dev <= MAX_HELIX_ROTATION + 1e-6, "helix flipped past its clamp"
     # and it landed AT (not short of) the bound, since the request exceeded it
     assert dev >= MAX_HELIX_ROTATION - math.radians(1.0)
@@ -65,8 +69,12 @@ def test_huge_negative_rotation_is_clamped():
     start, end, pivot = model.select(8)
     ref = _helix_base_dir(model, start, end, pivot)
     model.rotate_selection(-3.0)
-    dev = abs(math.atan2(math.sin(_helix_base_dir(model, start, end, pivot) - ref),
-                         math.cos(_helix_base_dir(model, start, end, pivot) - ref)))
+    dev = abs(
+        math.atan2(
+            math.sin(_helix_base_dir(model, start, end, pivot) - ref),
+            math.cos(_helix_base_dir(model, start, end, pivot) - ref),
+        )
+    )
     assert dev <= MAX_HELIX_ROTATION + 1e-6
 
 
@@ -87,8 +95,12 @@ def test_incremental_rotations_accumulate_to_the_bound():
     ref = _helix_base_dir(model, start, end, pivot)
     for _ in range(60):
         model.rotate_selection(0.1)
-    dev = abs(math.atan2(math.sin(_helix_base_dir(model, start, end, pivot) - ref),
-                         math.cos(_helix_base_dir(model, start, end, pivot) - ref)))
+    dev = abs(
+        math.atan2(
+            math.sin(_helix_base_dir(model, start, end, pivot) - ref),
+            math.cos(_helix_base_dir(model, start, end, pivot) - ref),
+        )
+    )
     assert dev <= MAX_HELIX_ROTATION + 1e-6
 
 
@@ -175,7 +187,7 @@ def test_move_residue_only_moves_one_nt():
         assert (model._x[i], model._y[i]) == (bx, by)
 
 
-# -- (d) mode toolbar + granularity control ---------------------------------
+# -- (d) mode switch (Stylize/Arrange/Build) + granularity control ----------
 
 
 @pytest.fixture
@@ -185,39 +197,34 @@ def win():
     w.close()
 
 
-def test_mode_toolbar_present_with_move_select_edit(win):
-    assert win._move_act.isChecked() is True  # Move is the default
-    assert win._select_act.isChecked() is False
-    assert win._edit_act.isEnabled() is False  # placeholder, extensible
-    # the three modes are mutually exclusive
-    assert win._mode_group.isExclusive() is True
+def test_mode_switch_present_default_arrange(win):
+    from rna_draw.gui.desktop.modes import EditorMode
+
+    assert win._mode_controller.current is EditorMode.ARRANGE  # D1
+    assert win._mode_switch._group.exclusive() is True
 
 
 def test_granularity_control_defaults_to_helix(win):
     assert win._gran_combo.currentText() == "Helix"
     items = [win._gran_combo.itemText(i) for i in range(win._gran_combo.count())]
     assert items == ["Residue", "Helix", "Motif"]
-    # default options preserve current (helix) behavior
-    assert win._options_panel.options().mode == "move"
+    # default (Arrange) options preserve current (helix, rotate-armed) behavior
+    assert win._options_panel.options().granularity == "helix"
+    assert win._options_panel.options().allow_rotate is True
+
+
+def test_switching_granularity_updates_options(win):
+    win._gran_combo.setCurrentText("Residue")
+    assert win._options_panel.options().granularity == "residue"
+    win._gran_combo.setCurrentText("Helix")
     assert win._options_panel.options().granularity == "helix"
 
 
-def test_switching_mode_and_granularity_updates_options(win):
-    win._select_act.trigger()
-    assert win._options_panel.options().mode == "select"
-    win._gran_combo.setCurrentText("Residue")
-    assert win._options_panel.options().granularity == "residue"
-    win._move_act.trigger()
-    assert win._options_panel.options().mode == "move"
-
-
-def test_select_mode_residue_click_changes_selection_behavior(win):
-    # Move mode click -> helix; Select+Residue click -> single residue
-    win._move_act.trigger()
+def test_residue_click_changes_selection_behavior(win):
+    # Helix scope click -> helix; Residue scope click -> single residue
     win._view._select_at(5)
     assert win._model.sel_kind == "helix"  # nt 5 resolves to enclosing helix
 
-    win._select_act.trigger()
     win._gran_combo.setCurrentText("Residue")
     win._view._select_at(5)
     assert win._model.sel_kind == "residue"
@@ -226,8 +233,7 @@ def test_select_mode_residue_click_changes_selection_behavior(win):
     assert win._view._pivot is None
 
 
-def test_select_mode_helix_stores_pivot(win):
-    win._select_act.trigger()
+def test_helix_click_stores_pivot(win):
     win._gran_combo.setCurrentText("Helix")
     win._view._select_at(8)
     assert win._model.sel_kind == "helix"
@@ -255,14 +261,13 @@ def _render_png(view, out: str) -> None:
 
 
 def test_render_residue_selection_png(win):
-    win._select_act.trigger()
     win._gran_combo.setCurrentText("Residue")
     win._view._select_at(5)
     _render_png(win._view, os.path.join(_SCRATCH, "interaction_residue_selected.png"))
 
 
 def test_render_helix_clamped_png(win):
-    win._move_act.trigger()
+    win._gran_combo.setCurrentText("Helix")
     win._view._select_at(8)
     win._model.rotate_selection(3.0)  # driven to the clamp limit
     win._view._rebuild()

@@ -18,7 +18,7 @@ from PySide6 import QtCore, QtGui, QtWidgets
 from rna_draw.gui.model import DEFAULT_VIEW, view_style
 from rna_draw.style import StylePreset, default_preset
 
-from .collapsible import CollapsibleSection
+from .collapsible import CollapsibleSection, advanced_disclosure_label
 
 _PALETTE_LABELS = {
     "r": "red",
@@ -39,6 +39,9 @@ _RENDER_STYLES = {"Spheres": "spheres", "Letters": "letters"}
 _RENDER_STYLE_LABELS = {v: k for k, v in _RENDER_STYLES.items()}
 _DATA_PALETTES = ["viridis", "plasma", "inferno", "magma", "cividis", "coolwarm", "Reds"]
 _LINE_STYLES = ["solid", "dash", "dot"]
+#: Stylize's own accent (matches `modes.MODE_META[EditorMode.STYLIZE].accent`);
+#: a bare literal here avoids a `modes` import purely for one disclosure label.
+_STYLIZE_ACCENT = "#3aa0ff"
 
 
 class ColorButton(QtWidgets.QPushButton):
@@ -202,16 +205,25 @@ class StylePanel(QtWidgets.QWidget):
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
 
-        # Structure & Sequence (top) and Editing (bottom) sections are injected
-        # by MainWindow via `add_section_top` / `add_section_bottom`; the style
-        # groups sit between them. Nucleotides opens by default, rest folded.
+        # "Selection styling" and "Numbering" (bottom) are injected by
+        # MainWindow via `add_section_bottom` (D3 -- Stylize also owns
+        # selection STYLING); the style groups sit above them. Nucleotides
+        # opens by default, the rest fold.
+        self._build_render_style_group()
         self._build_nucleotides_group()
-        self._build_connectors_group()
+        self._build_letters_group()
         self._build_scheme_group()
+        self._build_pair_style_group()
+        self._build_backbone_group()
         self._build_canvas_group()
         self._form.addStretch(1)
         self._build_buttons()
         outer.addWidget(self._button_row)
+        outer.addWidget(
+            advanced_disclosure_label(
+                _STYLIZE_ACCENT, "export DPI / scale, data clamp, ignore G/U, theme"
+            )
+        )
 
     def section(self, title: str) -> CollapsibleSection | None:
         """The `CollapsibleSection` for `title` (for tests / default folding)."""
@@ -232,9 +244,7 @@ class StylePanel(QtWidgets.QWidget):
         section = CollapsibleSection(title, expanded=expanded)
         form = QtWidgets.QFormLayout()
         form.setLabelAlignment(QtCore.Qt.AlignmentFlag.AlignRight)
-        form.setFieldGrowthPolicy(
-            QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
-        )
+        form.setFieldGrowthPolicy(QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setContentsMargins(6, 4, 6, 8)
         form.setSpacing(6)
         section.set_content_layout(form)
@@ -255,9 +265,7 @@ class StylePanel(QtWidgets.QWidget):
         sp = QtWidgets.QDoubleSpinBox()
         sp.setRange(lo, hi)
         sp.setSingleStep(step)
-        sp.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed
-        )
+        sp.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         sp.valueChanged.connect(on_change)
         return sp
 
@@ -300,25 +308,27 @@ class StylePanel(QtWidgets.QWidget):
         """A combobox that expands to fill its field so long item text never clips."""
         cb = QtWidgets.QComboBox()
         cb.addItems(items)
-        cb.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed
-        )
+        cb.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
         cb.setMinimumContentsLength(10)
         return cb
 
-    def _build_nucleotides_group(self) -> None:
-        f = self._group("Nucleotides", expanded=True)
+    def _build_render_style_group(self) -> None:
         # Overall render style ("Spheres" = classic disks; "Letters" = the
         # RFview-style colored-letters mode). Extensible: add entries to
-        # `_RENDER_STYLES`. The show-spheres/show-letters toggles below apply
-        # WITHIN the Spheres style; Letters is its own self-contained mode.
+        # `_RENDER_STYLES`. The show-spheres/show-letters toggles in their
+        # own groups below apply WITHIN the Spheres style; Letters is its
+        # own self-contained mode.
+        f = self._group("Render style", expanded=True)
         self._render_style_cb = self._combo(list(_RENDER_STYLES.keys()))
         self._render_style_cb.setToolTip(
             "Spheres: classic disks. Letters: RFview-style colored letters with "
             "typed base-pair symbols."
         )
         self._render_style_cb.currentTextChanged.connect(self._on_render_style)
-        f.addRow("Render style", self._render_style_cb)
+        f.addRow("Style", self._render_style_cb)
+
+    def _build_nucleotides_group(self) -> None:
+        f = self._group("Nucleotides", expanded=True)
         self._default_fill_btn = self._color_row(self._on_default_fill)
         f.addRow("Default fill", self._default_fill_btn)
         self._spheres_cb = QtWidgets.QCheckBox("Show spheres")
@@ -328,6 +338,9 @@ class StylePanel(QtWidgets.QWidget):
         self._edge_color_btn = self._color_row(lambda c: self._set_view("nt_edge_color", c))
         f.addRow("Outline color", self._edge_color_btn)
         f.addRow("Outline width", self._pct_slider("edge_pct", 0, 300))
+
+    def _build_letters_group(self) -> None:
+        f = self._group("Letters")
         self._letters_cb = QtWidgets.QCheckBox("Show letters")
         self._letters_cb.toggled.connect(self._on_letters)
         f.addRow("", self._letters_cb)
@@ -335,8 +348,8 @@ class StylePanel(QtWidgets.QWidget):
         self._letter_color_btn = self._color_row(lambda c: self._set_view("letter_color", c))
         f.addRow("Letter color", self._letter_color_btn)
 
-    def _build_connectors_group(self) -> None:
-        f = self._group("Connectors")
+    def _build_pair_style_group(self) -> None:
+        f = self._group("Base-pair style")
         self._pair_color_btn = self._color_row(lambda c: self._set_connector("nested_pair", c))
         f.addRow("Base-pair color", self._pair_color_btn)
         f.addRow("Base-pair width", self._pct_slider("pair_pct", 0, 300))
@@ -348,12 +361,15 @@ class StylePanel(QtWidgets.QWidget):
         self._routed_style_cb = self._combo(_LINE_STYLES)
         self._routed_style_cb.currentTextChanged.connect(self._vset("routed_style"))
         f.addRow("PK routed style", self._routed_style_cb)
+
+    def _build_backbone_group(self) -> None:
+        f = self._group("Backbone")
         self._backbone_color_btn = self._color_row(lambda c: self._set_view("backbone_color", c))
         f.addRow("Backbone color", self._backbone_color_btn)
         f.addRow("Backbone width", self._pct_slider("backbone_pct", 0, 300))
 
     def _build_scheme_group(self) -> None:
-        f = self._group("Colors / scheme")
+        f = self._group("Color scheme")
         self._render_cb = self._combo(_RENDER_TYPES)
         self._render_cb.currentTextChanged.connect(self._on_render_type)
         f.addRow("Render type", self._render_cb)

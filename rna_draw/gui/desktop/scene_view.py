@@ -22,7 +22,7 @@ import math
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from rna_draw.gui.model import EditorModel
+from rna_draw.gui.model import EditorModel, Selection
 
 from .options_panel import EditorOptions
 from .theme import SELECT_TEAL as SELECT_TEAL_HEX
@@ -92,7 +92,7 @@ class RnaScene(QtWidgets.QGraphicsScene):
         nts = scene["nucleotides"]
         self._node_r = float(scene.get("node_r", 10.0))
         overlaps = set(scene.get("overlaps", [])) if show_overlaps else set()
-        sel_lo, sel_hi = (selection if selection is not None else (None, None))
+        sel_lo, sel_hi = selection if selection is not None else (None, None)
         # The highlighted set (any granularity): an explicit index set from the
         # scene dict (a motif ring is non-contiguous), falling back to the
         # contiguous helix range so a plain scene dict renders as before.
@@ -339,8 +339,12 @@ class RnaScene(QtWidgets.QGraphicsScene):
         bb_pen = QtGui.QPen(backbone_col, backbone_w)
         for a in range(len(pos) - 1):
             self._gapped_line(
-                pos[a], pos[a + 1], glyph_r[a] + margin, glyph_r[a + 1] + margin,
-                bb_pen, -10.0,
+                pos[a],
+                pos[a + 1],
+                glyph_r[a] + margin,
+                glyph_r[a + 1] + margin,
+                bb_pen,
+                -10.0,
             )
 
         # 3) Typed pair symbols between paired letters.
@@ -352,8 +356,13 @@ class RnaScene(QtWidgets.QGraphicsScene):
             col = crossing_col if crossing else pair_col
             wid = crossing_w if crossing else pair_w
             self._pair_symbol(
-                pos[i], pos[j], glyph_r[i] + margin, glyph_r[j] + margin,
-                pair.get("bond", "other"), col, wid,
+                pos[i],
+                pos[j],
+                glyph_r[i] + margin,
+                glyph_r[j] + margin,
+                pair.get("bond", "other"),
+                col,
+                wid,
             )
 
     def _gapped_line(
@@ -608,31 +617,17 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         self._pivot = None
 
     def _select_at(self, idx: int) -> None:
-        """Resolve a click at ``idx`` per the active mode + granularity.
+        """Resolve a click at ``idx`` at the active granularity (all modes).
 
-        Move (rotate) mode always selects a helix and stores its junction pivot
-        for a subsequent drag-to-rotate (the teal highlight is the only
-        affordance). Select mode selects at the current granularity: a helix
-        stores its pivot, a residue becomes free-form draggable, a motif is
-        highlight-only.
+        A helix stores its junction pivot for a subsequent drag-to-rotate
+        (armed separately by `_arm_rotate`, gated on `allow_rotate`); a
+        residue arms a free-form drag ONLY when `allow_residue_drag` is set
+        and `select_for_style_only` is not (a Stylize/Build click always just
+        selects); a motif is highlight-only.
         """
         self._drag_residue = None
         if self._model is None:
             return
-        if self._options.mode != "select":
-            # Rotate mode: helix select; store the pivot for drag-to-rotate.
-            resolved = self._model.select(idx)
-            if resolved is None:
-                self._clear_pivot()
-                self._rebuild()
-                self.selectionChanged.emit(None)
-            else:
-                start, end, pivot = resolved
-                self._pivot = pivot
-                self._rebuild()
-                self.selectionChanged.emit((start, end))
-            return
-        # Select mode: granular selection.
         sel = self._model.select_at(idx, self._options.granularity)
         if sel is None:
             self._clear_pivot()
@@ -641,15 +636,21 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
             return
         if sel.kind == "helix":
             self._pivot = sel.pivot
-            self._rebuild()
         else:
             self._clear_pivot()
-            if sel.kind == "residue" and sel.indices:
+            if self._may_drag_residue(sel):
                 self._drag_residue = sel.indices[0]
                 self._residue_pushed = False
-            self._rebuild()
-        self.selectionChanged.emit(
-            (sel.indices[0], sel.indices[-1]) if sel.indices else None
+        self._rebuild()
+        self.selectionChanged.emit((sel.indices[0], sel.indices[-1]) if sel.indices else None)
+
+    def _may_drag_residue(self, sel: Selection) -> bool:
+        """Whether `sel` (a resolved click) may arm a residue free-drag."""
+        return (
+            sel.kind == "residue"
+            and bool(sel.indices)
+            and self._options.allow_residue_drag
+            and not self._options.select_for_style_only
         )
 
     def _box_begin(self, view_pt: QtCore.QPoint, additive: bool = False) -> None:
@@ -734,26 +735,12 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
             idx = self._nearest_nt(spos)
             if idx is not None:
                 self._select_at(idx)
-                # Rotate mode: grabbing any nt of a helix both selects it AND
-                # arms a direct drag-to-rotate about its junction pivot -- the
-                # grab point is just the starting angle reference. An unpaired
-                # nt resolves to no helix (pivot None), so it only selects.
-                if (
-                    self._options.mode != "select"
-                    and self._model.selection is not None
-                    and self._pivot is not None
-                ):
-                    self._rotating = True
-                    self._rotate_pushed = False
-                    self._last_angle = self._angle_from_pivot(spos)
-                    self.setCursor(QtCore.Qt.CursorShape.ClosedHandCursor)
+                self._arm_rotate(spos)
                 event.accept()
                 return
-            # 2) empty space: Select mode -> start a box/marquee; else deselect
-            if self._options.mode == "select":
-                additive = bool(
-                    event.modifiers() & QtCore.Qt.KeyboardModifier.ShiftModifier
-                )
+            # 2) empty space: box/marquee when allowed; else deselect
+            if self._options.allow_box_select:
+                additive = bool(event.modifiers() & QtCore.Qt.KeyboardModifier.ShiftModifier)
                 self._box_begin(event.position().toPoint(), additive)
                 event.accept()
                 return
@@ -765,6 +752,26 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
             event.accept()
             return
         super().mousePressEvent(event)
+
+    def _arm_rotate(self, spos: QtCore.QPointF) -> None:
+        """Arm a drag-to-rotate gesture on the just-selected helix, if allowed.
+
+        Grabbing any nt of a helix both selects it (`_select_at`, already
+        called) AND, when `allow_rotate` is set and a pivot resolved, arms a
+        direct drag-to-rotate about its junction -- the grab point is just
+        the starting angle reference. An unpaired nt resolves to no helix
+        (pivot ``None``), so it only ever selects.
+        """
+        if (
+            self._options.allow_rotate
+            and self._model is not None
+            and self._model.selection is not None
+            and self._pivot is not None
+        ):
+            self._rotating = True
+            self._rotate_pushed = False
+            self._last_angle = self._angle_from_pivot(spos)
+            self.setCursor(QtCore.Qt.CursorShape.ClosedHandCursor)
 
     def mouseMoveEvent(self, event) -> None:
         if self._panning:

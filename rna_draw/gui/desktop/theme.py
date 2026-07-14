@@ -15,8 +15,8 @@ from __future__ import annotations
 # Palette tokens, straight from the mockup (editor_plan.html).
 DARK = {
     "bg": "#0e1211",
-    "panel": "#161b19",
-    "sunk": "#101413",
+    "panel": "#151a18",
+    "sunk": "#0f1312",
     "ink": "#e8ecea",
     "muted": "#9aa6a1",
     "faint": "#6b756f",
@@ -67,23 +67,23 @@ def build_qss(t: dict) -> str:
     return f"""
 /* ==== base ==== */
 QMainWindow, QWidget {{
-    background: {t['bg']};
-    color: {t['ink']};
+    background: {t["bg"]};
+    color: {t["ink"]};
     font-size: 13px;
 }}
 QToolTip {{
-    background: {t['panel']};
-    color: {t['ink']};
-    border: 1px solid {t['line']};
+    background: {t["panel"]};
+    color: {t["ink"]};
+    border: 1px solid {t["line"]};
     padding: 4px 7px;
     border-radius: 5px;
 }}
 
 /* ==== menu bar ==== */
 QMenuBar {{
-    background: {t['sunk']};
-    color: {t['ink']};
-    border-bottom: 1px solid {t['line']};
+    background: {t["sunk"]};
+    color: {t["ink"]};
+    border-bottom: 1px solid {t["line"]};
     padding: 2px 4px;
 }}
 QMenuBar::item {{
@@ -91,100 +91,101 @@ QMenuBar::item {{
     padding: 4px 10px;
     border-radius: 6px;
 }}
-QMenuBar::item:selected {{ background: {t['hover']}; }}
+QMenuBar::item:selected {{ background: {t["hover"]}; }}
 QMenu {{
-    background: {t['panel']};
-    color: {t['ink']};
-    border: 1px solid {t['line']};
+    background: {t["panel"]};
+    color: {t["ink"]};
+    border: 1px solid {t["line"]};
     border-radius: 8px;
     padding: 5px;
 }}
 QMenu::item {{ padding: 5px 22px 5px 14px; border-radius: 5px; }}
-QMenu::item:selected {{ background: {t['accent_soft']}; color: {t['accent_ink']}; }}
-QMenu::separator {{ height: 1px; background: {t['line']}; margin: 5px 8px; }}
+QMenu::item:selected {{ background: {t["accent_soft"]}; color: {t["accent_ink"]}; }}
+QMenu::separator {{ height: 1px; background: {t["line"]}; margin: 5px 8px; }}
 
 /* ==== toolbars ==== */
 QToolBar {{
-    background: {t['sunk']};
-    border-bottom: 1px solid {t['line']};
+    background: {t["sunk"]};
+    border-bottom: 1px solid {t["line"]};
     padding: 6px 10px;
     spacing: 6px;
 }}
 QToolBar::separator {{
     width: 1px;
-    background: {t['line']};
+    background: {t["line"]};
     margin: 2px 6px;
 }}
 QToolBar QToolButton {{
     padding: 5px 11px;
     border-radius: 7px;
-    border: 1px solid {t['line']};
-    background: {t['panel']};
-    color: {t['ink']};
+    border: 1px solid {t["line"]};
+    background: {t["panel"]};
+    color: {t["ink"]};
 }}
 QToolBar QToolButton:hover {{
-    background: {t['hover']};
-    border: 1px solid {t['accent']};
+    background: {t["hover"]};
+    border: 1px solid {t["accent"]};
 }}
 QToolBar QToolButton:checked {{
-    background: {t['accent_soft']};
-    border: 1px solid {t['accent']};
-    color: {t['accent_ink']};
+    background: {t["accent_soft"]};
+    border: 1px solid {t["accent"]};
+    color: {t["accent_ink"]};
 }}
-QToolBar QToolButton:disabled {{ color: {t['faint']}; }}
-QToolBar QLabel {{ color: {t['muted']}; padding-left: 4px; }}
+QToolBar QToolButton:disabled {{ color: {t["faint"]}; }}
+QToolBar QLabel {{ color: {t["muted"]}; padding-left: 4px; }}
 /* primary teal-filled action button (e.g. Checkpoint / Snapshot) */
 QToolButton#primaryButton, QToolBar QToolButton#primaryButton {{
-    background: {t['accent']};
-    border: 1px solid {t['accent']};
+    background: {t["accent"]};
+    border: 1px solid {t["accent"]};
     color: #08201d;
     font-weight: 600;
 }}
 QToolButton#primaryButton:hover, QToolBar QToolButton#primaryButton:hover {{
-    background: {t['accent_ink']};
-    border: 1px solid {t['accent_ink']};
+    background: {t["accent_ink"]};
+    border: 1px solid {t["accent_ink"]};
 }}
 /* collapsible-section headers: muted, quiet, flat */
 QToolButton#sectionHeader {{
     border: none;
     background: transparent;
-    color: {t['muted']};
+    color: {t["faint"]};
+    font-family: {_MONO};
     padding: 5px 2px;
     text-align: left;
 }}
-QToolButton#sectionHeader:hover {{ color: {t['ink']}; }}
+QToolButton#sectionHeader:hover {{ color: {t["ink"]}; }}
 
 /* ==== docks / panels ==== */
 QDockWidget {{
-    color: {t['muted']};
+    color: {t["muted"]};
     titlebar-close-icon: none;
     titlebar-normal-icon: none;
 }}
 QDockWidget::title {{
-    background: {t['sunk']};
+    background: {t["sunk"]};
     padding: 7px 12px;
-    border-bottom: 1px solid {t['line']};
+    border-bottom: 1px solid {t["line"]};
 }}
-QScrollArea {{ background: {t['bg']}; border: none; }}
+QScrollArea {{ background: {t["bg"]}; border: none; }}
 QScrollBar:vertical {{ background: transparent; width: 11px; margin: 2px; }}
 QScrollBar::handle:vertical {{
-    background: {t['line']};
+    background: {t["line"]};
     border-radius: 5px;
     min-height: 30px;
 }}
-QScrollBar::handle:vertical:hover {{ background: {t['faint']}; }}
+QScrollBar::handle:vertical:hover {{ background: {t["faint"]}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 11px; margin: 2px; }}
 QScrollBar::handle:horizontal {{
-    background: {t['line']};
+    background: {t["line"]};
     border-radius: 5px;
     min-width: 30px;
 }}
 
 /* ==== group boxes ==== */
 QGroupBox {{
-    background: {t['panel']};
-    border: 1px solid {t['line']};
+    background: {t["panel"]};
+    border: 1px solid {t["line"]};
     border-radius: 9px;
     margin-top: 14px;
     padding: 10px 9px 8px 9px;
@@ -194,48 +195,48 @@ QGroupBox::title {{
     subcontrol-position: top left;
     left: 11px;
     padding: 0 5px;
-    color: {t['faint']};
+    color: {t["faint"]};
     font-weight: 600;
 }}
-QGroupBox QLabel {{ color: {t['muted']}; }}
-QLabel {{ color: {t['ink']}; background: transparent; }}
+QGroupBox QLabel {{ color: {t["muted"]}; }}
+QLabel {{ color: {t["ink"]}; background: transparent; }}
 
 /* ==== inputs ==== */
 QLineEdit {{
-    background: {t['field']};
-    border: 1px solid {t['line']};
+    background: {t["field"]};
+    border: 1px solid {t["line"]};
     border-radius: 7px;
     padding: 5px 9px;
-    color: {t['ink']};
-    selection-background-color: {t['accent']};
+    color: {t["ink"]};
+    selection-background-color: {t["accent"]};
     selection-color: #08201d;
 }}
-QLineEdit:focus {{ border: 1px solid {t['accent']}; }}
+QLineEdit:focus {{ border: 1px solid {t["accent"]}; }}
 
 QDoubleSpinBox, QSpinBox, QComboBox {{
-    background: {t['field']};
-    border: 1px solid {t['line']};
+    background: {t["field"]};
+    border: 1px solid {t["line"]};
     border-radius: 7px;
     padding: 4px 8px;
-    color: {t['ink']};
+    color: {t["ink"]};
     min-height: 20px;
 }}
-QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {t['accent']}; }}
+QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus {{ border: 1px solid {t["accent"]}; }}
 QComboBox::drop-down {{ border: none; width: 20px; }}
 QComboBox::down-arrow {{
     width: 0; height: 0;
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-top: 5px solid {t['muted']};
+    border-top: 5px solid {t["muted"]};
     margin-right: 7px;
 }}
 QComboBox QAbstractItemView {{
-    background: {t['panel']};
-    color: {t['ink']};
-    border: 1px solid {t['line']};
+    background: {t["panel"]};
+    color: {t["ink"]};
+    border: 1px solid {t["line"]};
     border-radius: 8px;
-    selection-background-color: {t['accent_soft']};
-    selection-color: {t['accent_ink']};
+    selection-background-color: {t["accent_soft"]};
+    selection-color: {t["accent_ink"]};
     outline: none;
     padding: 3px;
 }}
@@ -245,26 +246,26 @@ QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
 }}
 
 /* ==== checkboxes ==== */
-QCheckBox {{ spacing: 7px; color: {t['ink']}; background: transparent; }}
+QCheckBox {{ spacing: 7px; color: {t["ink"]}; background: transparent; }}
 QCheckBox::indicator {{
     width: 16px; height: 16px;
-    border: 1px solid {t['line']};
+    border: 1px solid {t["line"]};
     border-radius: 5px;
-    background: {t['field']};
+    background: {t["field"]};
 }}
-QCheckBox::indicator:hover {{ border: 1px solid {t['accent']}; }}
+QCheckBox::indicator:hover {{ border: 1px solid {t["accent"]}; }}
 QCheckBox::indicator:checked {{
-    background: {t['accent']};
-    border: 1px solid {t['accent']};
+    background: {t["accent"]};
+    border: 1px solid {t["accent"]};
 }}
 
 /* ==== sliders ==== */
 QSlider::groove:horizontal {{
-    height: 4px; border-radius: 2px; background: {t['line']};
+    height: 4px; border-radius: 2px; background: {t["line"]};
 }}
-QSlider::sub-page:horizontal {{ background: {t['accent']}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {t["accent"]}; border-radius: 2px; }}
 QSlider::handle:horizontal {{
-    background: {t['accent']};
+    background: {t["accent"]};
     width: 14px; height: 14px;
     margin: -6px 0; border-radius: 7px;
 }}
@@ -273,58 +274,73 @@ QSlider::handle:horizontal {{
 QPushButton {{
     padding: 6px 13px;
     border-radius: 7px;
-    background: {t['panel']};
-    color: {t['ink']};
-    border: 1px solid {t['line']};
+    background: {t["panel"]};
+    color: {t["ink"]};
+    border: 1px solid {t["line"]};
 }}
-QPushButton:hover {{ background: {t['hover']}; border: 1px solid {t['accent']}; }}
-QPushButton:pressed {{ background: {t['accent_soft']}; }}
-QPushButton:disabled {{ color: {t['faint']}; background: {t['sunk']}; }}
+QPushButton:hover {{ background: {t["hover"]}; border: 1px solid {t["accent"]}; }}
+QPushButton:pressed {{ background: {t["accent_soft"]}; }}
+QPushButton:disabled {{ color: {t["faint"]}; background: {t["sunk"]}; }}
 QPushButton#primaryButton {{
-    background: {t['accent']};
-    border: 1px solid {t['accent']};
+    background: {t["accent"]};
+    border: 1px solid {t["accent"]};
     color: #08201d;
     font-weight: 600;
 }}
 QPushButton#primaryButton:hover {{
-    background: {t['accent_ink']};
-    border: 1px solid {t['accent_ink']};
+    background: {t["accent_ink"]};
+    border: 1px solid {t["accent_ink"]};
 }}
 
 /* ==== versions list: card-like rows, current outlined in teal ==== */
 QListWidget {{
-    background: {t['sunk']};
-    border: 1px solid {t['line']};
+    background: {t["sunk"]};
+    border: 1px solid {t["line"]};
     border-radius: 8px;
     padding: 4px;
     outline: none;
 }}
 QListWidget::item {{
-    background: {t['panel']};
-    border: 1px solid {t['line']};
+    background: {t["panel"]};
+    border: 1px solid {t["line"]};
     border-radius: 7px;
     padding: 7px 9px;
     margin: 3px 2px;
-    color: {t['muted']};
+    color: {t["muted"]};
 }}
-QListWidget::item:hover {{ border: 1px solid {t['faint']}; }}
+QListWidget::item:hover {{ border: 1px solid {t["faint"]}; }}
 QListWidget::item:selected {{
-    background: {t['accent_soft']};
-    border: 1px solid {t['accent']};
-    color: {t['accent_ink']};
+    background: {t["accent_soft"]};
+    border: 1px solid {t["accent"]};
+    color: {t["accent_ink"]};
 }}
 
 /* ==== canvas + status bar ==== */
-QGraphicsView {{ background: {t['canvas']}; border: none; }}
+QGraphicsView {{ background: {t["canvas"]}; border: none; }}
 QStatusBar {{
-    background: {t['sunk']};
-    border-top: 1px solid {t['line']};
-    color: {t['muted']};
+    background: {t["sunk"]};
+    border-top: 1px solid {t["line"]};
+    color: {t["muted"]};
     font-family: {_MONO};
     font-size: 11.5px;
 }}
 QStatusBar::item {{ border: none; }}
-QStatusBar QLabel {{ padding: 2px 10px; color: {t['muted']}; }}
+QStatusBar QLabel {{ padding: 2px 10px; color: {t["muted"]}; }}
+"""
+
+
+def mode_accent_qss(accent: str) -> str:
+    """An small additive QSS override so "accent-following" controls track
+    the CURRENT MODE's color rather than the fixed theme accent.
+
+    Appended after the base theme stylesheet (see `MainWindow._apply_mode`):
+    slider handles/fill, checked checkboxes, and the checked mode-switch
+    segment all repaint in `accent` -- purely cosmetic, no behavior change.
+    """
+    return f"""
+QSlider::sub-page:horizontal {{ background: {accent}; }}
+QSlider::handle:horizontal {{ background: {accent}; }}
+QCheckBox::indicator:checked {{ background: {accent}; border: 1px solid {accent}; }}
 """
 
 
@@ -339,4 +355,13 @@ def canvas_colors(name: str) -> tuple[str, str]:
     return t["canvas"], t["grid"]
 
 
-__all__ = ["THEMES", "DARK", "LIGHT", "SELECT_TEAL", "build_qss", "qss_for", "canvas_colors"]
+__all__ = [
+    "THEMES",
+    "DARK",
+    "LIGHT",
+    "SELECT_TEAL",
+    "build_qss",
+    "qss_for",
+    "canvas_colors",
+    "mode_accent_qss",
+]

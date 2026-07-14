@@ -1,9 +1,10 @@
 """Headless tests for the overhauled desktop editor UI.
 
-Covers the UI-only changes: the single LEFT dock of collapsible sections (no
-right Options dock), the folding behavior, the moved-out Structure & Sequence
-inputs applied via Draw, the pre-filled demo sequence (letters on launch),
-VARNA-style residue numbering, and that the render-type combo carries its full
+Covers the UI-only changes: the single LEFT dock swapping THREE mode pages
+(Stylize/Arrange/Build) via a `QStackedWidget` (no right Options dock), the
+folding behavior, the Structure & Sequence inputs (now on Build) applied via
+Draw, the pre-filled demo sequence (letters on launch), VARNA-style residue
+numbering (now on Stylize), and that the render-type combo carries its full
 item text (the cutoff fix). All run under ``QT_QPA_PLATFORM=offscreen``.
 """
 
@@ -21,14 +22,27 @@ from rna_draw.gui.desktop.app import build_app  # noqa: E402
 from rna_draw.gui.desktop.collapsible import CollapsibleSection  # noqa: E402
 from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel  # noqa: E402
 
-_SECTION_TITLES = [
-    "Structure & Sequence",
-    "Nucleotides",
-    "Connectors",
-    "Colors / scheme",
-    "Canvas",
-    "Editing",
-]
+# title -> the window attribute holding the panel it now lives on, post-shell.
+_SECTION_PANELS = {
+    "Render style": "_stylize_panel",
+    "Nucleotides": "_stylize_panel",
+    "Letters": "_stylize_panel",
+    "Color scheme": "_stylize_panel",
+    "Base-pair style": "_stylize_panel",
+    "Backbone": "_stylize_panel",
+    "Canvas": "_stylize_panel",
+    "Numbering": "_stylize_panel",
+    "Selection styling": "_stylize_panel",  # D3: styling lives in Stylize
+    "Selection scope": "_arrange_panel",
+    "Editing": "_arrange_panel",
+    "Versions": "_arrange_panel",
+    "Structure & Sequence": "_build_panel",
+}
+
+
+def _section(win, title: str):
+    panel = getattr(win, _SECTION_PANELS[title])
+    return panel.section(title)
 
 
 @pytest.fixture
@@ -53,24 +67,31 @@ def test_single_left_dock_no_right_options_dock(win):
 
 
 def test_all_sections_present(win):
-    for title in _SECTION_TITLES:
-        sec = win._panel.section(title)
+    for title in _SECTION_PANELS:
+        sec = _section(win, title)
         assert isinstance(sec, CollapsibleSection), f"missing section {title!r}"
 
 
 def test_default_fold_state(win):
-    # Structure & Sequence + Nucleotides open; the rest folded
-    assert win._panel.section("Structure & Sequence").is_expanded() is True
-    assert win._panel.section("Nucleotides").is_expanded() is True
-    for title in ("Connectors", "Colors / scheme", "Canvas", "Editing"):
-        assert win._panel.section(title).is_expanded() is False
+    # Structure & Sequence (Build), Render style/Nucleotides (Stylize), and
+    # Selection scope (Arrange) open by default; the rest start folded.
+    open_by_default = (
+        "Structure & Sequence",
+        "Render style",
+        "Nucleotides",
+        "Selection scope",
+    )
+    for title in open_by_default:
+        assert _section(win, title).is_expanded() is True
+    for title in set(_SECTION_PANELS) - set(open_by_default):
+        assert _section(win, title).is_expanded() is False
 
 
 # -- (2) folding hides/shows content ----------------------------------------
 
 
 def test_collapsible_toggles_content_visibility(win):
-    sec = win._panel.section("Nucleotides")
+    sec = win._stylize_panel.section("Nucleotides")
     content = sec.content_widget()
     assert sec.is_expanded() is True
     assert content.isHidden() is False
@@ -82,9 +103,9 @@ def test_collapsible_toggles_content_visibility(win):
 
 
 def test_multiple_sections_open_at_once(win):
-    win._panel.section("Connectors").set_expanded(True)
-    assert win._panel.section("Nucleotides").is_expanded() is True
-    assert win._panel.section("Connectors").is_expanded() is True
+    win._stylize_panel.section("Letters").set_expanded(True)
+    assert win._stylize_panel.section("Nucleotides").is_expanded() is True
+    assert win._stylize_panel.section("Letters").is_expanded() is True
 
 
 # -- (2b) structure + sequence moved out of the toolbar, applied via Draw ----

@@ -57,14 +57,8 @@ def _mouse(view, kind, scene_pt, buttons=QtCore.Qt.MouseButton.LeftButton):
         "move": QtCore.QEvent.Type.MouseMove,
         "release": QtCore.QEvent.Type.MouseButtonRelease,
     }[kind]
-    btn = (
-        QtCore.Qt.MouseButton.LeftButton
-        if kind != "move"
-        else QtCore.Qt.MouseButton.NoButton
-    )
-    ev = QtGui.QMouseEvent(
-        type_, vpt, btn, buttons, QtCore.Qt.KeyboardModifier.NoModifier
-    )
+    btn = QtCore.Qt.MouseButton.LeftButton if kind != "move" else QtCore.Qt.MouseButton.NoButton
+    ev = QtGui.QMouseEvent(type_, vpt, btn, buttons, QtCore.Qt.KeyboardModifier.NoModifier)
     getattr(view, f"mouse{kind.capitalize()}Event")(ev)
 
 
@@ -83,7 +77,8 @@ def _rotated_about(pt, pivot_scene, angle):
 
 def test_drag_rotates_helix_and_records_one_undo(win):
     view, model = win._view, win._model
-    assert win._options_panel.options().mode == "move"
+    # Arrange (D1's default landing mode) arms drag-to-rotate.
+    assert win._options_panel.options().allow_rotate is True
     assert model.can_undo() is False
 
     grab = _scene_pt(view, _GRAB_NT)
@@ -104,8 +99,11 @@ def test_drag_rotates_helix_and_records_one_undo(win):
     assert view._rotate_pushed is True
     assert model.can_undo() is True  # exactly one entry, pushed on first move
     after = list(zip(model._x, model._y))
-    moved = [i for i in range(model._sel_start, model._sel_end + 1)
-             if (model._x[i], model._y[i]) != before[i]]
+    moved = [
+        i
+        for i in range(model._sel_start, model._sel_end + 1)
+        if (model._x[i], model._y[i]) != before[i]
+    ]
     assert moved, "selected helix did not move on drag"
 
     # A further move must NOT add a second undo entry (one gesture = one entry).

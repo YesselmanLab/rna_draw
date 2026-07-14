@@ -160,7 +160,7 @@ def test_window_has_file_menu_and_versions_section():
     try:
         menu_titles = [m.title() for m in win.menuBar().findChildren(PySide6.QtWidgets.QMenu)]
         assert "&File" in menu_titles
-        section = win._panel.section("Versions")
+        section = win._arrange_panel.section("Versions")
         assert isinstance(section, CollapsibleSection)
     finally:
         win.close()

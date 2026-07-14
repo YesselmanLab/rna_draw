@@ -31,14 +31,23 @@ class EditorOptions:
             drag settles). Default ON.
         snap_back_on_overlap: Reserved -- revert a move that overlaps.
             Default OFF (placeholder; not yet wired into the move logic).
-        mode: Interaction mode governing how clicks/drags are read.
-            ``"move"`` (default) = arrange: click selects a helix (highlighted
-            teal), then dragging it rotates it about its junction. ``"select"``
-            = inspect: click selects at ``granularity``; a residue can be
-            dragged. (``"edit"`` reserved.)
-        granularity: What a click selects in ``"select"`` mode:
-            ``"residue"`` | ``"helix"`` (default) | ``"motif"``. Ignored in
-            ``"move"`` mode (which always selects a helix).
+        mode: LEGACY interaction-mode string, kept for back-compat (a few
+            older tests read it) but no longer consulted by the view -- the
+            three-mode shell (`modes.EditorMode`) now drives interaction
+            entirely through the four flags below.
+        granularity: What a click selects: ``"residue"`` | ``"helix"``
+            (default) | ``"motif"``. Fed by the Arrange panel's "Selection
+            scope" combo; Stylize/Build select at whichever granularity
+            Arrange last used (D5).
+        allow_rotate: Whether grabbing a selected helix arms drag-to-rotate
+            about its junction pivot.
+        allow_box_select: Whether an empty-space drag starts a marquee
+            (box-select).
+        allow_residue_drag: Whether a residue-granularity click arms a
+            free-form drag.
+        select_for_style_only: When True, a click only ever selects (for
+            styling) and must never arm a geometry gesture, even if a
+            residue resolves.
     """
 
     highlight_overlaps: bool = False
@@ -46,6 +55,10 @@ class EditorOptions:
     snap_back_on_overlap: bool = False
     mode: str = "move"
     granularity: str = "helix"
+    allow_rotate: bool = True
+    allow_box_select: bool = True
+    allow_residue_drag: bool = True
+    select_for_style_only: bool = False
 
 
 class OptionsPanel(QtWidgets.QWidget):

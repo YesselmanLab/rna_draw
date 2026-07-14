@@ -1,11 +1,11 @@
-"""`MainWindow`: toolbar + graphics view + one folding LEFT control panel.
+"""`MainWindow`: toolbar + graphics view + one swapping LEFT control panel.
 
 The window is a thin shell: it owns an `EditorModel`, hands it to the
 `RnaGraphicsView`, and reflects the never-silent verdict in the status bar.
-All controls live in a single LEFT dock of collapsible sections (Structure &
-Sequence, Nucleotides, Connectors, Colors / scheme, Canvas, Editing) built on
-`StylePanel` + injected sections -- there is no separate right Options dock.
-The persistent hint keeps the core interaction discoverable at all times.
+The single LEFT dock hosts a `QStackedWidget` of three mode PAGES -- Stylize
+(`StylePanel`), Arrange (`ArrangePanel`), Build (`BuildPanel`) -- swapped by
+the top-toolbar `ModeSwitch`; there is no separate right Options dock. The
+persistent hint keeps the core interaction discoverable at all times.
 """
 
 from __future__ import annotations
@@ -19,15 +19,17 @@ from rna_draw.document import Document
 from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel
 from rna_draw.io_formats import OPEN_FILTER, parse_structure_file
 
+from .arrange_panel import ArrangePanel
+from .build_panel import BuildPanel
 from .collapsible import CollapsibleSection
 from .floating_selection import FloatingSelectionPanel
-from .options_panel import OptionsPanel
+from .mode_switch import ModeSwitch
+from .modes import MODE_META, MODE_ORDER, EditorMode, ModeController, ModeMeta
 from .scene_view import RnaGraphicsView
-from .style_panel import ColorButton, StylePanel
+from .selection_styling import SelectionStylingSection
+from .style_panel import StylePanel
 from .svg_export import export_scene_svg
-from .theme import qss_for
-
-HINT = "Click a helix to select it, then drag it to rotate about its junction."
+from .theme import mode_accent_qss, qss_for
 
 
 class _LayoutWorker(QtCore.QObject):
@@ -101,6 +103,10 @@ class MainWindow(QtWidgets.QMainWindow):
         # Active chrome theme ("dark" default -- the mockup's default). Applied
         # via `set_theme`, which also pushes canvas/grid colors to the view.
         self._theme_name = "dark"
+        # The three-mode shell: which mode is CURRENT (default ARRANGE, D1).
+        # Built before `_build_toolbar` so the switch can show it immediately;
+        # wired to the mode PAGES once `_build_left_panel` creates them.
+        self._mode_controller = ModeController()
 
         self._view = RnaGraphicsView()
         self.setCentralWidget(self._view)
@@ -111,12 +117,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._build_file_menu()
         self._build_edit_menu()
         self._build_left_panel()
-        self._build_mode_toolbar()
+        self._wire_mode_controller()
         self._build_statusbar()
         self._build_floating_panel()
-
-        # hand the view its initial behavior options (highlighting OFF by default)
-        self._view.set_options(self._options_panel.options())
 
         self.load_ss(ss, seq)
 
@@ -128,6 +131,7 @@ class MainWindow(QtWidgets.QMainWindow):
         bar.setIconSize(QtCore.QSize(16, 16))
         self.addToolBar(bar)
         self._toolbar = bar
+        self._mount_mode_switch(bar)
 
         open_act = QtGui.QAction("Open", self)
         open_act.setToolTip(
@@ -188,6 +192,51 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage(
                 "Select a residue, helix, or motif first to zoom to it.", 3000
             )
+
+    def _mount_mode_switch(self, bar: QtWidgets.QToolBar) -> None:
+        """Mount the Stylize/Arrange/Build switch near the toolbar's start.
+
+        Built here (before the mode pages exist) so it is visible immediately;
+        `_wire_mode_controller` connects it once the pages + `ModeController`
+        are ready.
+        """
+        self._mode_switch = ModeSwitch()
+        self._mode_switch.set_mode(self._mode_controller.current)
+        bar.addWidget(self._mode_switch)
+        bar.addSeparator()
+
+    def _wire_mode_controller(self) -> None:
+        """Connect the switch <-> controller <-> `_apply_mode`, then apply D1."""
+        self._mode_switch.modeSelected.connect(self._mode_controller.set_mode)
+        self._mode_controller.modeChanged.connect(self._apply_mode)
+        self._apply_mode(self._mode_controller.current)
+
+    def _apply_mode(self, mode: EditorMode) -> None:
+        """Push `mode`'s interaction spec + panel page + switch sync (D1-D6)."""
+        meta = MODE_META[mode]
+        opts = self._options_panel.options()
+        opts.allow_rotate = meta.allow_rotate
+        opts.allow_box_select = meta.allow_box_select
+        opts.allow_residue_drag = meta.allow_residue_drag
+        opts.select_for_style_only = meta.select_for_style_only
+        opts.granularity = self._arrange_panel.granularity()
+        self._view.set_options(opts)
+        self._stack.setCurrentIndex(MODE_ORDER.index(mode))
+        self._mode_switch.set_mode(mode)
+        self._update_dock_header(meta)
+        if hasattr(self, "_mode_status_lbl"):
+            self._update_mode_status_label(meta)
+        if hasattr(self, "_hint_label"):
+            # The persistent hint must describe only what THIS mode allows --
+            # Stylize's click is select-for-style, so it must not say "drag to
+            # rotate". Tinted in the mode's accent like the rest of the chrome.
+            self._hint_label.setText(meta.hint)
+            self._hint_label.setStyleSheet(f"color: {meta.accent};")
+        if mode is EditorMode.STYLIZE and hasattr(self, "_sel_readout"):
+            # D3: the selection survives the switch -- refresh the (possibly
+            # stale) styling readout/enablement for the newly-shown page.
+            self._update_selection_styling()
+        self.set_theme(self._theme_name)  # re-tint accent-following controls
 
     def _build_file_menu(self) -> None:
         """The File menu: Open / Save / Save As over the `.rnadoc` document layer."""
@@ -265,73 +314,31 @@ class MainWindow(QtWidgets.QMainWindow):
         self._toolbar.addAction(self._undo_act)
         self._toolbar.addAction(self._redo_act)
 
-    def _build_mode_toolbar(self) -> None:
-        """The interaction-mode bar (Move / Select / Edit) + granularity combo.
-
-        The active mode governs how clicks/drags are read in the view (see
-        `RnaGraphicsView._select_at`). Move (default) preserves the current
-        click-a-helix-then-rotate behavior; Select selects at the chosen
-        granularity for inspection (and lets a single residue be dragged). Edit
-        is a disabled placeholder so the bar is visibly extensible.
-        """
-        bar = QtWidgets.QToolBar("Mode")
-        bar.setObjectName("modeToolbar")
-        bar.setMovable(False)
-        self.addToolBar(bar)
-
-        self._mode_group = QtGui.QActionGroup(self)
-        self._mode_group.setExclusive(True)
-
-        self._move_act = QtGui.QAction("Rotate", self)
-        self._move_act.setCheckable(True)
-        self._move_act.setChecked(True)
-        self._move_act.setToolTip("Rotate: click a helix to select it, then drag it to rotate about its junction")
-        self._move_act.triggered.connect(lambda: self._set_mode("move"))
-
-        self._select_act = QtGui.QAction("Select", self)
-        self._select_act.setCheckable(True)
-        self._select_act.setToolTip(
-            "Inspect: click selects at the chosen granularity; drag a residue to move it"
-        )
-        self._select_act.triggered.connect(lambda: self._set_mode("select"))
-
-        self._edit_act = QtGui.QAction("Edit", self)
-        self._edit_act.setCheckable(True)
-        self._edit_act.setEnabled(False)  # placeholder: future structure editing
-        self._edit_act.setToolTip("Structure editing (coming soon)")
-
-        for act in (self._move_act, self._select_act, self._edit_act):
-            self._mode_group.addAction(act)
-            bar.addAction(act)
-
-        bar.addSeparator()
-        bar.addWidget(QtWidgets.QLabel("Select: "))
-        self._gran_combo = QtWidgets.QComboBox()
-        self._gran_combo.addItems(["Residue", "Helix", "Motif"])
-        self._gran_combo.setCurrentText("Helix")  # default preserves current behavior
-        self._gran_combo.setToolTip("What a click selects in Select mode")
-        self._gran_combo.currentTextChanged.connect(self._on_granularity)
-        bar.addWidget(self._gran_combo)
-
-    def _set_mode(self, mode: str) -> None:
-        """Adopt an interaction mode and push it to the view (visual only)."""
-        opts = self._options_panel.options()
-        opts.mode = mode
-        self._view.set_options(opts)
-
-    def _on_granularity(self, text: str) -> None:
-        """Adopt a selection granularity and push it to the view (visual only)."""
-        opts = self._options_panel.options()
-        opts.granularity = text.strip().lower()
-        self._view.set_options(opts)
-
     def _build_left_panel(self) -> None:
-        """Build the single LEFT dock: StylePanel with injected top/bottom sections."""
-        self._panel = StylePanel()
-        self._build_structure_section()  # -> top of the panel
-        self._build_selection_styling_section()  # -> bottom of the panel
-        self._build_versions_section()  # -> bottom of the panel
-        self._build_editing_section()  # -> bottom of the panel
+        """Build the LEFT dock: a header row + a `QStackedWidget` of 3 pages.
+
+        One `QDockWidget` holds a header (mode dot + name + role, see
+        `_build_dock_header`) above a stack of the Stylize/Arrange/Build
+        pages (`MODE_ORDER`) -- `_apply_mode` swaps `stack.currentIndex`.
+        """
+        self._build_stylize_page()
+        self._build_arrange_page()
+        self._build_build_page()
+        self._stack = QtWidgets.QStackedWidget()
+        pages = {
+            EditorMode.STYLIZE: self._panel,
+            EditorMode.ARRANGE: self._arrange_panel,
+            EditorMode.BUILD: self._build_panel,
+        }
+        for mode in MODE_ORDER:
+            self._stack.addWidget(pages[mode])
+
+        container = QtWidgets.QWidget()
+        col = QtWidgets.QVBoxLayout(container)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        col.addWidget(self._build_dock_header())
+        col.addWidget(self._stack, 1)
 
         self._dock = QtWidgets.QDockWidget("Controls", self)
         self._dock.setObjectName("controlsDock")
@@ -339,75 +346,90 @@ class MainWindow(QtWidgets.QMainWindow):
             QtCore.Qt.DockWidgetArea.LeftDockWidgetArea
             | QtCore.Qt.DockWidgetArea.RightDockWidgetArea
         )
-        self._dock.setWidget(self._panel)
+        self._dock.setWidget(container)
         # A comfortable min width so combos ("res_type"/"paired") never clip.
         self._dock.setMinimumWidth(300)
         self.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self._dock)
-
-        self._panel.visualChanged.connect(self._on_style_visual)
-        self._panel.relayoutRequested.connect(self._on_style_relayout)
-        self._options_panel.optionsChanged.connect(self._on_options_changed)
-        self._dock.visibilityChanged.connect(
-            lambda vis: self._toggle_panel_act.setChecked(vis)
-        )
+        self._dock.visibilityChanged.connect(lambda vis: self._toggle_panel_act.setChecked(vis))
 
         self._view_menu = self.menuBar().addMenu("&View")
         self._view_menu.addAction(self._dock.toggleViewAction())
         self._view_menu.addSeparator()
         self._view_menu.addAction(self._theme_act)
 
-    def _build_structure_section(self) -> None:
-        """VARNA-style Structure + Sequence on separate lines + a Draw button."""
-        section = CollapsibleSection("Structure & Sequence", expanded=True)
-        form = QtWidgets.QFormLayout()
-        form.setLabelAlignment(QtCore.Qt.AlignmentFlag.AlignRight)
-        form.setFieldGrowthPolicy(
-            QtWidgets.QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow
-        )
-        form.setContentsMargins(6, 4, 6, 8)
-        form.setSpacing(6)
+    def _build_dock_header(self) -> QtWidgets.QWidget:
+        """A small header row above the pages: mode dot + name + role label."""
+        header = QtWidgets.QWidget()
+        header.setObjectName("modeHeader")
+        row = QtWidgets.QHBoxLayout(header)
+        row.setContentsMargins(14, 11, 14, 11)
+        row.setSpacing(8)
+        self._mode_dot = QtWidgets.QLabel()
+        self._mode_dot.setFixedSize(9, 9)
+        self._mode_name_lbl = QtWidgets.QLabel()
+        name_font = QtGui.QFont(self._mode_name_lbl.font())
+        name_font.setPointSizeF(name_font.pointSizeF() * 1.04)
+        name_font.setWeight(QtGui.QFont.Weight.Bold)
+        self._mode_name_lbl.setFont(name_font)
+        self._mode_role_lbl = QtWidgets.QLabel()
+        self._mode_role_lbl.setStyleSheet("color:#6b756f; font-size:10px; letter-spacing:1px;")
+        row.addWidget(self._mode_dot)
+        row.addWidget(self._mode_name_lbl)
+        row.addStretch(1)
+        row.addWidget(self._mode_role_lbl)
+        return header
 
-        self._ss_edit = QtWidgets.QLineEdit()
-        self._ss_edit.setPlaceholderText("Dot-bracket, e.g. ((((....))))")
-        self._ss_edit.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed
-        )
-        self._ss_edit.returnPressed.connect(self._draw_from_edit)
-        form.addRow("Structure:", self._ss_edit)
+    def _update_dock_header(self, meta: ModeMeta) -> None:
+        """Refresh the dock header's dot/name/role for the CURRENT mode."""
+        self._mode_dot.setStyleSheet(f"background:{meta.accent}; border-radius:4px;")
+        self._mode_name_lbl.setText(meta.title)
+        self._mode_role_lbl.setText(meta.role.upper())
 
-        self._seq_edit = QtWidgets.QLineEdit()
-        self._seq_edit.setPlaceholderText("Optional sequence, e.g. GGGG....CCCC")
-        self._seq_edit.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed
-        )
-        self._seq_edit.returnPressed.connect(self._draw_from_edit)
-        form.addRow("Sequence:", self._seq_edit)
+    def _build_stylize_page(self) -> None:
+        """The Stylize page: the existing `StylePanel` + injected sections.
 
-        draw_btn = QtWidgets.QPushButton("Draw")
-        draw_btn.setToolTip("Lay out and draw the structure with its sequence letters")
-        # The button lays out on a background thread so a large structure never
-        # freezes the window; the returnPressed path stays synchronous (quick
-        # edits + headless tests).
-        draw_btn.clicked.connect(lambda: self._draw_from_edit(threaded=True))
-        form.addRow("", draw_btn)
-        self._draw_btn = draw_btn
+        D3: selection STYLING (color/highlight) lives here, not Arrange, so
+        the flow "select in Arrange -> switch to Stylize -> color it" works
+        without the selection ever being cleared on a mode switch.
+        """
+        self._panel = StylePanel()
+        self._stylize_panel = self._panel
+        self._build_selection_styling_section()
+        self._build_numbering_section()
+        self._panel.visualChanged.connect(self._on_style_visual)
+        self._panel.relayoutRequested.connect(self._on_style_relayout)
 
-        section.set_content_layout(form)
-        self._panel.add_section_top(section)
+    def _build_arrange_page(self) -> None:
+        """The Arrange page: selection scope, editing toggles, versions."""
+        self._arrange_panel = ArrangePanel()
+        self._options_panel = self._arrange_panel.options_panel
+        self._gran_combo = self._arrange_panel.gran_combo
+        self._versions_list = self._arrange_panel.versions_list
+        self._options_panel.optionsChanged.connect(self._on_options_changed)
+        self._arrange_panel.granularityChanged.connect(self._on_granularity)
+        self._arrange_panel.snapshot_btn.clicked.connect(self._take_snapshot)
+        self._arrange_panel.versions_list.itemDoubleClicked.connect(self._restore_version_item)
+        self._arrange_panel.restore_btn.clicked.connect(self._restore_selected_version)
 
-    def _build_editing_section(self) -> None:
-        """Editing behavior toggles (folded in from the old right dock) + numbering."""
-        section = CollapsibleSection("Editing", expanded=False)
-        col = QtWidgets.QVBoxLayout()
-        col.setContentsMargins(6, 4, 6, 8)
-        col.setSpacing(6)
+    def _build_build_page(self) -> None:
+        """The Build page: the real Structure & Sequence input + stubs."""
+        self._build_panel = BuildPanel()
+        self._ss_edit = self._build_panel.ss_edit
+        self._seq_edit = self._build_panel.seq_edit
+        self._draw_btn = self._build_panel.draw_btn
+        self._build_panel.drawRequested.connect(self._draw_from_edit)
 
-        self._options_panel = OptionsPanel()
-        col.addWidget(self._options_panel)
+    def _on_granularity(self, text: str) -> None:
+        """Adopt a selection granularity and push it to the view (visual only)."""
+        opts = self._options_panel.options()
+        opts.granularity = text.strip().lower()
+        self._view.set_options(opts)
 
-        # Residue-numbering controls (drive the model's scene numbers).
-        num_row = QtWidgets.QWidget()
-        num_lay = QtWidgets.QHBoxLayout(num_row)
+    def _build_numbering_section(self) -> None:
+        """VARNA-style residue numbering controls (drive the model's scene numbers)."""
+        section = CollapsibleSection("Numbering", expanded=False)
+        row = QtWidgets.QWidget()
+        num_lay = QtWidgets.QHBoxLayout(row)
         num_lay.setContentsMargins(0, 0, 0, 0)
         num_lay.setSpacing(6)
         self._numbers_cb = QtWidgets.QCheckBox("Show residue numbers")
@@ -422,90 +444,41 @@ class MainWindow(QtWidgets.QMainWindow):
         self._number_interval_sp.valueChanged.connect(self._on_numbering_changed)
         num_lay.addWidget(self._number_interval_sp)
         num_lay.addWidget(QtWidgets.QLabel("nt"))
-        col.addWidget(num_row)
-
+        col = QtWidgets.QVBoxLayout()
+        col.setContentsMargins(6, 4, 6, 8)
+        col.addWidget(row)
         section.set_content_layout(col)
         self._panel.add_section_bottom(section)
 
     def _build_selection_styling_section(self) -> None:
         """Per-region styling: recolor the selection or add a highlight halo.
 
-        Enabled only when a selection exists (any granularity). "Color
-        selection" applies a per-nt color override (wins over the scheme);
-        "Highlight selection" adds a persistent translucent halo. Both are
-        purely visual -- no geometry moves, so the never-silent contract is
-        untouched. Wired live: apply -> model update -> canvas rebuild.
+        Enabled only when a selection exists (any granularity). Purely
+        visual -- no geometry moves, so the never-silent contract is
+        untouched. The widgets live in `SelectionStylingSection`; this just
+        wires its signals to the model-mutating handlers below.
         """
+        self._selstyle = SelectionStylingSection()
+        self._sel_readout = self._selstyle.readout
+        self._sel_apply_widgets = self._selstyle.apply_widgets
+        self._sel_color_btn = self._selstyle.color_btn
+        self._sel_highlight_btn = self._selstyle.highlight_btn
+        self._selstyle.colorRequested.connect(self._apply_selection_color)
+        self._selstyle.highlightRequested.connect(self._apply_selection_highlight)
+        self._selstyle.clearColorRequested.connect(self._on_clear_color)
+        self._selstyle.clearHighlightsRequested.connect(self._on_clear_highlights)
+
         section = CollapsibleSection("Selection styling", expanded=False)
-        col = QtWidgets.QVBoxLayout()
-        col.setContentsMargins(6, 4, 6, 8)
-        col.setSpacing(6)
-
-        self._sel_readout = QtWidgets.QLabel("No selection")
-        self._sel_readout.setStyleSheet("color:#7a828d; font-style:italic;")
-        col.addWidget(self._sel_readout)
-
-        # Recolor row: swatch + apply button.
-        color_row = QtWidgets.QWidget()
-        color_lay = QtWidgets.QHBoxLayout(color_row)
-        color_lay.setContentsMargins(0, 0, 0, 0)
-        color_lay.setSpacing(6)
-        self._sel_color_btn = ColorButton("#e5484d")
-        self._sel_color_btn.setToolTip("Color to paint the selected nucleotides")
-        color_apply = QtWidgets.QPushButton("Color selection")
-        color_apply.setToolTip("Recolor the selected nucleotides (overrides the scheme)")
-        color_apply.clicked.connect(self._on_color_selection)
-        color_lay.addWidget(self._sel_color_btn)
-        color_lay.addWidget(color_apply, 1)
-        col.addWidget(color_row)
-
-        # Highlight row: swatch + apply button.
-        hl_row = QtWidgets.QWidget()
-        hl_lay = QtWidgets.QHBoxLayout(hl_row)
-        hl_lay.setContentsMargins(0, 0, 0, 0)
-        hl_lay.setSpacing(6)
-        self._sel_highlight_btn = ColorButton("#ffd300")
-        self._sel_highlight_btn.setToolTip("Halo color for the highlighted region")
-        hl_apply = QtWidgets.QPushButton("Highlight selection")
-        hl_apply.setToolTip("Add a persistent translucent halo over the selected region")
-        hl_apply.clicked.connect(self._on_highlight_selection)
-        hl_lay.addWidget(self._sel_highlight_btn)
-        hl_lay.addWidget(hl_apply, 1)
-        col.addWidget(hl_row)
-
-        # Clear buttons.
-        clear_row = QtWidgets.QWidget()
-        clear_lay = QtWidgets.QHBoxLayout(clear_row)
-        clear_lay.setContentsMargins(0, 0, 0, 0)
-        clear_lay.setSpacing(6)
-        clear_color = QtWidgets.QPushButton("Clear color")
-        clear_color.setToolTip("Revert the selected nucleotides to the scheme color")
-        clear_color.clicked.connect(self._on_clear_color)
-        clear_hl = QtWidgets.QPushButton("Clear highlights")
-        clear_hl.setToolTip("Remove every highlight halo")
-        clear_hl.clicked.connect(self._on_clear_highlights)
-        clear_lay.addWidget(clear_color)
-        clear_lay.addWidget(clear_hl)
-        col.addWidget(clear_row)
-
-        # Widgets that only make sense with a live selection.
-        self._sel_apply_widgets = [color_apply, hl_apply, clear_color]
-
-        section.set_content_layout(col)
+        section.add_widget(self._selstyle)
         self._panel.add_section_bottom(section)
         self._update_selection_styling()
 
     def _update_selection_styling(self) -> None:
         """Refresh the Selection-styling readout + enablement from the model."""
         has_sel = bool(self._model is not None and self._model.sel_indices)
-        for w in getattr(self, "_sel_apply_widgets", []):
-            w.setEnabled(has_sel)
-        if has_sel:
-            n = len(self._model.sel_indices)
-            kind = self._model.sel_kind or "selection"
-            self._sel_readout.setText(f"{n} nt selected ({kind})")
-        else:
-            self._sel_readout.setText("No selection")
+        n = len(self._model.sel_indices) if has_sel else 0
+        kind = (self._model.sel_kind or "selection") if has_sel else ""
+        self._selstyle.refresh(has_sel, n, kind)
 
     def _apply_selection_color(self, hex_color: str) -> None:
         """Recolor the selection (push_undo + model + restyle). Undoable, visual.
@@ -565,36 +538,6 @@ class MainWindow(QtWidgets.QMainWindow):
         self._view.restyle()
         self._sync_edit_actions()
 
-    def _build_versions_section(self) -> None:
-        """The 'Versions' section: snapshot the current state + restore snapshots.
-
-        Each snapshot is a full `Document` (coords + style), held in memory and
-        round-tripped into a saved file's `extra["versions"]`. Restoring one
-        re-runs the never-silent gate (via `EditorModel.from_document`).
-        """
-        section = CollapsibleSection("Versions", expanded=False)
-        col = QtWidgets.QVBoxLayout()
-        col.setContentsMargins(6, 4, 6, 8)
-        col.setSpacing(6)
-
-        snap_btn = QtWidgets.QPushButton("＋ Snapshot current")
-        snap_btn.setObjectName("primaryButton")  # teal-filled primary action
-        snap_btn.setToolTip("Capture the current drawing as a version you can jump back to")
-        snap_btn.clicked.connect(self._take_snapshot)
-        col.addWidget(snap_btn)
-
-        self._versions_list = QtWidgets.QListWidget()
-        self._versions_list.setToolTip("Double-click a version to restore it")
-        self._versions_list.itemDoubleClicked.connect(self._restore_version_item)
-        col.addWidget(self._versions_list)
-
-        restore_btn = QtWidgets.QPushButton("Restore selected")
-        restore_btn.clicked.connect(self._restore_selected_version)
-        col.addWidget(restore_btn)
-
-        section.set_content_layout(col)
-        self._panel.add_section_bottom(section)
-
     def _toggle_panel_dock(self, on: bool) -> None:
         self._dock.setVisible(on)
 
@@ -611,11 +554,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self._theme_name = name
         app = QtWidgets.QApplication.instance()
         if app is not None:
-            app.setStyleSheet(qss_for(name))
+            accent = MODE_META[self._mode_controller.current].accent
+            app.setStyleSheet(qss_for(name) + mode_accent_qss(accent))
         self._view.set_theme(name)
-        # Restyle the floating popover so it matches the active theme.
+        # Restyle the floating popover + mode switch so they match the theme.
         if hasattr(self, "_floating"):
             self._floating.apply_theme(name)
+        if hasattr(self, "_mode_switch"):
+            self._mode_switch.apply_theme(name)
         # Keep the toggle in sync without re-triggering `_toggle_theme`.
         if hasattr(self, "_theme_act"):
             self._theme_act.blockSignals(True)
@@ -645,13 +591,25 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _build_statusbar(self) -> None:
         sb = self.statusBar()
+        # The mode chip + hint are seeded from the CURRENT mode (the status bar
+        # is built after `_apply_mode` has already run once), then kept in sync
+        # by `_apply_mode` on every switch.
+        meta = MODE_META[self._mode_controller.current]
+        self._mode_status_lbl = QtWidgets.QLabel("")
         self._engine_label = QtWidgets.QLabel("")
         self._overlap_label = QtWidgets.QLabel("")
-        self._hint_label = QtWidgets.QLabel(HINT)
-        self._hint_label.setStyleSheet("color: #1fb6a6;")
+        self._hint_label = QtWidgets.QLabel(meta.hint)
+        self._hint_label.setStyleSheet(f"color: {meta.accent};")
+        sb.addWidget(self._mode_status_lbl)
         sb.addWidget(self._engine_label)
         sb.addWidget(self._overlap_label)
         sb.addPermanentWidget(self._hint_label)
+        self._update_mode_status_label(MODE_META[self._mode_controller.current])
+
+    def _update_mode_status_label(self, meta: ModeMeta) -> None:
+        """Refresh the status bar's leading MODE NAME chip (bold, mode-colored)."""
+        self._mode_status_lbl.setText(meta.title)
+        self._mode_status_lbl.setStyleSheet(f"color:{meta.accent}; font-weight:700;")
 
     def _build_floating_panel(self) -> None:
         """A contextual popover floating over the canvas next to a selection.

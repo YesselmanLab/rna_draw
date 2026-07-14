@@ -101,4 +101,18 @@ class CollapsibleSection(QtWidgets.QWidget):
         self.toggled.emit(on)
 
 
-__all__ = ["CollapsibleSection"]
+def advanced_disclosure_label(accent: str, hint: str) -> QtWidgets.QLabel:
+    """An inert "▸ Advanced — ..." trailing disclosure hint for a mode page.
+
+    Purely a visual placeholder for a later phase (no advanced settings are
+    wired yet) -- SHELL ONLY. Shared by all three mode pages so each panel's
+    disclosure line reads consistently; only the glyph color (`accent`, that
+    page's mode color) and the hint text differ.
+    """
+    label = QtWidgets.QLabel(f'<span style="color:{accent};">▸</span> Advanced — {hint}')
+    label.setWordWrap(True)
+    label.setStyleSheet("color:#6b756f; font-size:11px; padding:6px 10px;")
+    return label
+
+
+__all__ = ["CollapsibleSection", "advanced_disclosure_label"]
