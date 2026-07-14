@@ -216,3 +216,73 @@ def test_letters_overlapping_glyph_keeps_its_own_color_and_gets_a_halo():
     texts = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsSimpleTextItem)]
     assert all(t.brush().color().rgb() != OVERLAP_RED.rgb() for t in texts)
     assert len(_halos(scene)) == 2
+
+
+# -- (e) a HIGHLIGHT is ONE merged region per group, not N discs -------------
+
+
+def _regions(scene: RnaScene) -> list[QtWidgets.QGraphicsPathItem]:
+    """Filled, stroked path items -- the merged highlight regions."""
+    return [
+        it
+        for it in scene.items()
+        if isinstance(it, QtWidgets.QGraphicsPathItem)
+        and it.brush().style() != QtCore.Qt.BrushStyle.NoBrush
+    ]
+
+
+def test_a_highlight_group_renders_as_one_merged_region():
+    """N highlighted residues must produce ONE region, not N translucent discs.
+
+    A highlight marks a REGION (a motif, a domain, a helix). Drawing a separate
+    disc per residue made a group read as a lumpy chain of beads with no edge --
+    the bug the user reported with a reference figure.
+    """
+    _model, data = _model_scene()
+    scene_obj = RnaScene()
+    data["highlights"] = [{"indices": [2, 3, 4, 5, 6], "color": "#7cc576"}]
+    scene_obj.build(data, selection=None)
+    regions = _regions(scene_obj)
+    assert len(regions) == 1  # ONE shape, not five
+
+
+def test_two_highlight_groups_stay_two_regions():
+    _model, data = _model_scene()
+    scene_obj = RnaScene()
+    data["highlights"] = [
+        {"indices": [2, 3, 4], "color": "#7cc576"},
+        {"indices": [8, 9, 10], "color": "#7fb2e5"},
+    ]
+    scene_obj.build(data, selection=None)
+    assert len(_regions(scene_obj)) == 2
+
+
+def test_the_region_is_outlined_and_sits_under_the_disks():
+    """It must have a visible edge, and never cover the residues it marks."""
+    _model, data = _model_scene()
+    scene_obj = RnaScene()
+    data["highlights"] = [{"indices": [2, 3, 4], "color": "#7cc576"}]
+    scene_obj.build(data, selection=None)
+    region = _regions(scene_obj)[0]
+    assert region.pen().style() != QtCore.Qt.PenStyle.NoPen  # has an outline
+    assert region.brush().color().alpha() < 255  # translucent
+    assert region.data(_NT_INDEX_KEY) is None  # never in the nt hit-test
+    disks = _disk_items(scene_obj)
+    assert region.zValue() < min(d.zValue() for d in disks)  # letters read on top
+
+
+def test_a_helix_highlight_does_not_bar_across_the_drawing():
+    """Two strands = two consecutive runs; they must not be joined by a bar.
+
+    A helix's indices are NOT one contiguous run. Sweeping a single spine
+    through all of them would draw a band straight across the middle of the
+    drawing between the two strands.
+    """
+    from rna_draw.gui.desktop.highlight import region_path
+
+    centers = {i: QtCore.QPointF(float(i * 20), 0.0) for i in range(4)}
+    centers.update({i: QtCore.QPointF(float((i - 10) * 20), 400.0) for i in range(10, 14)})
+    strands = [0, 1, 2, 3, 10, 11, 12, 13]
+    path = region_path(centers, strands, 10.0)
+    # the midpoint between the two far-apart strands must NOT be inside the region
+    assert not path.contains(QtCore.QPointF(30.0, 200.0))

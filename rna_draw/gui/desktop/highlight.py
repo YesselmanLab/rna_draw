@@ -100,6 +100,121 @@ __all__ = [
     "RING_GAP_FRAC",
     "RING_WIDTH_FRAC",
     "SELECT_TEAL",
+    "HIGHLIGHT_RADIUS_FRAC",
+    "add_highlight_region",
     "add_overlap_halo",
     "add_selection_ring",
+    "region_path",
 ]
+
+
+# -- persistent highlight REGION ---------------------------------------------
+#
+# A highlight marks a REGION (a motif, a domain, a helix) -- not a bag of
+# unrelated residues. Drawing one translucent disk per residue made a group read
+# as a lumpy chain of overlapping blobs with no outline; the region has to read
+# as ONE shape wrapping the whole group, with the letters sitting on top of it.
+# So the per-residue circles are UNITED into a single path, which naturally
+# follows the backbone and closes the gaps between consecutive residues.
+
+#: Region-circle radius as a fraction of node_r. Big enough that consecutive
+#: residues' circles overlap and fuse into one contour, rather than pinching
+#: into a chain of beads.
+HIGHLIGHT_RADIUS_FRAC = 1.75
+_HIGHLIGHT_MIN_RADIUS = 9.0
+_HIGHLIGHT_FILL_ALPHA = 78
+_HIGHLIGHT_EDGE_ALPHA = 210
+_HIGHLIGHT_EDGE_WIDTH_FRAC = 0.16
+_HIGHLIGHT_MIN_EDGE_WIDTH = 1.2
+#: Below the nucleotide disks (which sit at z >= 0) so the residues, their
+#: letters and their pair rungs all draw ON TOP of the region.
+_HIGHLIGHT_Z = -2.0
+
+
+def _consecutive_runs(indices: list[int]) -> list[list[int]]:
+    """Split sorted `indices` into runs of consecutive integers.
+
+    A highlight over a helix covers TWO strands, so its indices are not one
+    contiguous run -- each strand must be smoothed along its own backbone, and
+    the two must not be joined by a bar cutting across the drawing.
+    """
+    runs: list[list[int]] = []
+    for i in sorted(indices):
+        if runs and i == runs[-1][-1] + 1:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+    return runs
+
+
+def region_path(
+    centers: dict[int, QtCore.QPointF], indices: list[int], node_r: float
+) -> QtGui.QPainterPath:
+    """The merged region path for `indices` -- circles UNION smoothed backbone runs.
+
+    Circles alone pinch into a scalloped chain of beads (and can even leave
+    holes) because consecutive residues sit ~2*node_r apart. Sweeping a
+    round-capped stroke of the same width along each run of CONSECUTIVE indices
+    fills those pinches, giving the smooth motif contour a hand-drawn highlight
+    has. Non-consecutive indices (a helix's two strands, a scattered set) get
+    their own runs, so no bar is ever drawn across the middle of the drawing.
+    """
+    radius = max(node_r * HIGHLIGHT_RADIUS_FRAC, _HIGHLIGHT_MIN_RADIUS)
+    region = QtGui.QPainterPath()
+
+    def _merge(other: QtGui.QPainterPath) -> None:
+        nonlocal region
+        region = other if region.isEmpty() else region.united(other)
+
+    for run in _consecutive_runs(indices):
+        pts = [centers[i] for i in run if i in centers]
+        if not pts:
+            continue
+        for p in pts:
+            blob = QtGui.QPainterPath()
+            blob.addEllipse(p, radius, radius)
+            _merge(blob)
+        if len(pts) >= 2:  # sweep the backbone so the beads fuse smoothly
+            spine = QtGui.QPainterPath(pts[0])
+            for p in pts[1:]:
+                spine.lineTo(p)
+            stroker = QtGui.QPainterPathStroker()
+            stroker.setWidth(2 * radius)
+            stroker.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
+            stroker.setJoinStyle(QtCore.Qt.PenJoinStyle.RoundJoin)
+            _merge(stroker.createStroke(spine))
+    return region.simplified()
+
+
+def add_highlight_region(
+    scene: QtWidgets.QGraphicsScene,
+    centers: dict[int, QtCore.QPointF],
+    indices: list[int],
+    node_r: float,
+    color: QtGui.QColor,
+) -> QtWidgets.QGraphicsPathItem | None:
+    """Add ONE merged, outlined region enclosing `indices`; return the item.
+
+    Filled translucently and stroked in the same hue at higher alpha, so the
+    region has a definite edge (as in a published motif highlight). Sits BELOW
+    the disks, so residues and letters read on top of it.
+
+    Non-interactive: carries no nucleotide index, so it never enters the nt
+    hit-test. Returns None when nothing resolvable is highlighted.
+    """
+    region = region_path(centers, indices, node_r)
+    if region.isEmpty():
+        return None
+
+    fill = QtGui.QColor(color)
+    fill.setAlpha(_HIGHLIGHT_FILL_ALPHA)
+    edge = QtGui.QColor(color)
+    edge.setAlpha(_HIGHLIGHT_EDGE_ALPHA)
+    width = max(node_r * _HIGHLIGHT_EDGE_WIDTH_FRAC, _HIGHLIGHT_MIN_EDGE_WIDTH)
+
+    item = QtWidgets.QGraphicsPathItem(region)
+    item.setBrush(QtGui.QBrush(fill))
+    item.setPen(QtGui.QPen(edge, width, QtCore.Qt.PenStyle.SolidLine))
+    item.setZValue(_HIGHLIGHT_Z)
+    scene.addItem(item)
+    return item

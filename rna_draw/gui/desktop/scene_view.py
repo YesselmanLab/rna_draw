@@ -28,7 +28,13 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from rna_draw.gui.model import EditorModel, Selection
 
-from .highlight import OVERLAP_RED, SELECT_TEAL, add_overlap_halo, add_selection_ring
+from .highlight import (
+    OVERLAP_RED,
+    SELECT_TEAL,
+    add_highlight_region,
+    add_overlap_halo,
+    add_selection_ring,
+)
 from .marquee import Marquee
 from .options_panel import EditorOptions
 from .pair_symbols import Rung, RungStyle, draw_pair_symbol, nearest_pair
@@ -210,27 +216,18 @@ class RnaScene(QtWidgets.QGraphicsScene):
             ritem = self.addPath(rpath, QtGui.QPen(routed_col, routed_w, routed_style))
             ritem.setZValue(-4)
 
-        # Persistent highlight halos: a larger, semi-transparent disk behind
-        # each highlighted nucleotide (zvalue BELOW the opaque disks) so the
-        # region visibly "glows" as a ring around the letters without hiding
-        # them. Non-interactive (carries no nt index).
+        # Persistent highlights: ONE merged, outlined REGION per highlight group
+        # (drawn BELOW the disks, so residues/letters/rungs sit on top of it).
+        # A highlight marks a region -- a motif, a domain, a helix -- so it must
+        # read as a single shape wrapping the group. Drawing a separate
+        # translucent disk per residue (what this used to do) made a group look
+        # like a lumpy chain of beads with no edge.
         r = self._node_r
-        halo_r = r * 1.9
+        centers = {i: p for i, p in enumerate(pos)}
         for hl in scene.get("highlights", []):
             col = _color(hl.get("color", "#ffff00"), QtGui.QColor("#ffff00"))
-            col.setAlpha(90)
-            brush = QtGui.QBrush(col)
-            for idx in hl.get("indices", []):
-                if idx >= len(pos):
-                    continue
-                c = pos[idx]
-                halo = QtWidgets.QGraphicsEllipseItem(
-                    c.x() - halo_r, c.y() - halo_r, 2 * halo_r, 2 * halo_r
-                )
-                halo.setBrush(brush)
-                halo.setPen(QtGui.QPen(QtCore.Qt.PenStyle.NoPen))
-                halo.setZValue(-2)
-                self.addItem(halo)
+            idxs = [i for i in hl.get("indices", []) if 0 <= i < len(pos)]
+            add_highlight_region(self, centers, idxs, r, col)
 
         if render_style == "letters":
             # RFview-style: colored letters, a gapped backbone, and typed pair
