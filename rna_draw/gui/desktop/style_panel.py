@@ -23,6 +23,7 @@ prompt_and_export`, so format/scale/background stay in ONE place.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 
 from PySide6 import QtCore, QtWidgets
@@ -87,8 +88,14 @@ class StylePanel(StyleGroupsMixin, StyleSyncMixin, StyleWidgetsMixin, QtWidgets.
 
         Not a named-style pick (a file load or Reset), so the gallery's
         active tile is cleared.
+
+        Deep-copied so the panel owns a preset independent of the model's:
+        the panel edits its view dict in place, and that must not reach the
+        model until `_on_style_visual` calls `set_style` -- otherwise the
+        model mutates before `push_undo` snapshots it and undo can't revert
+        the edit (see `EditorModel.set_style`).
         """
-        self._preset = preset
+        self._preset = copy.deepcopy(preset)
         self._preset.extra.setdefault("view", dict(DEFAULT_VIEW))
         # ensure all view keys present
         merged = dict(DEFAULT_VIEW)

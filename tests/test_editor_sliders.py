@@ -52,6 +52,30 @@ def _disk_items(scene: RnaScene) -> list[QtWidgets.QGraphicsEllipseItem]:
 # -- (a) sphere % is a display scale: changes drawn radius, not geometry -------
 
 
+def _view_pct(win, key):
+    """Read a view-band percent FRESH off the model (set_style deep-copies the
+    preset, so the model's preset object changes identity every edit)."""
+    return int(win._model.preset.extra["view"].get(key, 100))
+
+
+def test_undo_reverts_a_live_style_edit(app_window):
+    # Regression: panel and model must not alias one preset object, or the
+    # panel's in-place edit would mutate the model before push_undo snapshots
+    # it and undo would be a no-op. See EditorModel.set_style / load_preset.
+    _, win = app_window
+    panel = win._panel
+    before = _view_pct(win, "sphere_pct")
+    after = 50 if before != 50 else 60
+
+    panel._set_view("sphere_pct", after)  # one gesture -> one undo entry
+    assert _view_pct(win, "sphere_pct") == after
+    assert win._model.can_undo()
+
+    win._on_undo()
+    assert _view_pct(win, "sphere_pct") == before  # model reverted
+    assert panel._pct_sliders["sphere_pct"].value() == before  # panel re-synced
+
+
 def test_sphere_pct_scales_drawn_radius_without_moving_geometry(app_window):
     _, win = app_window
     panel, model, view = win._panel, win._model, win._view

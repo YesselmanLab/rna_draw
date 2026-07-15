@@ -6,6 +6,7 @@ Free functions resolve a `StylePreset` to the scene's style dict;
 
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING
 
 from rna_draw.document import Document
@@ -256,8 +257,15 @@ class StyleMixin:
         rescaling stored coordinates is the B3 violation this split avoids.
         Node radius shown on disks stays at the layout's gated `node_r`, so a
         bigger-disk request is a relayout, not a here-and-now resize.
+
+        The preset is DEEP-COPIED so the model never aliases the style panel's
+        live preset object. Without this, the panel mutates its view dict in
+        place before emitting, which would mutate the model too -- so
+        `push_undo` (fired on that emit) would snapshot the already-edited
+        state and undo would be a no-op. Copying keeps model and panel
+        independent, so the pre-edit state survives for undo.
         """
-        self._preset = preset
+        self._preset = copy.deepcopy(preset)
         self._recompute_colors()
 
     def restyle(self: ModelState) -> None:
