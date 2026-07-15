@@ -95,6 +95,7 @@ DEFAULT_VIEW = {
     "pair_gap_pct": 100,
     "show_spheres": True,  # draw the nucleotide disks at all
     "show_backbone": True,  # draw the backbone path at all (item 4)
+    "show_pairs": True,  # draw base-pair rungs/symbols (+ PK routed lines) at all
     # Base-pair SYMBOL style (display-only; see `basepair.resolve_pair_symbol`).
     # "auto" is the ZERO-REGRESSION default: it resolves to today's plain rung
     # in the spheres style and today's typed composition symbol in letters --
@@ -204,6 +205,7 @@ def view_style(preset: StylePreset) -> dict:
         "show_letters": bool(ld.render_in_letters),
         "show_spheres": bool(view.get("show_spheres", True)),
         "show_backbone": bool(view.get("show_backbone", True)),
+        "show_pairs": bool(view.get("show_pairs", True)),
         # Live DISPLAY scale on the drawn disk radius only (not a relayout): the
         # scene draws node_r * sphere_scale, decoupled from the layout node_r the
         # overlap checker gates on. A big visual sphere may look overlapping while

@@ -100,6 +100,7 @@ class _LetterStyle:
     bond_gap: float
     pair_gap: float
     show_backbone: bool
+    show_pairs: bool
     letter_font: str
     letter_bold: bool
 
@@ -128,6 +129,7 @@ def _parse_letter_style(style: dict, node_r: float) -> _LetterStyle:
         bond_gap=node_r * _BASE_BOND_GAP_FRAC * bond_gap_scale,
         pair_gap=node_r * _BASE_PAIR_GAP_FRAC * pair_gap_scale,
         show_backbone=bool(style.get("show_backbone", True)),
+        show_pairs=bool(style.get("show_pairs", True)),
         letter_font=str(style.get("letter_font", "sans")),
         letter_bold=bool(style.get("letter_bold", True)),
     )
@@ -185,7 +187,8 @@ def build_letters(
 
     if ls.show_backbone:
         _draw_letter_backbone(scene, node_r, pos, glyph_r, ls)
-    _draw_letter_rungs(scene, node_r, pos, scene_dict, glyph_r, ls)
+    if ls.show_pairs:
+        _draw_letter_rungs(scene, node_r, pos, scene_dict, glyph_r, ls)
     return glyph_r
 
 

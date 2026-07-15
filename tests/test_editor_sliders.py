@@ -225,6 +225,50 @@ def test_show_backbone_off_in_letters_mode_hides_backbone_only(app_window):
     assert texts  # letters still render
 
 
+# -- (c3) "Show pairing" off: no pair rungs, everything else remains -----------
+
+
+def test_show_pairs_off_hides_pair_rungs_only(app_window):
+    """`show_pairs=False` drops the base-pair rungs but leaves backbone,
+    disks, and numbers/letters drawing (peer of show_spheres/backbone)."""
+    _, win = app_window
+    panel, model, view = win._panel, win._model, win._view
+    assert model.scene()["style"]["show_pairs"] is True
+    scene = view._scene
+    assert [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsLineItem)]  # rungs on
+
+    panel._show_pairs_cb.setChecked(False)
+    win._on_style_visual()
+    assert model.scene()["style"]["show_pairs"] is False
+
+    scene = view._scene
+    lines = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsLineItem)]
+    paths = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsPathItem)]
+    disks = _disk_items(scene)
+    texts = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsSimpleTextItem)]
+    assert lines == []  # no pair rungs
+    assert any(it.zValue() == -10 for it in paths)  # backbone remains
+    assert disks and texts  # disks + numbers/letters remain
+
+
+def test_show_pairs_off_in_letters_mode_hides_rungs(app_window):
+    """The same toggle gates the LETTERS-mode typed pair rungs too."""
+    _, win = app_window
+    panel, view = win._panel, win._view
+    panel.set_render_style("letters")
+    win._on_style_visual()
+
+    def _lines(scene) -> int:
+        return len([it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsLineItem)])
+
+    before = _lines(view._scene)
+    panel._show_pairs_cb.setChecked(False)
+    win._on_style_visual()
+    assert _lines(view._scene) < before  # pair rungs gone
+    texts = [it for it in view._scene.items() if isinstance(it, QtWidgets.QGraphicsSimpleTextItem)]
+    assert texts  # letters still render
+
+
 # -- (d) round-trip through to_document / from_document ------------------------
 
 

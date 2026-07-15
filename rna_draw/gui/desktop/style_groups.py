@@ -85,14 +85,13 @@ class StyleGroupsMixin:
         f.addRow("Style", self._backbone_style_cb)
 
     def _build_pairing_group(self: StylePanelState) -> None:
-        """ "Pairing": show (placeholder) + style/color/length/gap/line-style
-        + the Pseudoknots sub-controls (mockup's `= Pairing`)."""
+        """ "Pairing": show + style/color/length/gap/line-style + the
+        Pseudoknots sub-controls (mockup's `= Pairing`)."""
         f = self._group("Pairing")
-        show_cb = QtWidgets.QCheckBox("Show pairing")
-        show_cb.setChecked(True)
-        show_cb.setEnabled(False)  # no `show_pairs` key/renderer gate yet -- see plan Risks
-        show_cb.setToolTip("Always on for now.")
-        f.addRow("", show_cb)
+        self._show_pairs_cb = QtWidgets.QCheckBox("Show pairing")
+        self._show_pairs_cb.setChecked(True)
+        self._show_pairs_cb.toggled.connect(lambda v: self._set_view("show_pairs", bool(v)))
+        f.addRow("", self._show_pairs_cb)
         style_row = self._segmented(
             [("Line", "line"), ("= − o", "classic")],
             lambda v: self._set_view("pair_style", v),

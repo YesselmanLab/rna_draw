@@ -173,6 +173,9 @@ class RnaScene(QtWidgets.QGraphicsScene):
         # Whether to draw the backbone path at all (item 4). Pairs, numbers,
         # and letters/disks are unaffected -- this only skips the backbone.
         show_backbone = bool(style.get("show_backbone", True))
+        # Whether to draw base-pair rungs/symbols (+ PK routed lines) at all --
+        # peer of show_spheres/backbone; leaves disks/letters/backbone/numbers.
+        show_pairs = bool(style.get("show_pairs", True))
 
         pos = [QtCore.QPointF(float(n["x"]), -float(n["y"])) for n in nts]
         self._nt_positions = pos
@@ -198,7 +201,8 @@ class RnaScene(QtWidgets.QGraphicsScene):
             # `_build_colored_backbone`'s zValue sits above `_build_pair_rungs`'s.
             colored_backbone = show_backbone and not show_spheres and not show_letters
             if colored_backbone:
-                self._build_pair_rungs(pos, scene, style)
+                if show_pairs:
+                    self._build_pair_rungs(pos, scene, style)
                 if len(pos) >= 2:
                     self._build_colored_backbone(
                         nts, pos, backbone_w, backbone_pen.style(), default_fill
@@ -211,10 +215,11 @@ class RnaScene(QtWidgets.QGraphicsScene):
                         path.lineTo(p)
                     bb = self.addPath(path, backbone_pen)
                     bb.setZValue(-10)
-                self._build_pair_rungs(pos, scene, style)
+                if show_pairs:
+                    self._build_pair_rungs(pos, scene, style)
 
-        # Routed PK-A polylines.
-        for routed in scene.get("routed_lines", []):
+        # Routed PK-A polylines (part of "pairing" -- gated with the rungs).
+        for routed in scene.get("routed_lines", []) if show_pairs else []:
             pts = routed.get("points", [])
             if len(pts) < 2:
                 continue

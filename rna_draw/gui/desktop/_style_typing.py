@@ -51,6 +51,7 @@ class StylePanelState(Protocol):  # pragma: no cover
     _show_spheres_cb: Any
     _show_backbone_cb: Any
     _show_letters_cb: Any
+    _show_pairs_cb: Any
     _routed_style_cb: Any
     _backbone_style_cb: Any
     _pair_style_line_cb: Any

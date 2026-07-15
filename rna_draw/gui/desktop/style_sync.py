@@ -77,6 +77,7 @@ class StyleSyncMixin:
         ld = self._preset.layout_defaults
         self._show_spheres_cb.setChecked(bool(view.get("show_spheres", True)))
         self._show_backbone_cb.setChecked(bool(view.get("show_backbone", True)))
+        self._show_pairs_cb.setChecked(bool(view.get("show_pairs", True)))
         self._show_letters_cb.setChecked(bool(ld.render_in_letters))
         self._color_by_section.set_values(view)
         self._routed_style_cb.setCurrentText(view["routed_style"])
