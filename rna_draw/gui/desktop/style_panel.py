@@ -326,6 +326,10 @@ class StylePanel(QtWidgets.QWidget):
         self._pair_color_btn = self._color_row(lambda c: self._set_connector("nested_pair", c))
         f.addRow("Base-pair color", self._pair_color_btn)
         f.addRow("Base-pair width", self._pct_slider("pair_pct", 0, 300))
+        # Rung end-gap (item 3): DECOUPLED from the letters-mode backbone's
+        # own "Bond gap" (under Nucleotides) -- lower = less clearance = a
+        # LONGER visible ladder rung, reaching closer to both spheres/glyphs.
+        f.addRow("Pair gap", self._pct_slider("pair_gap_pct", 20, 200))
         # Line STYLE (item 4), separate from the length/gap control (item 3)
         # and from the width above. NESTED pairs only -- crossing (PK) rungs
         # keep solid; their own presentation lives under "Pseudoknots".

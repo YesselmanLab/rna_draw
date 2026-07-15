@@ -111,6 +111,18 @@ def test_letter_and_width_pcts_map_to_style(app_window):
     assert style["routed_width"] == pytest.approx(1.6 * 3.0)
 
 
+def test_pair_gap_pct_maps_to_style_and_is_independent_of_bond_gap_pct(app_window):
+    """Item 3: `pair_gap_pct` is a SEPARATE control from `bond_gap_pct` (the
+    letters-mode backbone gap) -- moving one must not move the other."""
+    _, win = app_window
+    panel, model = win._panel, win._model
+    panel._pct_sliders["pair_gap_pct"].setValue(40)
+    win._on_style_visual()
+    style = model.scene()["style"]
+    assert style["pair_gap_scale"] == pytest.approx(0.40)
+    assert style["bond_gap_scale"] == pytest.approx(1.0)  # untouched
+
+
 # -- (c) "Show spheres" off: no disk items, but backbone/pairs/letters remain --
 
 
@@ -133,6 +145,60 @@ def test_show_spheres_off_hides_disks_only(app_window):
     assert paths  # backbone
     assert lines  # base pairs
     assert texts  # letters still visible
+
+
+# -- (c2) "Show backbone" off: no backbone item, pairs/letters remain ----------
+
+
+def test_show_backbone_off_hides_backbone_only(app_window):
+    """Item 4: `show_backbone=False` must drop the backbone path/lines but
+    leave pairs, numbers, and letters/disks drawing exactly as before."""
+    _, win = app_window
+    panel, model, view = win._panel, win._model, win._view
+    assert model.scene()["style"]["show_backbone"] is True
+    scene = view._scene
+    before_paths = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsPathItem)]
+    assert any(it.zValue() == -10 for it in before_paths)  # the backbone path
+
+    panel._render_section.backbone_cb.setChecked(False)
+    win._on_style_visual()
+    assert model.scene()["style"]["show_backbone"] is False
+
+    scene = view._scene
+    paths = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsPathItem)]
+    assert not any(it.zValue() == -10 for it in paths)  # no backbone path
+    lines = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsLineItem)]
+    texts = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsSimpleTextItem)]
+    disks = _disk_items(scene)
+    assert lines  # base pairs still render
+    assert texts  # numbers/letters still render
+    assert disks  # disks still render
+
+    panel._render_section.backbone_cb.setChecked(True)
+    win._on_style_visual()
+    assert model.scene()["style"]["show_backbone"] is True
+
+
+def test_show_backbone_off_in_letters_mode_hides_backbone_only(app_window):
+    """The same toggle also gates the LETTERS-mode gapped backbone."""
+    _, win = app_window
+    panel, view = win._panel, win._view
+    panel.set_render_style("letters")
+    win._on_style_visual()
+
+    def _backbone_lines(scene) -> int:
+        # In letters mode every drawn line is either the backbone or a pair
+        # rung; with no pairs selected this hairpin's rungs are markers/lines
+        # too, so count against the BEFORE/AFTER delta instead of an absolute.
+        return len([it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsLineItem)])
+
+    before = _backbone_lines(view._scene)
+    panel._render_section.backbone_cb.setChecked(False)
+    win._on_style_visual()
+    after = _backbone_lines(view._scene)
+    assert after < before  # the backbone segments are gone
+    texts = [it for it in view._scene.items() if isinstance(it, QtWidgets.QGraphicsSimpleTextItem)]
+    assert texts  # letters still render
 
 
 # -- (d) round-trip through to_document / from_document ------------------------

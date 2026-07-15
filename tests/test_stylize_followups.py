@@ -11,7 +11,7 @@ All run under ``QT_QPA_PLATFORM=offscreen``.
    decoupled from letter size (the glyph is only a minimum-clearance floor).
 4. Backbone + base-pair rungs each have their own line-STYLE control
    (solid/dash/dot), separate from width and from item 3's length control.
-5. Named, built-in style presets (Default/Publication/Presentation/RFview).
+5. Named, built-in style presets (Default/Publication/Presentation/RFview/Classic).
 """
 
 from __future__ import annotations
@@ -92,7 +92,9 @@ def _two_nt_spheres_scene(backbone_style: str = "solid") -> dict:
     }
 
 
-def _one_pair_scene(render_style: str, kind: str, pair_line_style: str) -> dict:
+def _one_pair_scene(
+    render_style: str, kind: str, pair_line_style: str, pair_gap_scale: float = 1.0
+) -> dict:
     """A single "large"-symbol pair (``kind`` == "nested" or "crossing")."""
     return {
         "node_r": 10.0,
@@ -105,6 +107,7 @@ def _one_pair_scene(render_style: str, kind: str, pair_line_style: str) -> dict:
             "render_style": render_style,
             "pair_line_style": pair_line_style,
             "letter_scale": 1.0,
+            "pair_gap_scale": pair_gap_scale,
         },
     }
 
@@ -200,6 +203,23 @@ def test_bond_gap_floors_at_the_glyph_so_it_never_covers_a_letter():
     assert max(line.line().length() for line in lines) < 100.0 - 2 * 1.0
 
 
+def test_pair_gap_scale_changes_the_letters_mode_rung_length_independent_of_bond_gap():
+    """Item 3: `pair_gap_scale` drives the LETTERS-mode rung length on its
+    own -- the backbone gap (`bond_gap_scale`, exercised separately above) is
+    untouched by it, proving the two are genuinely decoupled."""
+    tight = RnaScene()
+    tight.build(_one_pair_scene("letters", "nested", "solid", pair_gap_scale=0.3), selection=None)
+    loose = RnaScene()
+    loose.build(_one_pair_scene("letters", "nested", "solid", pair_gap_scale=2.0), selection=None)
+
+    def _rung_len(scene: RnaScene) -> float:
+        rung_lines = [it for it in _line_items(scene) if it.zValue() == -5]
+        assert rung_lines
+        return max(line.line().length() for line in rung_lines)
+
+    assert _rung_len(loose) < _rung_len(tight)
+
+
 # -- (4) backbone / base-pair line-STYLE controls, separate from width/gap ---
 
 
@@ -251,7 +271,7 @@ def test_crossing_pair_rung_ignores_pair_line_style(render_style):
 
 
 def test_named_presets_are_the_four_specified_and_distinct():
-    assert preset_labels() == ["Default", "Publication", "Presentation", "RFview"]
+    assert preset_labels() == ["Default", "Publication", "Presentation", "RFview", "Classic"]
     views = [p.build().extra["view"] for p in NAMED_PRESETS]
     # every preset's whole view band must be genuinely distinct
     signatures = {tuple(sorted(v.items())) for v in views}
@@ -280,6 +300,25 @@ def test_rfview_preset_uses_typed_pair_symbols_in_letters_mode():
     view = entry.build().extra["view"]
     assert view["render_style"] == "letters"
     assert view["pair_style"] == "auto"
+
+
+def test_classic_preset_is_white_letters_on_opaque_res_type_spheres():
+    """The Classic preset (Stylize redesign item 2) must land on the target
+    VARNA/RNAcanvas look: opaque spheres, white bold letters, base-colored
+    (`res_type`) fills, and a ladder-style base-pair symbol in EITHER render
+    style (not forced to a plain rung, unlike "auto")."""
+    entry = named_preset("Classic")
+    assert entry is not None
+    preset = entry.build()
+    view = preset.extra["view"]
+    assert view["render_style"] == "spheres"
+    assert view["show_spheres"] is True
+    assert view["letter_color"] == "#ffffff"
+    assert view["render_type"] == "res_type"
+    assert view["pair_style"] == "classic"
+    assert preset.layout_defaults.render_in_letters is True
+    # A true, settable background (item 5) -- not the "" theme-follow sentinel.
+    assert view["background"] == "#ffffff"
 
 
 def test_named_preset_lookup_is_none_for_unknown_label():

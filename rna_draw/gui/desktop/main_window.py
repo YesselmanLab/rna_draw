@@ -25,6 +25,7 @@ from .arrange_actions import ArrangeActions
 from .arrange_panel import ArrangePanel
 from .build_panel import BuildPanel
 from .color_bar import ReactivityColorBar
+from .export_dialog import prompt_and_export
 from .mode_switch import ModeSwitch
 from .modes import MODE_META, MODE_ORDER, EditorMode, ModeController, ModeMeta
 from .scene_view import RnaGraphicsView
@@ -159,11 +160,16 @@ class MainWindow(QtWidgets.QMainWindow):
         save_act.triggered.connect(self._save_document)
         bar.addAction(save_act)
 
-        # One-click figure export (same handler as File -> "Export as SVG…";
-        # this is just a faster path to it, not a second implementation).
+        # One-click figure export: PNG by default, SVG still selectable, with
+        # background (+scale for PNG) options -- item 6 of the Stylize
+        # redesign. Same handler as File -> "Export Image…"; the older,
+        # options-free File -> "Export as SVG…" stays for a fast plain-SVG
+        # path.
         save_image_act = QtGui.QAction("Save Image", self)
-        save_image_act.setToolTip("Export the drawing as a vector SVG figure")
-        save_image_act.triggered.connect(self._export_svg)
+        save_image_act.setToolTip(
+            "Export the drawing as a PNG or SVG figure, with background options"
+        )
+        save_image_act.triggered.connect(self._export_image)
         bar.addAction(save_image_act)
 
         fit_act = QtGui.QAction("Fit", self)
@@ -286,12 +292,26 @@ class MainWindow(QtWidgets.QMainWindow):
         menu.addSeparator()
 
         export_svg_act = QtGui.QAction("Export as &SVG...", self)
-        export_svg_act.setToolTip("Export the drawing as a vector SVG figure")
+        export_svg_act.setToolTip(
+            "Export the drawing as a vector SVG figure (transparent background)"
+        )
         export_svg_act.triggered.connect(self._export_svg)
         menu.addAction(export_svg_act)
 
+        export_image_act = QtGui.QAction("Export &Image...", self)
+        export_image_act.setToolTip(
+            "Export the drawing as a PNG (default) or SVG figure, with background options"
+        )
+        export_image_act.triggered.connect(self._export_image)
+        menu.addAction(export_image_act)
+
     def _export_svg(self) -> None:
-        """Prompt for a path and export the current drawing as a vector SVG."""
+        """Prompt for a path and export the current drawing as a vector SVG.
+
+        The fast, options-free path (always a transparent background); see
+        `_export_image` for the PNG-default flow with background/scale
+        choices (item 6 of the Stylize redesign).
+        """
         if self._model is None:
             return
         path, _ = QtWidgets.QFileDialog.getSaveFileName(
@@ -307,6 +327,23 @@ class MainWindow(QtWidgets.QMainWindow):
             self._overlap_label.setText(f"SVG export failed: {exc}")
             return
         self.statusBar().showMessage(f"Exported {path}", 4000)
+
+    def _export_image(self) -> None:
+        """Prompt for path/format/background(+scale) and export (item 6).
+
+        PNG is the default format; SVG stays selectable via the dialog's own
+        filter/extension. All the prompting + export logic lives in
+        `export_dialog.prompt_and_export` -- this is just the status-bar
+        wiring.
+        """
+        if self._model is None:
+            return
+        path, error = prompt_and_export(self, self._model.scene())
+        if error is not None:
+            self._overlap_label.setText(f"Export failed: {error}")
+            return
+        if path is not None:
+            self.statusBar().showMessage(f"Exported {path}", 4000)
 
     def _build_edit_menu(self) -> None:
         """The Edit menu: Undo / Redo over the model's full-state history.

@@ -19,11 +19,18 @@ from rna_draw.gui.model import DEFAULT_VIEW
 from rna_draw.style import StylePreset, default_preset
 
 
-def _preset(view: dict, default_color: str = "e") -> Callable[[], StylePreset]:
+def _preset(
+    view: dict,
+    default_color: str = "e",
+    palette: dict[str, list[float]] | None = None,
+) -> Callable[[], StylePreset]:
     """A factory closure building a FRESH `StylePreset` for `view` each call.
 
     Fresh every call so picking a preset twice (or into two panels) never
-    shares mutable state between the resulting presets.
+    shares mutable state between the resulting presets. `palette` overrides
+    a few single-letter `colorer.COLORS` keys IN THIS PRESET ONLY (never the
+    global palette) -- used by "Classic" to darken the `res_type` fills just
+    enough that its white letters stay readable.
     """
 
     def _build() -> StylePreset:
@@ -31,9 +38,25 @@ def _preset(view: dict, default_color: str = "e") -> Callable[[], StylePreset]:
         preset.extra["view"] = {**DEFAULT_VIEW, **view}
         preset.layout_defaults.render_in_letters = True
         preset.default_color = default_color
+        if palette:
+            preset.palette.update(palette)
         return preset
 
     return _build
+
+
+#: `res_type` fills darkened just enough for WHITE bold letters to stay
+#: readable on top -- the DEFAULT `colorer.COLORS` "r"/"g"/"b"/"y" (G/C/U/A)
+#: are bright/pastel and were tuned for the ORIGINAL dark-on-fill letters, not
+#: the "Classic" preset's white ones. Scoped to this preset only (`_preset`'s
+#: `palette` arg); the global default palette is untouched.
+_CLASSIC_PALETTE: dict[str, list[float]] = {
+    "r": [168 / 255, 50 / 255, 50 / 255],  # G -- darker red
+    "g": [20 / 255, 82 / 255, 44 / 255],  # C -- darker green
+    "b": [22 / 255, 74 / 255, 133 / 255],  # U -- darker blue
+    "y": [92 / 255, 67 / 255, 5 / 255],  # A -- darker gold
+    "e": [74 / 255, 78 / 255, 84 / 255],  # blank/N fallback -- darker gray
+}
 
 
 @dataclass(frozen=True)
@@ -90,6 +113,31 @@ NAMED_PRESETS: tuple[NamedPreset, ...] = (
                 "render_type": "res_type",
                 "bond_gap_pct": 100,
             }
+        ),
+    ),
+    NamedPreset(
+        "Classic",
+        # The classic VARNA/RNAcanvas look: opaque, base-colored spheres with
+        # bold WHITE letters, a clean base-pair ladder (GC =, AU -, non-
+        # canonical a dot -- `pair_style: "classic"`, item 3's longer rung),
+        # a solid dark backbone, and a true white canvas (item 5).
+        _preset(
+            {
+                "render_style": "spheres",
+                "show_spheres": True,
+                "show_backbone": True,
+                "sphere_pct": 100,
+                "letter_pct": 100,
+                "letter_color": "#ffffff",
+                "render_type": "res_type",
+                "nt_edge_color": "#1a1a1a",
+                "edge_pct": 100,
+                "backbone_color": "#1a1a1a",
+                "backbone_pct": 130,
+                "pair_style": "classic",
+                "background": "#ffffff",
+            },
+            palette=_CLASSIC_PALETTE,
         ),
     ),
 )

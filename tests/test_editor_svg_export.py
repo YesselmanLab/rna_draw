@@ -1,8 +1,11 @@
 """Headless tests for the editor's SVG export.
 
 Covers `rna_draw.gui.desktop.svg_export.export_scene_svg` (a view-free render of
-a fresh RnaScene to QSvgGenerator) and the File-menu "Export as SVG…" wiring.
-All run under ``QT_QPA_PLATFORM=offscreen``.
+a fresh RnaScene to QSvgGenerator), its `background` choice (item 5/6 of the
+Stylize redesign), and the File-menu "Export as SVG…" wiring. All run under
+``QT_QPA_PLATFORM=offscreen``. PNG export (`raster_export.export_scene_png`)
+and the unified Save-Image dialog (`export_dialog.prompt_and_export`) live in
+`tests/test_raster_export.py`.
 """
 
 from __future__ import annotations
@@ -116,6 +119,43 @@ def test_export_unwritable_path_raises(win, tmp_path):
     with pytest.raises(OSError):
         export_scene_svg(win._model.scene(), str(bad))
     assert not bad.exists()
+
+
+# -- background (item 5/6): transparent by default, settable otherwise -----
+
+
+def test_export_svg_is_transparent_by_default(win, tmp_path):
+    """No `background` arg -> the historical, transparent-canvas export."""
+    from PySide6 import QtGui
+    from PySide6.QtSvg import QSvgRenderer
+
+    out = tmp_path / "transparent.svg"
+    export_scene_svg(win._model.scene(), str(out))
+    renderer = QSvgRenderer(str(out))
+    img = QtGui.QImage(200, 200, QtGui.QImage.Format.Format_ARGB32)
+    img.fill(0)
+    painter = QtGui.QPainter(img)
+    renderer.render(painter)
+    painter.end()
+    assert img.pixelColor(1, 1).alpha() == 0
+
+
+def test_export_svg_background_white_fills_the_canvas(win, tmp_path):
+    """An explicit `background="white"` must actually paint the canvas."""
+    from PySide6 import QtGui
+    from PySide6.QtSvg import QSvgRenderer
+
+    out = tmp_path / "white.svg"
+    export_scene_svg(win._model.scene(), str(out), background="white")
+    renderer = QSvgRenderer(str(out))
+    img = QtGui.QImage(200, 200, QtGui.QImage.Format.Format_ARGB32)
+    img.fill(0)
+    painter = QtGui.QPainter(img)
+    renderer.render(painter)
+    painter.end()
+    corner = img.pixelColor(1, 1)
+    assert corner.alpha() == 255
+    assert corner.red() > 250 and corner.green() > 250 and corner.blue() > 250
 
 
 def test_export_letters_style_has_no_circles(win, tmp_path):

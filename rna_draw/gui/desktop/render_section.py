@@ -1,10 +1,11 @@
 """`RenderSection`: the Stylize panel's pinned "Render" block.
 
 The mockup's big `Spheres | Letters` segmented control ("the beautiful
-buttons going back and forth") plus the Show-spheres / Show-letters toggles --
-absorbed from the old "Render style"/"Letters" accordions (spec §4). Pure
-widget + signals: `StylePanel` wires `viewChanged`/`lettersToggled` into the
-live preset, exactly like every other group.
+buttons going back and forth") plus the Show-spheres / Show-letters / Show-
+backbone toggles -- absorbed from the old "Render style"/"Letters" accordions
+(spec §4). Pure widget + signals: `StylePanel` wires
+`viewChanged`/`lettersToggled` into the live preset, exactly like every other
+group.
 """
 
 from __future__ import annotations
@@ -20,8 +21,9 @@ class RenderSection(QtWidgets.QWidget):
     """The pinned Render block: render-style segments + show toggles.
 
     Signals:
-        viewChanged: emits ``{"render_style", "show_spheres"}`` on any
-            genuine user edit (the view-band keys this section owns).
+        viewChanged: emits ``{"render_style", "show_spheres",
+            "show_backbone"}`` on any genuine user edit (the view-band keys
+            this section owns).
         lettersToggled: emits the new "Show letters" state -- a
             `StylePreset.layout_defaults` field, not a view-band key, so it
             is kept separate from `viewChanged`.
@@ -62,8 +64,8 @@ class RenderSection(QtWidgets.QWidget):
             row.addWidget(btn)
         col.addLayout(row)
 
-        # Both show-toggles sit on ONE row under the segments (they are a pair of
-        # peers, and stacking them wasted a line and read as a column of unrelated
+        # All 3 show-toggles sit on ONE row under the segments (they are peers,
+        # and stacking them wasted lines and read as a column of unrelated
         # options).
         toggles = QtWidgets.QHBoxLayout()
         toggles.setSpacing(12)
@@ -76,6 +78,13 @@ class RenderSection(QtWidgets.QWidget):
         self.letters_cb = QtWidgets.QCheckBox("Show letters")
         self.letters_cb.toggled.connect(self._emit_letters)
         toggles.addWidget(self.letters_cb)
+
+        # Item 4: a top-level "Show backbone" toggle, alongside spheres/
+        # letters -- pairs/numbers/letters keep drawing when it is off.
+        self.backbone_cb = QtWidgets.QCheckBox("Show backbone")
+        self.backbone_cb.setChecked(True)
+        self.backbone_cb.toggled.connect(self._emit_view)
+        toggles.addWidget(self.backbone_cb)
 
         toggles.addStretch(1)
         col.addLayout(toggles)
@@ -104,7 +113,11 @@ class RenderSection(QtWidgets.QWidget):
 
     def view_band(self) -> dict:
         """The view-band keys this section owns, ready for `set_view_values`."""
-        return {"render_style": self._render_style, "show_spheres": self.spheres_cb.isChecked()}
+        return {
+            "render_style": self._render_style,
+            "show_spheres": self.spheres_cb.isChecked(),
+            "show_backbone": self.backbone_cb.isChecked(),
+        }
 
     def render_style(self) -> str:
         """The current render style value (``"spheres"`` or ``"letters"``)."""
@@ -131,6 +144,7 @@ class RenderSection(QtWidgets.QWidget):
         try:
             self._apply_render_style(view.get("render_style", "spheres"))
             self.spheres_cb.setChecked(bool(view.get("show_spheres", True)))
+            self.backbone_cb.setChecked(bool(view.get("show_backbone", True)))
             self.letters_cb.setChecked(bool(show_letters))
         finally:
             self._loading = False

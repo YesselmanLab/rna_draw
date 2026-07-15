@@ -165,6 +165,9 @@ class RnaScene(QtWidgets.QGraphicsScene):
         show_spheres = bool(style.get("show_spheres", True))
         sphere_scale = float(style.get("sphere_scale", 1.0))
         draw_r = self._node_r * sphere_scale
+        # Whether to draw the backbone path at all (item 4). Pairs, numbers,
+        # and letters/disks are unaffected -- this only skips the backbone.
+        show_backbone = bool(style.get("show_backbone", True))
 
         pos = [QtCore.QPointF(float(n["x"]), -float(n["y"])) for n in nts]
         self._nt_positions = pos
@@ -184,8 +187,8 @@ class RnaScene(QtWidgets.QGraphicsScene):
         # Backbone + base pairs for the SPHERES style (the letters style draws
         # its own gapped backbone + typed pair symbols in `build_letters`).
         if render_style != "letters":
-            # Backbone path (consecutive nts).
-            if len(pos) >= 2:
+            # Backbone path (consecutive nts), unless "Show backbone" is off.
+            if len(pos) >= 2 and show_backbone:
                 path = QtGui.QPainterPath(pos[0])
                 for p in pos[1:]:
                     path.lineTo(p)
@@ -324,8 +327,9 @@ class RnaScene(QtWidgets.QGraphicsScene):
         # `letter_scale == 1.0` (the default AND the max -- the "Letter size"
         # slider only goes DOWN from here) renders at what used to be the 200%
         # setting, per the user's ask that today's biggest letters become the
-        # new default.
-        font.setPointSizeF(max(4.0, style.node_r * 1.8 * style.letter_scale))
+        # new default. The 1.8 coefficient was trimmed ~15% to 1.55 (Stylize
+        # redesign item 1): 100% still reads as "big", just not oversized.
+        font.setPointSizeF(max(4.0, style.node_r * 1.55 * style.letter_scale))
         text.setFont(font)
         br = text.boundingRect()
         text.setPos(center.x() - br.width() / 2, center.y() - br.height() / 2)
@@ -353,7 +357,13 @@ class RnaScene(QtWidgets.QGraphicsScene):
         pair_pen_style = _line_style(style, "pair_line_style")
         show_spheres = bool(style.get("show_spheres", True))
         draw_r = self._node_r * float(style.get("sphere_scale", 1.0))
-        gap = draw_r if show_spheres else 0.0
+        # Item 3: the rung end-gap is DECOUPLED from the letters-mode backbone
+        # gap and scales the disk-touch distance -- 100% (default) reproduces
+        # today's exact sphere-edge touch; a smaller pct pulls the visible
+        # segment's start UNDER the opaque disk (no visual change), a bigger
+        # one would leave a stub gap outside it.
+        pair_gap_scale = float(style.get("pair_gap_scale", 1.0))
+        gap = draw_r * pair_gap_scale if show_spheres else 0.0
         selected_pair = scene.get("selected_pair")
         for pair in scene.get("pairs", []):
             i, j = pair["i"], pair["j"]
@@ -501,12 +511,16 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
     def _apply_background(self, style: dict) -> None:
         """Record any explicit user canvas color; the theme paints the default.
 
-        A default white (`#ffffff`) background means "no override" -- the
-        canvas then follows the active theme (near-black in dark). Anything
-        else is a deliberate user choice and is honored as the canvas base.
+        A blank ``""`` background means "no override" -- the canvas then
+        follows the active theme (near-black in dark). Any concrete
+        ``#rrggbb`` -- INCLUDING pure white -- is a deliberate user choice
+        and is honored as the canvas base (Stylize redesign item 5; a chosen
+        white used to be indistinguishable from "unset" and silently did
+        nothing).
         """
-        bg = QtGui.QColor(style.get("background", "#ffffff"))
-        self._user_bg = bg if (bg.isValid() and bg.name().lower() != "#ffffff") else None
+        raw = str(style.get("background", "") or "")
+        color = QtGui.QColor(raw) if raw else None
+        self._user_bg = color if (color is not None and color.isValid()) else None
         if self.viewport() is not None:
             self.viewport().update()
 

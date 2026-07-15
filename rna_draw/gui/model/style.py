@@ -43,7 +43,13 @@ _BASE_BACKBONE_WIDTH = 2.0
 # scales. `sphere_scale` is a LIVE DISPLAY scale on the drawn disk radius only --
 # it never touches the layout node_r the overlap checker gates on.
 DEFAULT_VIEW = {
-    "background": "#ffffff",
+    # A blank/"" background means "no override" -- the canvas follows the
+    # active theme (Stylize redesign item 5). Any concrete ``#rrggbb`` (an
+    # explicit user pick, INCLUDING pure white) is a real, settable fill
+    # honored by both the live view and export -- unlike the old scheme,
+    # where "#ffffff" itself meant "unset" and a chosen white silently did
+    # nothing.
+    "background": "",
     "backbone_color": "#8a8f98",
     "backbone_style": "solid",  # solid | dash | dot (item 4)
     "nt_edge_color": "#2b2f36",
@@ -80,12 +86,22 @@ DEFAULT_VIEW = {
     # the glyph only acts as a MINIMUM clearance floor, never the driver. See
     # `scene_view._BASE_BOND_GAP_FRAC` / `_end_gap`.
     "bond_gap_pct": 100,
+    # Base-pair RUNG end-gap (item 3 of the Stylize redesign): independent of
+    # `bond_gap_pct`, which now governs the LETTERS-mode BACKBONE only. Scales
+    # the disk-touch gap in the SPHERES style and the glyph-clearance gap in
+    # LETTERS -- so the ladder rung can be tuned (and defaults SHORTER, i.e. a
+    # LONGER visible rung) without also stretching the backbone.
+    "pair_gap_pct": 100,
     "show_spheres": True,  # draw the nucleotide disks at all
+    "show_backbone": True,  # draw the backbone path at all (item 4)
     # Base-pair SYMBOL style (display-only; see `basepair.resolve_pair_symbol`).
     # "auto" is the ZERO-REGRESSION default: it resolves to today's plain rung
     # in the spheres style and today's typed composition symbol in letters --
-    # byte-identical to what the editor draws without this feature.
-    "pair_style": "auto",  # large | auto | circle | lw
+    # byte-identical to what the editor draws without this feature. "classic"
+    # is the VARNA/RNAcanvas ladder look (GC =, AU -, GU/other a dot) in
+    # EITHER render style -- unlike "auto", never forced to a plain rung in
+    # spheres (the "Classic" preset uses it).
+    "pair_style": "auto",  # large | auto | circle | lw | classic
     "pair_lw_default": "ww_cis",  # document-default LW symbol when pair_style=="lw"
 }
 
@@ -173,6 +189,7 @@ def view_style(preset: StylePreset) -> dict:
         "nt_edge_width": _BASE_EDGE_WIDTH * _pct("edge_pct"),
         "show_letters": bool(ld.render_in_letters),
         "show_spheres": bool(view.get("show_spheres", True)),
+        "show_backbone": bool(view.get("show_backbone", True)),
         # Live DISPLAY scale on the drawn disk radius only (not a relayout): the
         # scene draws node_r * sphere_scale, decoupled from the layout node_r the
         # overlap checker gates on. A big visual sphere may look overlapping while
@@ -188,9 +205,12 @@ def view_style(preset: StylePreset) -> dict:
         "routed_color": _resolve_color(cc.get("pk_line", "r"), palette),
         "routed_width": _BASE_ROUTED_WIDTH * _pct("routed_pct"),
         "routed_style": view["routed_style"],
-        # LETTERS-mode connector end-gap scale (item 3); see DEFAULT_VIEW's
+        # LETTERS-mode BACKBONE end-gap scale (item 3); see DEFAULT_VIEW's
         # `bond_gap_pct` docstring.
         "bond_gap_scale": _pct("bond_gap_pct"),
+        # Base-pair RUNG end-gap scale (item 3), decoupled from the backbone
+        # gap above; see DEFAULT_VIEW's `pair_gap_pct` docstring.
+        "pair_gap_scale": _pct("pair_gap_pct"),
         # Overall render style ("spheres" | "letters"); a plain string so more
         # styles can be added without touching the value model.
         "render_style": view.get("render_style", "spheres"),
