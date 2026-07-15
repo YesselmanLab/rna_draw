@@ -149,7 +149,7 @@ def test_gc_cis_wc_draws_a_second_parallel_line():
 
 
 def test_spheres_unassigned_scene_draws_no_marker_items():
-    model = EditorModel.from_ss(_BOND_SS, seq=_BOND_SEQ)  # default = spheres, all "large"
+    model = EditorModel.from_ss(_BOND_SS, seq=_BOND_SEQ)  # default = spheres, all "line" (gapped)
     scene_obj = RnaScene()
     scene_obj.build(model.scene(), selection=None)
     assert [it for it in scene_obj.items() if isinstance(it, QtWidgets.QGraphicsRectItem)] == []

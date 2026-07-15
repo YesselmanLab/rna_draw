@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
-from .svg_export import build_export_scene, resolve_background_color
+from .svg_export import build_export_scene
 
 #: Icon pixel size for each gallery tile (mockup: 4 boxes at ~132x62).
 _THUMB_SIZE = QtCore.QSize(126, 62)
@@ -53,7 +53,12 @@ def _thumbnail(scene: dict, size: QtCore.QSize = _THUMB_SIZE) -> QtGui.QPixmap:
     source = QtCore.QRectF(center.x() - src_w / 2, center.y() - src_h / 2, src_w, src_h)
     painter = QtGui.QPainter(pixmap)
     try:
-        bg = resolve_background_color("canvas", scene) or QtGui.QColor("#0a0d0c")
+        # Match the app canvas: the style's OWN background if it sets one, else
+        # the dark canvas default -- NOT resolve_background_color("canvas"),
+        # which falls back to WHITE when the style leaves background unset (the
+        # four presets do), making the tiles clash with the dark panel.
+        raw = str((scene.get("style") or {}).get("background") or "")
+        bg = QtGui.QColor(raw) if raw else QtGui.QColor("#0a0d0c")
         painter.fillRect(pixmap.rect(), bg)
         scene_obj.render(painter, QtCore.QRectF(pixmap.rect()), source)
     finally:

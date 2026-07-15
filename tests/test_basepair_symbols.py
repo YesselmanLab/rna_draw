@@ -151,7 +151,9 @@ def test_auto_by_bond_is_the_entire_inferable_set():
 def test_auto_resolution_is_render_style_aware():
     ctx_spheres = _ctx(pair_style="auto", render_style="spheres")
     for bond in ("gc", "au", "gu", "other"):
-        assert resolve_pair_symbol(bond, None, ctx_spheres) == PairSymbol.LARGE
+        # spheres AUTO -> LINE (a gapped rung that honors "Pair gap"), not the
+        # old full-length LARGE; pixel-identical at the default gap.
+        assert resolve_pair_symbol(bond, None, ctx_spheres) == PairSymbol.LINE
     ctx_letters = _ctx(pair_style="auto", render_style="letters")
     for bond, expected in AUTO_BY_BOND.items():
         assert resolve_pair_symbol(bond, None, ctx_letters) == expected
@@ -223,8 +225,8 @@ def test_scene_pairs_carry_symbol_and_unchanged_bond():
     pairs = {(p["i"], p["j"]): p for p in model.scene()["pairs"]}
     assert pairs[(0, 11)]["bond"] == "gc"
     assert pairs[(0, 11)]["symbol"] == "wh_cis"  # override wins
-    # a neighbour with no override keeps the AUTO value (spheres -> "large").
-    assert pairs[(1, 10)]["symbol"] == "large"
+    # a neighbour with no override keeps the AUTO value (spheres -> "line").
+    assert pairs[(1, 10)]["symbol"] == "line"
     assert pairs[(1, 10)]["bond"] == "au"
 
 

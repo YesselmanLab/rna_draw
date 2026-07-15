@@ -269,6 +269,33 @@ def test_show_pairs_off_in_letters_mode_hides_rungs(app_window):
     assert texts  # letters still render
 
 
+def test_pair_gap_changes_the_default_rung_length(app_window):
+    # Regression: the DEFAULT (auto -> line) rung must HONOR "Pair gap" -- a
+    # larger gap draws a shorter rung. Pass-1's auto -> large ignored it, so
+    # the slider looked dead on a fresh structure.
+    _, win = app_window
+    panel, view = win._panel, win._view
+
+    def _mean_rung_len() -> float:
+        lines = [
+            it
+            for it in view._scene.items()
+            if isinstance(it, QtWidgets.QGraphicsLineItem) and it.zValue() == -5
+        ]
+        assert lines, "no default pair rungs drawn"
+        return sum(it.line().length() for it in lines) / len(lines)
+
+    panel._pct_sliders["pair_gap_pct"].setValue(40)
+    win._on_style_visual()
+    short_gap = _mean_rung_len()
+
+    panel._pct_sliders["pair_gap_pct"].setValue(100)
+    win._on_style_visual()
+    long_gap = _mean_rung_len()
+
+    assert long_gap < short_gap  # bigger gap -> shorter drawn rung
+
+
 # -- (d) round-trip through to_document / from_document ------------------------
 
 

@@ -367,8 +367,9 @@ def resolve_pair_symbol(bond: str, override: str | None, ctx: PairStyleContext) 
     document default; then the Large/Circle/Line quick picks; then CLASSIC
     (the VARNA/RNAcanvas ladder look, by base composition, in EITHER render
     style); then AUTO, which is the render-style-aware, ZERO-REGRESSION
-    default -- `LARGE` in the spheres style (today's plain rung) and
-    `AUTO_BY_BOND[bond]` in the letters style (today's typed composition
+    default -- `LINE` in the spheres style (a gapped rung, pixel-identical to
+    the old full-length LARGE at the default gap but responsive to "Pair gap")
+    and `AUTO_BY_BOND[bond]` in the letters style (today's typed composition
     symbol). Both AUTO and CLASSIC are *structurally incapable* of returning
     an edge/orientation-bearing symbol: every value on both of AUTO's return
     paths (`LARGE` and `AUTO_BY_BOND`'s values) has `inferable=True` and
@@ -400,8 +401,12 @@ def resolve_pair_symbol(bond: str, override: str | None, ctx: PairStyleContext) 
         # GU/other a dot) with opaque disks (Style 2's rfview look).
         return AUTO_BY_BOND.get(bond, PairSymbol.UNKNOWN)
     # "auto" (or any unrecognized value): the zero-regression default.
+    # Spheres: LINE (a single gapped rung), NOT LARGE -- LINE honors the
+    # "Pair gap" control while staying pixel-identical to the old full-length
+    # LARGE at the default gap (the disks cover the shortened ends). LARGE
+    # stays an explicit quick-pick for a true corner-to-corner line.
     if ctx.render_style != "letters":
-        return PairSymbol.LARGE
+        return PairSymbol.LINE
     return AUTO_BY_BOND.get(bond, PairSymbol.UNKNOWN)
 
 
