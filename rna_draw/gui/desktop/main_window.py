@@ -30,6 +30,7 @@ from .mode_switch import ModeSwitch
 from .modes import MODE_META, MODE_ORDER, EditorMode, ModeController, ModeMeta
 from .scene_view import RnaGraphicsView
 from .style_panel import StylePanel
+from .style_presets import preset_scenes
 from .stylize_actions import StylizeActions
 from .svg_export import export_scene_svg
 from .theme import mode_accent_qss, qss_for
@@ -457,7 +458,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._panel = StylePanel()
         self._stylize_panel = self._panel
         # Numbering + the Data/SHAPE loader now live INSIDE the panel (folded
-        # "Backbone & numbering" / pinned "Color by" -> Data); MainWindow just
+        # "Numbering & canvas" / pinned "Color by" -> Data); MainWindow just
         # keeps its old attribute names reachable (tests use them directly).
         self._numbers_cb = self._panel._numbers_cb
         self._number_interval_sp = self._panel._number_interval_sp
@@ -468,6 +469,11 @@ class MainWindow(QtWidgets.QMainWindow):
         self._data_overlay.loadRequested.connect(self._on_load_reactivity)
         self._data_overlay.viewChanged.connect(self._panel.set_view_values)
         self._panel.visualChanged.connect(self._on_style_visual)
+        # The Style gallery (4 one-click presets); `MainWindow` keeps its own
+        # attribute (mirrors `_numbers_cb`'s pattern) for tests/the thumbnail
+        # refresh below.
+        self._gallery = self._panel._gallery
+        self._panel.exportRequested.connect(self._export_image)
 
     def _build_arrange_page(self) -> None:
         """The Arrange page: selection scope, editing toggles, versions."""
@@ -699,8 +705,21 @@ class MainWindow(QtWidgets.QMainWindow):
         self._engine_label.setText(f"{len(ss)} nt  |  engine: {model.engine_name}")
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
         self._refresh_data_overlay_section()
+        self._refresh_style_thumbnails()
         if had_reactivity:
             self.statusBar().showMessage("reactivity overlay cleared (structure changed)", 6000)
+
+    def _refresh_style_thumbnails(self) -> None:
+        """Refresh the Style gallery's tile previews from the CURRENT structure.
+
+        Called only on a STRUCTURE change (draw / relayout / new model /
+        document restore) -- never on a fine-tune tweak or a style click
+        (see `style_presets.preset_scenes`'s docstring); guards a
+        not-yet-loaded model so an empty editor never errors.
+        """
+        if self._model is None:
+            return
+        self._panel.set_style_thumbnails(preset_scenes(self._model))
 
     def _load_ss_threaded(self, ss: str, seq: str | None) -> None:
         """Lay `ss` out on a background thread, keeping the window responsive."""
@@ -862,6 +881,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._refresh_engine_label()
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
         self._refresh_data_overlay_section()
+        self._refresh_style_thumbnails()
         if model.load_note:
             self.statusBar().showMessage(model.load_note, 8000)
 
@@ -997,6 +1017,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._refresh_engine_label()
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
         self._refresh_data_overlay_section()
+        self._refresh_style_thumbnails()
 
     def _refresh_engine_label(self) -> None:
         """Update the status bar's "N nt | engine: X" readout from `_model`."""

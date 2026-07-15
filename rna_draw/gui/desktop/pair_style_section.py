@@ -111,12 +111,28 @@ class PairStyleSection(QtWidgets.QWidget):
     # -- public API ---------------------------------------------------------
 
     def set_style(self, name: str) -> None:
-        """Sync the checked segment to `pair_style` value `name`, without emitting."""
+        """Sync the checked segment to `pair_style` value `name`, without emitting.
+
+        `name` may be a value this quick-pick row does not offer at all
+        (e.g. Style 1/4's ``"line"`` -- set by the Pairing fold's OWN "Style"
+        segment, see `style_groups._build_pairing_group`): honest in that
+        case is EVERY button unchecked, not a stale leftover pick. An
+        exclusive `QButtonGroup` refuses to let its last-checked button
+        become unchecked via a plain `setChecked(False)` though, so
+        `setExclusive` is toggled off/on around that no-match case (same
+        fix as `StyleGallery.set_active`).
+        """
         self._loading = True
         self._pair_style = name
         try:
-            for key, btn in self._buttons.items():
-                btn.setChecked(key == name)
+            if name not in self._buttons:
+                self._group.setExclusive(False)
+                for btn in self._buttons.values():
+                    btn.setChecked(False)
+                self._group.setExclusive(True)
+            else:
+                for key, btn in self._buttons.items():
+                    btn.setChecked(key == name)
             self._lw_btn.setChecked(name == "lw")
         finally:
             self._loading = False

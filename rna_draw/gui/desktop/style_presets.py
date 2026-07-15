@@ -1,4 +1,4 @@
-"""Named, built-in style presets for the Stylize panel (item 5).
+"""Named, built-in style presets: the Stylize panel's four one-click styles.
 
 Kept in its own module (not `style_panel.py`, already far over the project's
 line budget -- see its module docstring). Each `NamedPreset` builds a FULL,
@@ -6,57 +6,52 @@ fresh `StylePreset` (view band + layout defaults + default fill) plus the
 residue-numbering state that goes with the look -- numbering is not a
 view-band key (see `main_window._on_numbering_changed`), so it has to travel
 alongside the preset rather than inside it.
+
+The four presets below (Style 1..4) are the Stylize four-styles redesign's
+whole point: the mockup's `STYLES` object (`.claude/mockups/stylize_styles.
+html`), translated into this app's view-band vocabulary. Each sets ONLY the
+four element groups a style is defined by (Circles/Letters/Backbone/Pairing)
+-- `render_type` stays `"none"` on Styles 1-2 so "Color by" persists across
+picking them; Styles 3-4 explicitly carry `res_type` per the user's own call
+(the color IS the letters/backbone in those two looks).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-
-from PySide6 import QtWidgets
+from typing import TYPE_CHECKING
 
 from rna_draw.gui.model import DEFAULT_VIEW
 from rna_draw.style import StylePreset, default_preset
+
+if TYPE_CHECKING:
+    from rna_draw.gui.model import EditorModel
 
 
 def _preset(
     view: dict,
     default_color: str = "e",
-    palette: dict[str, list[float]] | None = None,
+    show_letters: bool = True,
 ) -> Callable[[], StylePreset]:
     """A factory closure building a FRESH `StylePreset` for `view` each call.
 
     Fresh every call so picking a preset twice (or into two panels) never
-    shares mutable state between the resulting presets. `palette` overrides
-    a few single-letter `colorer.COLORS` keys IN THIS PRESET ONLY (never the
-    global palette) -- used by "Classic" to darken the `res_type` fills just
-    enough that its white letters stay readable.
+    shares mutable state between the resulting presets. `show_letters` sets
+    `layout_defaults.render_in_letters` -- confusingly named in the persisted
+    schema (a P1-era holdover), it is what `view_style` actually reads for
+    the scene's `show_letters` flag (NOT a `DEFAULT_VIEW` key); Style 4 is
+    the one preset that turns it off.
     """
 
     def _build() -> StylePreset:
         preset = default_preset()
         preset.extra["view"] = {**DEFAULT_VIEW, **view}
-        preset.layout_defaults.render_in_letters = True
+        preset.layout_defaults.render_in_letters = show_letters
         preset.default_color = default_color
-        if palette:
-            preset.palette.update(palette)
         return preset
 
     return _build
-
-
-#: `res_type` fills darkened just enough for WHITE bold letters to stay
-#: readable on top -- the DEFAULT `colorer.COLORS` "r"/"g"/"b"/"y" (G/C/U/A)
-#: are bright/pastel and were tuned for the ORIGINAL dark-on-fill letters, not
-#: the "Classic" preset's white ones. Scoped to this preset only (`_preset`'s
-#: `palette` arg); the global default palette is untouched.
-_CLASSIC_PALETTE: dict[str, list[float]] = {
-    "r": [168 / 255, 50 / 255, 50 / 255],  # G -- darker red
-    "g": [20 / 255, 82 / 255, 44 / 255],  # C -- darker green
-    "b": [22 / 255, 74 / 255, 133 / 255],  # U -- darker blue
-    "y": [92 / 255, 67 / 255, 5 / 255],  # A -- darker gold
-    "e": [74 / 255, 78 / 255, 84 / 255],  # blank/N fallback -- darker gray
-}
 
 
 @dataclass(frozen=True)
@@ -70,74 +65,90 @@ class NamedPreset:
 
 
 NAMED_PRESETS: tuple[NamedPreset, ...] = (
-    NamedPreset("Default", _preset({})),
     NamedPreset(
-        "Publication",
-        _preset(
-            {
-                "render_style": "letters",
-                "letter_pct": 70,
-                "backbone_pct": 60,
-                "pair_pct": 60,
-                "routed_pct": 60,
-                "bond_gap_pct": 130,
-                "render_type": "none",
-                "letter_color": "#1a1a1a",
-                "backbone_color": "#6b7280",
-            }
-        ),
-    ),
-    NamedPreset(
-        "Presentation",
-        _preset(
-            {
-                "render_style": "spheres",
-                "sphere_pct": 100,
-                "letter_pct": 100,
-                "edge_pct": 150,
-                "pair_pct": 180,
-                "backbone_pct": 180,
-                "routed_pct": 150,
-                "render_type": "res_type",
-            }
-        ),
-        show_numbers=False,
-    ),
-    NamedPreset(
-        "RFview",
-        _preset(
-            {
-                "render_style": "letters",
-                "pair_style": "auto",
-                "letter_pct": 100,
-                "render_type": "res_type",
-                "bond_gap_pct": 100,
-            }
-        ),
-    ),
-    NamedPreset(
-        "Classic",
-        # The classic VARNA/RNAcanvas look: opaque, base-colored spheres with
-        # bold WHITE letters, a clean base-pair ladder (GC =, AU -, non-
-        # canonical a dot -- `pair_style: "classic"`, item 3's longer rung),
-        # a solid dark backbone, and a true white canvas (item 5).
+        # 1) ORIGINAL: circles nearly touching (hide the backbone), a single
+        # THICK pair line pulled back off the residues, letters inside.
+        "Style 1",
         _preset(
             {
                 "render_style": "spheres",
                 "show_spheres": True,
+                "sphere_pct": 96,
+                "nt_edge_color": "#20261f",
+                "edge_pct": 120,
+                "letter_color": "#101418",
+                "letter_bold": True,
                 "show_backbone": True,
-                "sphere_pct": 100,
-                "letter_pct": 100,
-                "letter_color": "#ffffff",
-                "render_type": "res_type",
-                "nt_edge_color": "#1a1a1a",
-                "edge_pct": 100,
-                "backbone_color": "#1a1a1a",
-                "backbone_pct": 130,
-                "pair_style": "classic",
-                "background": "#ffffff",
+                "backbone_pct": 120,
+                "pair_style": "line",
+                "pair_pct": 250,
+                "pair_gap_pct": 140,
+                "render_type": "none",
             },
-            palette=_CLASSIC_PALETTE,
+            default_color="#9aa0a6",
+        ),
+    ),
+    NamedPreset(
+        # 2) RFVIEW: smaller spheres with visible gaps (backbone shows
+        # through), longer bonds (a small pair gap), typed =/-/o symbols.
+        "Style 2",
+        _preset(
+            {
+                "render_style": "spheres",
+                "show_spheres": True,
+                "sphere_pct": 64,
+                "nt_edge_color": "#20261f",
+                "edge_pct": 130,
+                "letter_color": "#101418",
+                "letter_bold": True,
+                "letter_pct": 70,
+                "show_backbone": True,
+                "pair_style": "classic",
+                "pair_gap_pct": 20,
+                "render_type": "none",
+            },
+            default_color="#cfd3d8",
+        ),
+    ),
+    NamedPreset(
+        # 3) LETTERS, no backbone: no circles, BIG letters (that closes the
+        # gaps), typed =/-/o symbols; the color is IN the letters (res_type).
+        # 155 (not the slider's max of 200) is the largest value that still
+        # reads cleanly on the DEMO layout's ~28-unit residue spacing --
+        # picked by rendering 120/140/155/165/170/200 and looking: 200 piles
+        # adjacent glyphs into an illegible blob (a helix's G/G/G/G merges
+        # into one shape) and swallows the typed pair symbols; 155 closes the
+        # gaps (glyphs touch/slightly overlap, "big letters" per the mockup)
+        # while every glyph -- and every =/-/o rung -- stays individually
+        # legible (see Stylize Style-3 follow-up defect 1).
+        "Style 3",
+        _preset(
+            {
+                "render_style": "letters",
+                "show_spheres": False,
+                "show_backbone": False,
+                "letter_pct": 155,
+                "letter_bold": True,
+                "pair_style": "classic",
+                "render_type": "res_type",
+            }
+        ),
+    ),
+    NamedPreset(
+        # 4) BACKBONE + PAIR LINES: the trace colored by base plus a line per
+        # pair, the pair lines behind the colored backbone. No letters/spheres.
+        "Style 4",
+        _preset(
+            {
+                "render_style": "spheres",
+                "show_spheres": False,
+                "show_backbone": True,
+                "backbone_pct": 275,
+                "pair_style": "line",
+                "pair_pct": 160,
+                "render_type": "res_type",
+            },
+            show_letters=False,
         ),
     ),
 )
@@ -155,29 +166,24 @@ def named_preset(label: str) -> NamedPreset | None:
     return _BY_LABEL.get(label)
 
 
-def build_preset_row(on_selected: Callable[[str], None]) -> QtWidgets.QWidget:
-    """A "Preset: [combo]" row; calls `on_selected(label)` on a genuine pick.
+def preset_scenes(model: EditorModel) -> dict[str, dict]:
+    """Each built-in preset's scene dict, rendered on `model`'s CURRENT structure.
 
-    Starts on a non-preset placeholder so simply opening "Advanced" never
-    silently overwrites the live preset.
+    Swaps `model.set_style` (a pure visual update, `StyleMixin.set_style` --
+    no geometry, no signals) to each `NamedPreset` in turn, captures
+    `model.scene()`, then restores the ORIGINAL preset in a `finally` so a
+    thumbnail render never leaves the live model on the wrong style. Used
+    only to build the Style gallery's cropped preview thumbnails.
     """
-    row = QtWidgets.QWidget()
-    h = QtWidgets.QHBoxLayout(row)
-    h.setContentsMargins(0, 0, 0, 0)
-    h.setSpacing(6)
-    h.addWidget(QtWidgets.QLabel("Preset"))
-    combo = QtWidgets.QComboBox()
-    combo.addItem("Choose…")
-    combo.addItems(preset_labels())
-    combo.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
-
-    def _on_change(label: str) -> None:
-        if label in _BY_LABEL:
-            on_selected(label)
-
-    combo.currentTextChanged.connect(_on_change)
-    h.addWidget(combo, 1)
-    return row
+    original = model.preset
+    scenes: dict[str, dict] = {}
+    try:
+        for entry in NAMED_PRESETS:
+            model.set_style(entry.build())
+            scenes[entry.label] = model.scene()
+    finally:
+        model.set_style(original)
+    return scenes
 
 
-__all__ = ["NAMED_PRESETS", "NamedPreset", "build_preset_row", "named_preset", "preset_labels"]
+__all__ = ["NAMED_PRESETS", "NamedPreset", "named_preset", "preset_labels", "preset_scenes"]

@@ -107,6 +107,15 @@ def test_resolve_precedence_large_and_circle_quick_picks():
     assert resolve_pair_symbol("au", None, _ctx(pair_style="circle")) == PairSymbol.CIRCLE
 
 
+def test_resolve_precedence_line_quick_pick():
+    """Style 1's ``"line"`` pick resolves to `PairSymbol.LINE` for every bond
+    type -- one plain rung, never the typed =/-/o composition symbols."""
+    for bond in ("gc", "au", "gu", "other"):
+        assert resolve_pair_symbol(bond, None, _ctx(pair_style="line")) == PairSymbol.LINE
+    # A per-pair override still wins over the "line" quick pick.
+    assert resolve_pair_symbol("gc", "circle", _ctx(pair_style="line")) == PairSymbol.CIRCLE
+
+
 # -- T-4: THE HONEST-LIMIT TEST -----------------------------------------------
 
 
@@ -127,6 +136,7 @@ def test_auto_by_bond_is_the_entire_inferable_set():
     assert inferable == {
         PairSymbol.LARGE,
         PairSymbol.CIRCLE,
+        PairSymbol.LINE,
         PairSymbol.UNKNOWN,
         PairSymbol.AU_CIS_WC,
         PairSymbol.GC_CIS_WC,

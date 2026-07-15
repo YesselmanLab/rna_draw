@@ -16,11 +16,23 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 from .highlight import add_overlap_halo, add_selection_region
 from .pair_symbols import Rung, RungStyle, draw_pair_symbol
-from .render_common import BACKBONE, CROSSING, PAIR, _color, _line_style, _rung_color
+from .render_common import (
+    BACKBONE,
+    CROSSING,
+    PAIR,
+    _apply_letter_font,
+    _color,
+    _line_style,
+    _rung_color,
+)
 
-#: The shortest connector any two glyphs are ever left with, however tight
-#: the spacing or however big the font -- see `_capped_gap`.
-_MIN_RUNG_STUB = 1.5
+#: The smallest fraction of a connector's RAW (glyph-to-glyph) length that
+#: gap-capping is ever allowed to consume, however tight the spacing or
+#: however big the font -- see `_capped_gap`. Proportional (not a flat pixel
+#: stub) so it scales with the connector itself: a typed pair symbol (a
+#: `=`/`-`/`o`) needs real, visible length to read as its shape rather than a
+#: dot, not just "some nonzero pixels" -- Stylize Style 3 follow-up defect 2.
+_MIN_VISIBLE_FRAC = 0.45
 
 #: Base (100%) letters-mode BACKBONE connector end-gap, as a fraction of
 #: `node_r`. Tuned so `bond_gap_pct == 100` reproduces the historical look at
@@ -51,12 +63,15 @@ def _capped_gap(gap: float, distance: float) -> float:
     glyphs, and a glyph-sized gap at EACH end of a short connector (a tight
     backbone step, or two directly bonded residues) can exceed the distance
     between them -- `draw_pair_symbol`/`_gapped_line` then draw NOTHING
-    (silently dropping the backbone segment or the pair's type symbol).
-    Capping each end at half the distance, minus a small stub, guarantees a
-    sliver always remains to draw: a hairline touching the glyph reads far
-    better than a bond simply vanishing.
+    (silently dropping the backbone segment) or draw a near-invisible sliver
+    (dropping a typed pair symbol in all but name -- Style 3 follow-up defect
+    2). Capping each end at half of `distance`'s reserved portion (`1 -
+    _MIN_VISIBLE_FRAC`) guarantees at least `_MIN_VISIBLE_FRAC` of `distance`
+    always survives to draw: the symbol WINS over the gap when the two
+    conflict, however big the glyphs pushing the gap out get.
     """
-    return min(gap, max(0.0, distance / 2.0 - _MIN_RUNG_STUB / 2.0))
+    reserved = max(0.0, distance * (1.0 - _MIN_VISIBLE_FRAC))
+    return min(gap, reserved / 2.0)
 
 
 def _end_gap(bond_gap: float, glyph_r: float, margin: float) -> float:
@@ -85,6 +100,8 @@ class _LetterStyle:
     bond_gap: float
     pair_gap: float
     show_backbone: bool
+    letter_font: str
+    letter_bold: bool
 
 
 def _parse_letter_style(style: dict, node_r: float) -> _LetterStyle:
@@ -111,6 +128,8 @@ def _parse_letter_style(style: dict, node_r: float) -> _LetterStyle:
         bond_gap=node_r * _BASE_BOND_GAP_FRAC * bond_gap_scale,
         pair_gap=node_r * _BASE_PAIR_GAP_FRAC * pair_gap_scale,
         show_backbone=bool(style.get("show_backbone", True)),
+        letter_font=str(style.get("letter_font", "sans")),
+        letter_bold=bool(style.get("letter_bold", True)),
     )
 
 
@@ -170,6 +189,16 @@ def build_letters(
     return glyph_r
 
 
+@dataclass(frozen=True)
+class _GlyphSpec:
+    """One nucleotide's resolved glyph placement + look (bundles the loop locals)."""
+
+    label: str
+    center: QtCore.QPointF
+    color: QtGui.QColor
+    font_pt: float
+
+
 def _draw_letter_glyphs(
     scene: QtWidgets.QGraphicsScene,
     node_r: float,
@@ -194,28 +223,25 @@ def _draw_letter_glyphs(
         col = QtGui.QColor(n.get("fill", ls.default_fill))
         label = n.get("label", "")
         if label and str(label).strip():
-            glyph_r[idx] = _draw_glyph_letter(scene, str(label), center, col, font_pt)
+            spec = _GlyphSpec(str(label), center, col, font_pt)
+            glyph_r[idx] = _draw_glyph_letter(scene, spec, ls)
         else:
             glyph_r[idx] = _draw_glyph_dot(scene, center, col, node_r * 0.28)
     return glyph_r
 
 
 def _draw_glyph_letter(
-    scene: QtWidgets.QGraphicsScene,
-    label: str,
-    center: QtCore.QPointF,
-    col: QtGui.QColor,
-    font_pt: float,
+    scene: QtWidgets.QGraphicsScene, spec: _GlyphSpec, ls: _LetterStyle
 ) -> float:
-    """Draw one letter glyph centered at `center`; returns its half-extent."""
-    text = QtWidgets.QGraphicsSimpleTextItem(label)
-    text.setBrush(QtGui.QBrush(col))
+    """Draw one letter glyph per `spec`, in `ls`'s font/weight; returns its half-extent."""
+    text = QtWidgets.QGraphicsSimpleTextItem(spec.label)
+    text.setBrush(QtGui.QBrush(spec.color))
     font = text.font()
-    font.setPointSizeF(font_pt)
-    font.setBold(True)
+    font.setPointSizeF(spec.font_pt)
+    _apply_letter_font(font, ls.letter_font, ls.letter_bold)
     text.setFont(font)
     br = text.boundingRect()
-    text.setPos(center.x() - br.width() / 2, center.y() - br.height() / 2)
+    text.setPos(spec.center.x() - br.width() / 2, spec.center.y() - br.height() / 2)
     text.setZValue(1)
     scene.addItem(text)
     return 0.5 * math.hypot(br.width(), br.height())

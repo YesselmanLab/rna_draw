@@ -292,6 +292,16 @@ QPushButton#primaryButton:hover {{
     border: 1px solid {t["accent_ink"]};
 }}
 
+/* ==== style gallery: the Stylize panel's 4 one-click Style tiles ==== */
+QToolButton#styleTile {{
+    background: {t["sunk"]};
+    border: 1.5px solid {t["line"]};
+    border-radius: 10px;
+    padding: 4px;
+    color: {t["ink"]};
+}}
+QToolButton#styleTile:hover {{ border: 1.5px solid {t["accent"]}; }}
+
 /* ==== versions list: card-like rows, current outlined in teal ==== */
 QListWidget {{
     background: {t["sunk"]};
@@ -335,8 +345,9 @@ def mode_accent_qss(accent: str) -> str:
 
     Appended after the base theme stylesheet (see `MainWindow._apply_mode`):
     slider handles/fill, checked checkboxes, the checked mode-switch segment,
-    the primary action button, and a checked segmented-control button all
-    repaint in `accent` -- purely cosmetic, no behavior change.
+    the primary action button, a checked segmented-control button, and a
+    checked Style gallery tile all repaint in `accent` -- purely cosmetic,
+    no behavior change.
     """
     return f"""
 QSlider::sub-page:horizontal {{ background: {accent}; }}
@@ -344,6 +355,7 @@ QSlider::handle:horizontal {{ background: {accent}; }}
 QCheckBox::indicator:checked {{ background: {accent}; border: 1px solid {accent}; }}
 QPushButton#primaryButton {{ background: {accent}; border-color: {accent}; color: #0a0d0c; }}
 QPushButton#segButton:checked {{ border-color: {accent}; color: {accent}; }}
+QToolButton#styleTile:checked {{ border-color: {accent}; color: {accent}; }}
 """
 
 

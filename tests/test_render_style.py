@@ -227,13 +227,6 @@ def app_window():
     win.close()
 
 
-def test_mainwindow_has_render_style_combo(app_window):
-    _, win = app_window
-    panel = win._panel
-    assert set(panel._render_section._buttons) == {"Spheres", "Letters"}
-    assert panel.render_style() == "spheres"
-
-
 def test_render_style_combo_switches_live(app_window):
     _, win = app_window
     panel, model, view = win._panel, win._model, win._view

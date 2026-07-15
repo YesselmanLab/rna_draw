@@ -175,22 +175,25 @@ class EditorModel(
         self._show_numbers = bool(show)
         self._number_interval = max(1, int(interval))
 
-    def _numbers(self) -> list[dict]:
+    def _numbers(self, start: int = 1) -> list[dict]:
         """Position labels for residue 1, every Nth residue, and the last.
 
         Placed OUTSIDE the drawing, in the direction of greatest clearance to
         neighbouring disks so a number never sits on top of a sphere: each label
         scans candidate directions and takes the one whose position is farthest
         from any nearby disk centre, biased outward (away from the structure
-        centroid) to break ties. Indices are 0-based; the shown text is 1-based
-        (VARNA convention). Coordinates are ENGINE space (y-up); the view flips y.
+        centroid) to break ties. Indices are 0-based; the shown text counts
+        from `start` (VARNA convention is `start == 1`, the default -- a
+        non-1 `start` renumbers a domain/slice of a larger RNA correctly,
+        see `DEFAULT_VIEW["number_start"]`). Coordinates are ENGINE space
+        (y-up); the view flips y.
         """
         n = len(self._x)
         if n == 0:
             return []
         cx, cy = self._centroid()
         step = max(1, self._number_interval)
-        indices = sorted({0, n - 1} | {i for i in range(n) if (i + 1) % step == 0})
+        indices = sorted({0, n - 1} | {i for i in range(n) if (i + start) % step == 0})
         r = self._node_r
         offset = r * 2.2  # push the label clear of its own + neighbouring disks
         window = offset + r * 2.0  # only disks this close can collide with a label
@@ -218,7 +221,7 @@ class EditorModel(
                 score = clear + r * 0.5 * (dx * ox + dy * oy)
                 if score > best_score:
                     best_score, best_pos = score, (px, py)
-            out.append({"index": i, "x": best_pos[0], "y": best_pos[1], "text": str(i + 1)})
+            out.append({"index": i, "x": best_pos[0], "y": best_pos[1], "text": str(i + start)})
         return out
 
     # -- scene --------------------------------------------------------------
@@ -270,7 +273,7 @@ class EditorModel(
         data["selected_pair"] = list(self._sel_pair) if self._sel_pair is not None else None
         # Residue-position numbers (optional; absent for the Jupyter payload).
         if self._show_numbers:
-            data["numbers"] = self._numbers()
+            data["numbers"] = self._numbers(int(view.get("number_start", 1)))
         # Persistent highlight halos (optional; absent when none defined so the
         # Jupyter payload and unstyled scenes are unchanged).
         if self._highlights:

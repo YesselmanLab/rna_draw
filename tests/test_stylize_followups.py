@@ -31,7 +31,6 @@ from rna_draw.gui.desktop.scene_view import RnaScene  # noqa: E402
 from rna_draw.gui.desktop.style_panel import StylePanel  # noqa: E402
 from rna_draw.gui.desktop.style_presets import (  # noqa: E402
     NAMED_PRESETS,
-    build_preset_row,
     named_preset,
     preset_labels,
 )
@@ -220,6 +219,34 @@ def test_pair_gap_scale_changes_the_letters_mode_rung_length_independent_of_bond
     assert _rung_len(loose) < _rung_len(tight)
 
 
+def test_typed_pair_symbol_survives_at_style3s_big_letters_and_tight_spacing():
+    """Style 3 follow-up defect 2: a typed (``=``) pair symbol must render
+    with a REAL, visible length on a tight, helix-like spacing (the DEMO
+    layout's actual ~28-unit paired-residue distance) at Style 3's big
+    letters (`letter_pct` 155 -> `letter_scale` 1.55) -- the old flat-pixel
+    gap-cap reserved so much end-gap per glyph at this size/spacing that the
+    rung shrank to a ~1.5px sliver, which read as no symbol at all."""
+    dist = 28.0
+    scene_dict = {
+        "node_r": 10.0,
+        "nucleotides": [
+            {"id": 0, "x": 0.0, "y": 0.0, "label": "G", "fill": "#888888"},
+            {"id": 1, "x": dist, "y": 0.0, "label": "C", "fill": "#888888"},
+        ],
+        "pairs": [{"i": 0, "j": 1, "kind": "nested", "bond": "gc", "symbol": "gc_cis_wc"}],
+        "style": {"render_style": "letters", "letter_scale": 1.55, "pair_style": "classic"},
+    }
+    scene = RnaScene()
+    scene.build(scene_dict, selection=None)
+    rung_lines = [it for it in _line_items(scene) if it.zValue() == -5]
+    assert rung_lines  # the "=" symbol's 2 parallel lines were drawn at all
+    length = max(line.line().length() for line in rung_lines)
+    # A genuinely visible symbol -- far past the old ~1.5px stub, and at
+    # least the guaranteed minimum-visible fraction of the raw distance.
+    assert length > 10.0
+    assert length >= 0.45 * dist - 0.5
+
+
 # -- (4) backbone / base-pair line-STYLE controls, separate from width/gap ---
 
 
@@ -267,58 +294,75 @@ def test_crossing_pair_rung_ignores_pair_line_style(render_style):
     assert all(line.pen().style() == QtCore.Qt.PenStyle.SolidLine for line in rung_lines)
 
 
-# -- (5) named, built-in style presets ---------------------------------------
+# -- (5) named, built-in style presets: the four one-click styles -----------
 
 
 def test_named_presets_are_the_four_specified_and_distinct():
-    assert preset_labels() == ["Default", "Publication", "Presentation", "RFview", "Classic"]
+    assert preset_labels() == ["Style 1", "Style 2", "Style 3", "Style 4"]
     views = [p.build().extra["view"] for p in NAMED_PRESETS]
     # every preset's whole view band must be genuinely distinct
     signatures = {tuple(sorted(v.items())) for v in views}
     assert len(signatures) == len(views)
 
 
-def test_publication_preset_is_clean_letters_no_spheres():
-    entry = named_preset("Publication")
-    preset = entry.build()
-    view = preset.extra["view"]
-    assert view["render_style"] == "letters"
-    assert entry.show_numbers is True
-    assert entry.number_interval == 10
-
-
-def test_presentation_preset_is_bold_spheres_and_hides_numbers():
-    entry = named_preset("Presentation")
-    view = entry.build().extra["view"]
-    assert view["render_style"] == "spheres"
-    assert view["sphere_pct"] == 100
-    assert entry.show_numbers is False
-
-
-def test_rfview_preset_uses_typed_pair_symbols_in_letters_mode():
-    entry = named_preset("RFview")
-    view = entry.build().extra["view"]
-    assert view["render_style"] == "letters"
-    assert view["pair_style"] == "auto"
-
-
-def test_classic_preset_is_white_letters_on_opaque_res_type_spheres():
-    """The Classic preset (Stylize redesign item 2) must land on the target
-    VARNA/RNAcanvas look: opaque spheres, white bold letters, base-colored
-    (`res_type`) fills, and a ladder-style base-pair symbol in EITHER render
-    style (not forced to a plain rung, unlike "auto")."""
-    entry = named_preset("Classic")
-    assert entry is not None
-    preset = entry.build()
+def test_style1_is_touching_spheres_with_a_thick_line_pair_and_no_scheme():
+    """Style 1 (original): near-touching circles, letters, `pair_style`
+    ``"line"`` (a single thick rung), `render_type` left at ``"none"`` so
+    "Color by" persists across picking it (per the user's explicit call)."""
+    preset = named_preset("Style 1").build()
     view = preset.extra["view"]
     assert view["render_style"] == "spheres"
     assert view["show_spheres"] is True
-    assert view["letter_color"] == "#ffffff"
-    assert view["render_type"] == "res_type"
-    assert view["pair_style"] == "classic"
+    assert view["sphere_pct"] == 96
     assert preset.layout_defaults.render_in_letters is True
-    # A true, settable background (item 5) -- not the "" theme-follow sentinel.
-    assert view["background"] == "#ffffff"
+    assert view["show_backbone"] is True
+    assert view["pair_style"] == "line"
+    assert view["pair_pct"] > 100  # thick
+    assert view["render_type"] == "none"
+
+
+def test_style2_is_gapped_spheres_with_typed_symbols_and_no_scheme():
+    """Style 2 (rfview): smaller spheres (a visible gap -> backbone shows),
+    typed ``classic`` (=/-/o) symbols with a longer bond (a small pair gap)."""
+    preset = named_preset("Style 2").build()
+    view = preset.extra["view"]
+    assert view["render_style"] == "spheres"
+    assert view["sphere_pct"] < 100
+    assert view["show_backbone"] is True
+    assert view["pair_style"] == "classic"
+    assert view["pair_gap_pct"] < 100  # a smaller gap -> a LONGER visible bond
+    assert view["render_type"] == "none"
+
+
+def test_style3_is_big_letters_no_backbone_colored_by_res_type():
+    """Style 3 (letters, no backbone): no circles/backbone, BIG bold letters
+    -- the color is IN the letters (`res_type`), per the user's explicit call."""
+    entry = named_preset("Style 3")
+    preset = entry.build()
+    view = preset.extra["view"]
+    assert view["render_style"] == "letters"
+    assert view["show_spheres"] is False
+    assert view["show_backbone"] is False
+    assert preset.layout_defaults.render_in_letters is True
+    assert view["letter_pct"] > 100  # big
+    assert view["letter_bold"] is True
+    assert view["pair_style"] == "classic"
+    assert view["render_type"] == "res_type"
+
+
+def test_style4_is_a_colored_backbone_with_pair_lines_behind_it():
+    """Style 4 (backbone + pair lines): no spheres/letters, a THICK backbone
+    colored by `res_type`, `pair_style` ``"line"`` (drawn behind it, see
+    `scene_view`'s ``colored_backbone`` z-order)."""
+    entry = named_preset("Style 4")
+    preset = entry.build()
+    view = preset.extra["view"]
+    assert view["show_spheres"] is False
+    assert preset.layout_defaults.render_in_letters is False
+    assert view["show_backbone"] is True
+    assert view["backbone_pct"] > 100  # thick
+    assert view["pair_style"] == "line"
+    assert view["render_type"] == "res_type"
 
 
 def test_named_preset_lookup_is_none_for_unknown_label():
@@ -327,13 +371,13 @@ def test_named_preset_lookup_is_none_for_unknown_label():
 
 def test_style_panel_applies_a_named_preset():
     panel = StylePanel()
-    panel._apply_named_preset("Publication")
+    panel._apply_named_preset("Style 3")
     assert panel.render_style() == "letters"
     assert panel._numbers_cb.isChecked() is True
 
-    panel._apply_named_preset("Presentation")
+    panel._apply_named_preset("Style 1")
     assert panel.render_style() == "spheres"
-    assert panel._numbers_cb.isChecked() is False
+    assert panel._numbers_cb.isChecked() is True
 
 
 def test_style_panel_ignores_an_unknown_preset_label():
@@ -341,15 +385,3 @@ def test_style_panel_ignores_an_unknown_preset_label():
     before = panel.render_style()
     panel._apply_named_preset("Not A Real Preset")
     assert panel.render_style() == before
-
-
-def test_build_preset_row_placeholder_never_applies():
-    """Opening the combo's placeholder entry must never silently apply a
-    preset over the user's live styling."""
-    applied: list[str] = []
-    row = build_preset_row(applied.append)
-    combo = next(w for w in row.findChildren(QtWidgets.QComboBox))
-    assert combo.currentText() == "Choose…"
-    assert applied == []
-    combo.setCurrentText("Publication")
-    assert applied == ["Publication"]

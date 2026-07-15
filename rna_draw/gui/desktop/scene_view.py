@@ -48,6 +48,7 @@ from .render_common import (
     NUMBER,
     PAIR,
     ROUTED,
+    _apply_letter_font,
     _color,
     _line_style,
     _rung_color,
@@ -75,6 +76,8 @@ class _DiskStyle:
     edge_w: float
     label_col: QtGui.QColor
     letter_scale: float
+    letter_font: str
+    letter_bold: bool
     show_spheres: bool
     show_letters: bool
     draw_r: float
@@ -157,6 +160,8 @@ class RnaScene(QtWidgets.QGraphicsScene):
         label_col = _color(style.get("letter_color", ""), LABEL)
         show_letters = bool(style.get("show_letters", True))
         letter_scale = float(style.get("letter_scale", 1.0))
+        letter_font = str(style.get("letter_font", "sans"))
+        letter_bold = bool(style.get("letter_bold", True))
         # Live display scale on the drawn disk radius (NOT the layout node_r the
         # hit-test / handle / halos key off) and whether to draw disks at all.
         # `draw_r` is also what the highlight region below hugs in SPHERES mode
@@ -187,15 +192,26 @@ class RnaScene(QtWidgets.QGraphicsScene):
         # Backbone + base pairs for the SPHERES style (the letters style draws
         # its own gapped backbone + typed pair symbols in `build_letters`).
         if render_style != "letters":
-            # Backbone path (consecutive nts), unless "Show backbone" is off.
-            if len(pos) >= 2 and show_backbone:
-                path = QtGui.QPainterPath(pos[0])
-                for p in pos[1:]:
-                    path.lineTo(p)
-                bb = self.addPath(path, backbone_pen)
-                bb.setZValue(-10)
-
-            self._build_pair_rungs(pos, scene, style)
+            # Style 4's genuinely-new path: no disks, no letters, backbone on
+            # -> the backbone IS the drawing, so it draws per-residue COLORED
+            # segments instead of one flat line. Pairs draw first (BEHIND):
+            # `_build_colored_backbone`'s zValue sits above `_build_pair_rungs`'s.
+            colored_backbone = show_backbone and not show_spheres and not show_letters
+            if colored_backbone:
+                self._build_pair_rungs(pos, scene, style)
+                if len(pos) >= 2:
+                    self._build_colored_backbone(
+                        nts, pos, backbone_w, backbone_pen.style(), default_fill
+                    )
+            else:
+                # Backbone path (consecutive nts), unless "Show backbone" is off.
+                if len(pos) >= 2 and show_backbone:
+                    path = QtGui.QPainterPath(pos[0])
+                    for p in pos[1:]:
+                        path.lineTo(p)
+                    bb = self.addPath(path, backbone_pen)
+                    bb.setZValue(-10)
+                self._build_pair_rungs(pos, scene, style)
 
         # Routed PK-A polylines.
         for routed in scene.get("routed_lines", []):
@@ -233,6 +249,8 @@ class RnaScene(QtWidgets.QGraphicsScene):
                 edge_w=edge_w,
                 label_col=label_col,
                 letter_scale=letter_scale,
+                letter_font=letter_font,
+                letter_bold=letter_bold,
                 show_spheres=show_spheres,
                 show_letters=show_letters,
                 draw_r=draw_r,
@@ -330,11 +348,41 @@ class RnaScene(QtWidgets.QGraphicsScene):
         # new default. The 1.8 coefficient was trimmed ~15% to 1.55 (Stylize
         # redesign item 1): 100% still reads as "big", just not oversized.
         font.setPointSizeF(max(4.0, style.node_r * 1.55 * style.letter_scale))
+        _apply_letter_font(font, style.letter_font, style.letter_bold)
         text.setFont(font)
         br = text.boundingRect()
         text.setPos(center.x() - br.width() / 2, center.y() - br.height() / 2)
         text.setZValue(1)
         self.addItem(text)
+
+    # -- per-residue colored backbone (Style 4; SPHERES style only) ---------
+
+    def _build_colored_backbone(
+        self,
+        nts: list[dict],
+        pos: list[QtCore.QPointF],
+        width: float,
+        line_style: QtCore.Qt.PenStyle,
+        default_fill: str,
+    ) -> None:
+        """Draw the backbone as N-1 segments, each colored by ITS OWN nt's fill.
+
+        Style 4's genuinely-new rendering path (Stylize four-styles redesign,
+        pass 1): only reached when spheres AND letters are both hidden (see
+        `build`'s ``colored_backbone`` gate) -- every other style keeps the
+        flat single-color backbone unchanged. Segment ``a`` takes residue
+        ``a``'s resolved fill (the same per-nt color a `res_type` scheme
+        already computed), mirroring the mockup's `drawColoredBB`. Each
+        segment's zValue sits ABOVE the pair rungs' (-5), so the caller must
+        draw the pairs FIRST for the "pairs sit behind the colored backbone"
+        z-order the mockup specifies.
+        """
+        for a in range(len(pos) - 1):
+            col = _color(str(nts[a].get("fill", default_fill)), BACKBONE)
+            item = self.addLine(
+                QtCore.QLineF(pos[a], pos[a + 1]), QtGui.QPen(col, width, line_style)
+            )
+            item.setZValue(-3)
 
     # -- base-pair rungs (SPHERES style; letters draws its own in `build_letters`) --
 

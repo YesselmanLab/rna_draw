@@ -23,17 +23,20 @@ from rna_draw.gui.desktop.collapsible import CollapsibleSection  # noqa: E402
 from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel  # noqa: E402
 
 # title -> the window attribute holding the panel it now lives on, post-shell.
-# Stylize's "Render style"/"Letters"/"Color scheme"/"Numbering"/"Selection
-# styling" accordions are GONE (redesign stage 3): the first 3 are pinned
-# blocks (not sections), Numbering moved into "Backbone & numbering", and
-# "Selection styling" became the contextual `SelectionCard` (see
-# tests/test_stylize_panel.py).
+# Stylize redesign Pass 2 (`.claude/mockups/stylize_styles.html`): the Style
+# gallery and "Color by" are pinned blocks (not sections); the four element
+# folds (Circles/Letters/Backbone/Pairing) replace the old Nucleotides/Base
+# pairs/Pseudoknots/Backbone & numbering/Canvas accordions, and "Advanced"
+# (the preset combo) is gone -- presets are now the gallery. "Selection
+# styling" became the contextual `SelectionCard` (see tests/test_stylize_panel.py).
 _SECTION_PANELS = {
-    "Nucleotides": "_stylize_panel",
-    "Base pairs": "_stylize_panel",
-    "Backbone & numbering": "_stylize_panel",
-    "Canvas": "_stylize_panel",
-    "Advanced": "_stylize_panel",
+    "Circles": "_stylize_panel",
+    "Letters": "_stylize_panel",
+    "Backbone": "_stylize_panel",
+    "Pairing": "_stylize_panel",
+    "Numbering & canvas": "_stylize_panel",
+    "Annotation": "_stylize_panel",
+    "Export": "_stylize_panel",
     "Selection scope": "_arrange_panel",
     "Editing": "_arrange_panel",
     "Versions": "_arrange_panel",
@@ -91,7 +94,7 @@ def test_default_fold_state(win):
 
 
 def test_collapsible_toggles_content_visibility(win):
-    sec = win._stylize_panel.section("Nucleotides")
+    sec = win._stylize_panel.section("Circles")
     content = sec.content_widget()
     sec.set_expanded(True)
     assert sec.is_expanded() is True
@@ -104,10 +107,10 @@ def test_collapsible_toggles_content_visibility(win):
 
 
 def test_multiple_sections_open_at_once(win):
-    win._stylize_panel.section("Base pairs").set_expanded(True)
-    win._stylize_panel.section("Nucleotides").set_expanded(True)
-    assert win._stylize_panel.section("Nucleotides").is_expanded() is True
-    assert win._stylize_panel.section("Base pairs").is_expanded() is True
+    win._stylize_panel.section("Pairing").set_expanded(True)
+    win._stylize_panel.section("Circles").set_expanded(True)
+    assert win._stylize_panel.section("Circles").is_expanded() is True
+    assert win._stylize_panel.section("Pairing").is_expanded() is True
 
 
 # -- (2b) structure + sequence moved out of the toolbar, applied via Draw ----

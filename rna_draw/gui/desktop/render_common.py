@@ -45,6 +45,25 @@ def _line_style(style: dict, key: str) -> QtCore.Qt.PenStyle:
     return _PEN_STYLES.get(style.get(key, "solid"), QtCore.Qt.PenStyle.SolidLine)
 
 
+def _apply_letter_font(font: QtGui.QFont, font_key: str, bold: bool) -> None:
+    """Apply the `letter_font` (``"sans"|"mono"``) + `letter_bold` view keys to `font`.
+
+    Shared by the two letter-drawing paths -- the spheres-overlay label
+    (`scene_view._add_label`) and the letters-mode glyph
+    (`letters_render._draw_glyph_letter`) -- so they never diverge in how
+    they resolve these two display-only keys (Stylize four-styles redesign,
+    pass 1). Mono requests both a concrete family AND the style hint, so the
+    fallback font Qt substitutes when "Monospace" is unavailable is still a
+    monospace face.
+    """
+    font.setBold(bold)
+    if font_key == "mono":
+        font.setFamily("Monospace")
+        font.setStyleHint(QtGui.QFont.StyleHint.Monospace)
+    else:
+        font.setStyleHint(QtGui.QFont.StyleHint.SansSerif)
+
+
 def _rung_color(
     i: int, j: int, selected_pair: list | tuple | None, base_col: QtGui.QColor, base_w: float
 ) -> tuple[QtGui.QColor, float]:
@@ -66,6 +85,7 @@ __all__ = [
     "NUMBER",
     "PAIR",
     "ROUTED",
+    "_apply_letter_font",
     "_color",
     "_line_style",
     "_rung_color",

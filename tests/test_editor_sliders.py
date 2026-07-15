@@ -132,7 +132,7 @@ def test_show_spheres_off_hides_disks_only(app_window):
     assert model.scene()["style"]["show_spheres"] is True
     assert _disk_items(view._scene)  # on by default
 
-    panel._render_section.spheres_cb.setChecked(False)
+    panel._show_spheres_cb.setChecked(False)
     win._on_style_visual()
     assert model.scene()["style"]["show_spheres"] is False
 
@@ -160,7 +160,7 @@ def test_show_backbone_off_hides_backbone_only(app_window):
     before_paths = [it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsPathItem)]
     assert any(it.zValue() == -10 for it in before_paths)  # the backbone path
 
-    panel._render_section.backbone_cb.setChecked(False)
+    panel._show_backbone_cb.setChecked(False)
     win._on_style_visual()
     assert model.scene()["style"]["show_backbone"] is False
 
@@ -174,7 +174,7 @@ def test_show_backbone_off_hides_backbone_only(app_window):
     assert texts  # numbers/letters still render
     assert disks  # disks still render
 
-    panel._render_section.backbone_cb.setChecked(True)
+    panel._show_backbone_cb.setChecked(True)
     win._on_style_visual()
     assert model.scene()["style"]["show_backbone"] is True
 
@@ -193,7 +193,7 @@ def test_show_backbone_off_in_letters_mode_hides_backbone_only(app_window):
         return len([it for it in scene.items() if isinstance(it, QtWidgets.QGraphicsLineItem)])
 
     before = _backbone_lines(view._scene)
-    panel._render_section.backbone_cb.setChecked(False)
+    panel._show_backbone_cb.setChecked(False)
     win._on_style_visual()
     after = _backbone_lines(view._scene)
     assert after < before  # the backbone segments are gone
@@ -238,7 +238,7 @@ def test_mainwindow_has_sliders_and_toggle_live(app_window):
     panel = win._panel
     for key in ("sphere_pct", "letter_pct", "edge_pct", "pair_pct", "backbone_pct", "routed_pct"):
         assert key in panel._pct_sliders
-    assert panel._render_section.spheres_cb is not None
+    assert panel._show_spheres_cb is not None
 
     fired = []
     panel.visualChanged.connect(lambda: fired.append(True))
@@ -281,11 +281,11 @@ def test_render_pngs(app_window):
     os.makedirs(scratch, exist_ok=True)
 
     panel.set_show_letters(True)
-    panel._render_section.spheres_cb.setChecked(False)
+    panel._show_spheres_cb.setChecked(False)
     win._on_style_visual()
     _render_png(view, os.path.join(scratch, "spheres_off.png"))
 
-    panel._render_section.spheres_cb.setChecked(True)
+    panel._show_spheres_cb.setChecked(True)
     panel._pct_sliders["sphere_pct"].setValue(60)
     win._on_style_visual()
     _render_png(view, os.path.join(scratch, "sphere_60pct.png"))

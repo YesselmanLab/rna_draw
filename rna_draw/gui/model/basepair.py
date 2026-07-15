@@ -114,6 +114,7 @@ class PairSymbol(str, enum.Enum):
 
     LARGE = "large"
     CIRCLE = "circle"
+    LINE = "line"
     UNKNOWN = "unknown"
     AU_CIS_WC = "au_cis_wc"
     GC_CIS_WC = "gc_cis_wc"
@@ -152,6 +153,23 @@ PAIR_SYMBOLS: dict[PairSymbol, LWSymbol] = {
     ),
     PairSymbol.CIRCLE: LWSymbol(
         "circle", "Circle", "○", "quick", None, None, None, True, _OPEN_CIRCLE_1
+    ),
+    PairSymbol.LINE: LWSymbol(
+        # Geometrically identical DrawSpec to LARGE (a single plain rung, no
+        # markers) but a DISTINCT symbol: `_build_pair_rungs`'s "large" branch
+        # special-cases a full-length line that bypasses the pair-gap entirely
+        # (today's exact zero-regression look), while "line" flows through the
+        # normal gapped `Rung` path -- Style 1's thick bond, pulled back off
+        # the residues (Stylize four-styles redesign, pass 1).
+        "line",
+        "Line (single rung)",
+        "─",
+        "quick",
+        None,
+        None,
+        None,
+        True,
+        DrawSpec(1, (), False),
     ),
     PairSymbol.UNKNOWN: LWSymbol(
         "unknown",
@@ -330,8 +348,8 @@ class PairStyleContext:
     """The 3 style knobs `resolve_pair_symbol` needs (grouped for the <=4-param rule).
 
     Args:
-        pair_style: ``"large" | "auto" | "circle" | "lw" | "classic"`` (the
-            quick-pick / popover choice, `DEFAULT_VIEW["pair_style"]`).
+        pair_style: ``"large" | "auto" | "circle" | "lw" | "classic" | "line"``
+            (the quick-pick / popover choice, `DEFAULT_VIEW["pair_style"]`).
         lw_default: The document-default LW symbol key, used only when
             `pair_style == "lw"` (`DEFAULT_VIEW["pair_lw_default"]`).
         render_style: ``"spheres" | "letters"`` (`DEFAULT_VIEW["render_style"]``).
@@ -346,8 +364,8 @@ def resolve_pair_symbol(bond: str, override: str | None, ctx: PairStyleContext) 
     """Resolve one pair's drawn symbol -- the ONE precedence rule.
 
     Order: a per-pair override wins over everything; then an explicit LW
-    document default; then the Large/Circle quick picks; then CLASSIC (the
-    VARNA/RNAcanvas ladder look, by base composition, in EITHER render
+    document default; then the Large/Circle/Line quick picks; then CLASSIC
+    (the VARNA/RNAcanvas ladder look, by base composition, in EITHER render
     style); then AUTO, which is the render-style-aware, ZERO-REGRESSION
     default -- `LARGE` in the spheres style (today's plain rung) and
     `AUTO_BY_BOND[bond]` in the letters style (today's typed composition
@@ -374,10 +392,12 @@ def resolve_pair_symbol(bond: str, override: str | None, ctx: PairStyleContext) 
         return PairSymbol.LARGE
     if ctx.pair_style == "circle":
         return PairSymbol.CIRCLE
+    if ctx.pair_style == "line":
+        return PairSymbol.LINE
     if ctx.pair_style == "classic":
         # Unlike "auto", CLASSIC is never forced to LARGE in the spheres
         # style -- it is the whole point of the ladder look (GC =, AU -,
-        # GU/other a dot) with opaque disks (the "Classic" preset).
+        # GU/other a dot) with opaque disks (Style 2's rfview look).
         return AUTO_BY_BOND.get(bond, PairSymbol.UNKNOWN)
     # "auto" (or any unrecognized value): the zero-regression default.
     if ctx.render_style != "letters":

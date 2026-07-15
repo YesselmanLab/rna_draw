@@ -61,6 +61,10 @@ class StylizeActions:
         self.lw_picker = LwPickerPopover(view.viewport())
         self._wire_card()
         self._wire_lw_picker()
+        # The Annotation fold's moved `PairStyleSection` "LW…" button (panel's
+        # `lwRequested`) opens the SAME popover as the card's -- one popover,
+        # two launch points.
+        panel.lwRequested.connect(self.toggle_lw_picker)
 
     def _model(self) -> EditorModel | None:
         return self._window._model

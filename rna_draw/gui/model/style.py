@@ -100,9 +100,22 @@ DEFAULT_VIEW = {
     # byte-identical to what the editor draws without this feature. "classic"
     # is the VARNA/RNAcanvas ladder look (GC =, AU -, GU/other a dot) in
     # EITHER render style -- unlike "auto", never forced to a plain rung in
-    # spheres (the "Classic" preset uses it).
-    "pair_style": "auto",  # large | auto | circle | lw | classic
+    # spheres (Styles 2 & 3 use it). "line" is a SINGLE line for
+    # every pair (no =/-/o, no ladder) -- Style 1's thick, pulled-back bond
+    # (Stylize four-styles redesign, pass 1).
+    "pair_style": "auto",  # large | auto | circle | lw | classic | line
     "pair_lw_default": "ww_cis",  # document-default LW symbol when pair_style=="lw"
+    # Letter typeface (Stylize four-styles redesign, pass 1). Display-only;
+    # resolved into a `QFont` by `render_common._apply_letter_font`, shared by
+    # both letter-drawing paths (the spheres-overlay label + the letters-mode
+    # glyph) so the two never diverge in how they read these two keys.
+    "letter_font": "sans",  # sans | mono
+    "letter_bold": True,
+    # The FIRST residue's displayed number (VARNA-style numbering). Default 1
+    # reproduces today's exact labels; a non-1 start renumbers a domain/slice
+    # of a larger RNA correctly instead of always counting from 1 -- a real
+    # correctness fix, not just a preference. See `EditorModel._numbers`.
+    "number_start": 1,
 }
 
 
@@ -218,6 +231,11 @@ def view_style(preset: StylePreset) -> dict:
         # carried through so a test can assert the round trip via `scene()`.
         "pair_style": view.get("pair_style", "auto"),
         "pair_lw_default": view.get("pair_lw_default", "ww_cis"),
+        # Letter typeface + numbering start (see `DEFAULT_VIEW`'s docstrings);
+        # carried through so a test can assert the round trip via `scene()`.
+        "letter_font": view.get("letter_font", "sans"),
+        "letter_bold": bool(view.get("letter_bold", True)),
+        "number_start": int(str(view.get("number_start", 1))),
     }
 
 

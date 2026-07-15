@@ -26,7 +26,7 @@ from rna_draw.gui.desktop.color_by_section import ColorBySection  # noqa: E402
 from rna_draw.gui.desktop.lw_picker import LwPickerPopover  # noqa: E402
 from rna_draw.gui.desktop.modes import EditorMode  # noqa: E402
 from rna_draw.gui.desktop.popover import clamp_near  # noqa: E402
-from rna_draw.gui.desktop.render_section import RenderSection  # noqa: E402
+from rna_draw.gui.desktop.style_gallery import StyleGallery  # noqa: E402
 from rna_draw.gui.model import Scope  # noqa: E402
 
 # Same fixture hairpin as `test_editor_pair_style.py`'s `win_stylize`: from
@@ -215,18 +215,19 @@ def test_pair_quick_pick_auto_clears_the_per_pair_override(win_stylize):
 
 def test_panel_has_three_pinned_blocks_and_folded_sections(win):
     panel = win._panel
-    assert isinstance(panel._render_section, RenderSection)
+    assert isinstance(panel._gallery, StyleGallery)
     assert isinstance(panel._color_by_section, ColorBySection)
-    # "Pseudoknots" is its own folded section now (split out of "Base pairs",
-    # see item 5 of the Stylize followups); "Canvas" is Background-only (the
-    # geometry knobs moved to Arrange, see item 6).
+    # The four element folds (Circles/Letters/Backbone/Pairing) + the
+    # Numbering & canvas / Annotation / Export utility folds -- the Stylize
+    # redesign Pass 2 shape (`.claude/mockups/stylize_styles.html`).
     for title in (
-        "Nucleotides",
-        "Base pairs",
-        "Pseudoknots",
-        "Backbone & numbering",
-        "Canvas",
-        "Advanced",
+        "Circles",
+        "Letters",
+        "Backbone",
+        "Pairing",
+        "Numbering & canvas",
+        "Annotation",
+        "Export",
     ):
         assert isinstance(panel.section(title), CollapsibleSection)
         assert panel.section(title).is_expanded() is False  # every one folded
@@ -239,6 +240,31 @@ def test_data_loader_is_hidden_until_color_by_data(win):
     assert section.data_overlay.isHidden() is False
     section._buttons["Base"].click()
     assert section.data_overlay.isHidden() is True
+
+
+def _pair_style_segment(panel):
+    """The `_segmented` control whose buttons write `pair_style` (Line/classic)."""
+    for read_fn, buttons, group in panel._segments:
+        if set(buttons) == {"line", "classic"}:
+            return buttons, group
+    raise AssertionError("pair_style segment not found")
+
+
+def test_pair_style_segment_shows_line_checked_for_style_4(win):
+    win._panel._apply_named_preset("Style 4")  # pair_style == "line"
+    buttons, _ = _pair_style_segment(win._panel)
+    assert buttons["line"].isChecked() is True
+    assert buttons["classic"].isChecked() is False
+
+
+def test_pair_style_segment_unchecks_all_when_value_matches_none(win):
+    # Reset -> pair_style "auto", which matches NEITHER segment button; an
+    # exclusive QButtonGroup would leave "line" stuck checked (the reviewer's
+    # bug). _sync_segments must honestly show none-checked.
+    win._panel._apply_named_preset("Style 4")  # check "line" first
+    win._panel.reset()
+    buttons, _ = _pair_style_segment(win._panel)
+    assert all(not btn.isChecked() for btn in buttons.values())
 
 
 def test_no_selection_styling_section_exists(win):
