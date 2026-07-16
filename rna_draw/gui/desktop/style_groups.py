@@ -148,28 +148,16 @@ class StyleGroupsMixin:
         f.addRow("Background", self._bg_btn)
 
     def _build_annotation_group(self: StylePanelState) -> None:
-        """ "Annotation": pair-type/LW picker + region/5'-3' placeholders.
+        """ "Annotation": the per-pair type / Leontis-Westhof picker.
 
         `PairStyleSection` MOVED here (was "Base pairs") -- the attribute
         name `_pair_style_section` is preserved for `stylize_actions.py`.
-        Manual annotation (region/motif labels, 5'/3' ends) is NOT a style;
-        this is its own concern's home, built later.
         """
         f = self._group("Annotation")
         self._pair_style_section = PairStyleSection()
         self._pair_style_section.styleSelected.connect(self._on_pair_style)
         self._pair_style_section.lwRequested.connect(self.lwRequested.emit)
         f.addRow("Pair type / LW", self._pair_style_section)
-        region_cb = QtWidgets.QCheckBox("Region / motif labels")
-        region_cb.setEnabled(False)
-        f.addRow("", region_cb)
-        ends_cb = QtWidgets.QCheckBox("5′ / 3′ end labels")
-        ends_cb.setEnabled(False)
-        f.addRow("", ends_cb)
-        note = QtWidgets.QLabel("Manual annotation — built later.")
-        note.setStyleSheet("color:#6b756f; font-size:10.5px; font-style:italic;")
-        note.setWordWrap(True)
-        f.addRow(note)
 
     def _build_export_group(self: StylePanelState) -> None:
         """ "Export": Save image… (the full dialog) + Reset/Load/Save."""

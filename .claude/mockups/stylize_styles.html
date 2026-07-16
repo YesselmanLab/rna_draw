@@ -1,0 +1,361 @@
+<title>Stylize — styles first</title>
+<style>
+  :root{
+    --bg:#0d100f;--panel:#151a18;--sunk:#0f1312;--ink:#e8ecea;--muted:#9aa6a1;--faint:#6b756f;
+    --line:#232a27;--canvas:#0a0d0c;--grid:#151c19;--mode:#3aa0ff;--teal:#2bd4c2;
+    --mono:"SFMono-Regular",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  @media (prefers-color-scheme:light){:root{--bg:#eef1f0;--panel:#fff;--sunk:#f4f6f5;--ink:#1a1f1d;
+    --muted:#5c6763;--faint:#8a938f;--line:#dfe4e2;--canvas:#fbfcfc;--grid:#e6eae8;--mode:#2076d6;--teal:#0f9d8f;}}
+  :root[data-theme="light"]{--bg:#eef1f0;--panel:#fff;--sunk:#f4f6f5;--ink:#1a1f1d;--muted:#5c6763;
+    --faint:#8a938f;--line:#dfe4e2;--canvas:#fbfcfc;--grid:#e6eae8;--mode:#2076d6;--teal:#0f9d8f;}
+  :root[data-theme="dark"]{--bg:#0d100f;--panel:#151a18;--sunk:#0f1312;--ink:#e8ecea;--muted:#9aa6a1;
+    --faint:#6b756f;--line:#232a27;--canvas:#0a0d0c;--grid:#151c19;--mode:#3aa0ff;--teal:#2bd4c2;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.5;-webkit-font-smoothing:antialiased}
+  .page{max-width:1120px;margin:0 auto;padding:32px 18px 80px}
+  .eyebrow{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mode);margin:0 0 9px}
+  h1{font-size:26px;margin:0 0 10px;letter-spacing:-.01em}
+  .lede{color:var(--muted);font-size:15px;max-width:76ch;margin:0}
+  .lede b{color:var(--ink)}
+  h2{font-size:12px;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+     margin:38px 0 14px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+  code{font-family:var(--mono);font-size:.86em;background:color-mix(in srgb,var(--mode) 13%,transparent);color:var(--mode);padding:1px 5px;border-radius:5px}
+
+  .app{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:var(--panel);
+    box-shadow:0 20px 50px -26px rgba(0,0,0,.6);display:grid;grid-template-columns:288px 1fr;margin-top:20px}
+  .side{border-right:1px solid var(--line);max-height:640px;overflow:auto}
+  .shead{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line);
+    position:sticky;top:0;background:var(--panel);z-index:3}
+  .shead .dot{width:9px;height:9px;border-radius:50%;background:var(--mode)}
+  .shead .nm{font-size:13.5px;font-weight:700}.shead .role{font-family:var(--mono);font-size:10px;color:var(--faint);margin-left:auto}
+  .sbody{padding:12px 13px}
+  .plab{font-size:9.5px;font-family:var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--faint);margin:2px 0 8px}
+
+  /* the hero: 4 style boxes */
+  .styles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+  .style{border:1.5px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;background:var(--sunk);transition:border-color .1s}
+  .style:hover{border-color:color-mix(in srgb,var(--mode) 45%,var(--line))}
+  .style.on{border-color:var(--mode);box-shadow:0 0 0 1px var(--mode) inset}
+  .style .thumb{height:62px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .style .thumb svg{height:150px;width:auto;flex:none}
+  .style .nm{font-size:11px;font-weight:600;padding:4px 8px;border-top:1px solid var(--line);color:var(--ink);display:flex;align-items:center;gap:6px}
+  .style.on .nm{color:var(--mode)}
+  .style .nm .tick{margin-left:auto;color:var(--mode);font-size:12px;opacity:0}
+  .style.on .nm .tick{opacity:1}
+
+  /* Render on/off tiles — prominent element toggles, right under Color by */
+  .renders{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 12px}
+  .rtile{border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--sunk);
+    display:flex;align-items:center;gap:9px;cursor:pointer;font-size:13px;font-weight:600;color:var(--faint);
+    transition:.1s;user-select:none}
+  .rtile .ic{font-size:14px;width:16px;text-align:center}
+  .rtile.on{border-color:var(--mode);background:color-mix(in srgb,var(--mode) 13%,var(--sunk));color:var(--ink)}
+  .rtile.on .ic{color:var(--mode)}
+  .rtile:not(.on){opacity:.72}
+  .pin{border:1px solid var(--line);border-radius:10px;padding:10px 11px;margin-bottom:9px;background:var(--sunk)}
+  .mini{display:flex;gap:3px}
+  .mini span{flex:1;text-align:center;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:5px 0;cursor:pointer}
+  .mini span.on{color:var(--ink);border-color:var(--mode);background:color-mix(in srgb,var(--mode) 15%,transparent)}
+  .row{display:flex;align-items:center;gap:7px;margin-top:7px}
+  .row .lab{font-size:11.5px;color:var(--muted);flex:1}
+  .tog{width:31px;height:17px;border-radius:99px;background:var(--line);position:relative;flex:none}
+  .tog.on{background:var(--mode)}.tog::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff}
+  .tog.on::after{left:auto;right:2px}
+
+  .fold{border:1px solid var(--line);border-radius:9px;margin-top:9px;overflow:hidden}
+  .fold>.h{padding:9px 11px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+  .fold>.h::before{content:"▸";color:var(--faint);font-size:10px;transition:transform .12s}
+  .fold.open>.h::before{transform:rotate(90deg)}
+  .fold>.h .c{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--faint)}
+  .fold>.body{display:none;padding:4px 11px 11px;border-top:1px solid var(--line)}
+  .fold.open>.body{display:block}
+  .sub{font-size:9.5px;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin:11px 0 5px}
+  .sub:first-child{margin-top:4px}
+  .ctl{display:flex;align-items:center;gap:8px;margin-top:6px}
+  .ctl .k{font-size:11px;color:var(--muted);width:96px;flex:none}
+  .slider{height:4px;border-radius:2px;background:var(--line);flex:1;position:relative}
+  .slider::after{content:"";position:absolute;left:var(--p,60%);top:50%;width:12px;height:12px;border-radius:50%;background:var(--mode);transform:translate(-50%,-50%)}
+  .sw{width:17px;height:17px;border-radius:4px;border:1px solid var(--line)}
+  .seg2{display:flex;gap:3px;flex:1}.seg2 span{flex:1;text-align:center;font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:3px 0}
+  .seg2 span.on{color:var(--ink);border-color:var(--mode);background:color-mix(in srgb,var(--mode) 14%,transparent)}
+  .btn{flex:1;text-align:center;font-size:11px;color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 0}
+  .btn.pri{background:var(--mode);border-color:var(--mode);color:#08111c;font-weight:600}
+  .selcard{border:1.5px solid color-mix(in srgb,var(--teal) 55%,transparent);background:color-mix(in srgb,var(--teal) 9%,transparent);border-radius:10px;padding:9px 11px;margin-bottom:9px}
+  .selcard h5{margin:0 0 6px;font-size:9.5px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--teal)}
+
+  .cwrap{padding:12px}
+  .canvas{position:relative;height:616px;border-radius:10px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .canvas svg{max-height:592px;max-width:100%}
+
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:8px}
+  .c{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:14px 16px}
+  .c.now{border-left:3px solid #e5484d}.c.new{border-left:3px solid var(--teal)}
+  .c h4{margin:0 0 5px;font-size:14.5px}.c .t{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:9px}
+  .c.now .t{color:#e5484d}.c.new .t{color:var(--teal)}
+  .c ol,.c ul{margin:0;padding-left:17px;color:var(--muted);font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+  .c ul{list-style:none;padding-left:0}
+  footer{margin-top:42px;color:var(--faint);font-size:11.5px;font-family:var(--mono);border-top:1px solid var(--line);padding-top:14px}
+  @media(max-width:900px){.app{grid-template-columns:1fr}.cols{grid-template-columns:1fr}}
+</style>
+
+<div class="page">
+  <p class="eyebrow">rna_draw · stylize · four styles</p>
+  <h1>Four one-click styles</h1>
+  <p class="lede">Click a box → the whole look; tune only if you want. All four boxes are <b>our example RNA</b>.</p>
+  <ul style="color:var(--muted);font-size:13.5px;margin:12px 0 0;padding-left:18px;max-width:78ch">
+    <li><b style="color:var(--ink)">Style 1 · original</b> — circles close together (they hide the backbone); pairs are <b>one large line</b> (no <code>=/−/o</code>); letters inside.</li>
+    <li><b style="color:var(--ink)">Style 2 · rfview</b> — smaller spheres with gaps and <b>longer bonds</b>; backbone shows through; typed pairs <code>=</code> GC / <code>−</code> AU / <code>o</code> GU|non-WC.</li>
+    <li><b style="color:var(--ink)">Style 3 · letters, no backbone</b> — no circles, <b>big letters</b> (that's what closes the gaps), no backbone; typed pairs; the <b>colour is in the letters</b>.</li>
+    <li><b style="color:var(--ink)">Style 4 · backbone + pairs</b> — the trace <b>coloured by base</b> plus a line per pair; the pair lines sit <b>behind</b> the coloured backbone.</li>
+  </ul>
+
+  <div class="app">
+    <div class="side">
+      <div class="shead"><span class="dot"></span><span class="nm">Stylize</span><span class="role">STYLE &amp; PRESENT</span></div>
+      <div class="sbody">
+        <!-- SELECTION at the very top -->
+        <div class="selcard"><h5>Selection · appears when you pick something</h5>
+          <div class="row"><span class="sw" style="background:#e5484d"></span><span class="btn">Color</span>
+            <span class="sw" style="background:#ffd23f"></span><span class="btn">Highlight</span></div>
+        </div>
+
+        <div class="plab">Style</div>
+        <div class="styles" id="styles"></div>
+
+        <div class="pin"><div class="plab" style="margin:0 0 7px">Color by</div>
+          <div class="mini"><span>None</span><span class="on">Base</span><span>Paired</span><span>Data</span></div>
+        </div>
+
+        <!-- RENDER: the four element show-toggles as prominent buttons (moved
+             OUT of the folds), directly under Color by -->
+        <div class="plab" style="margin:2px 0 8px">Render</div>
+        <div class="renders" id="renders">
+          <div class="rtile on"><span class="ic">◯</span>Circles</div>
+          <div class="rtile on"><span class="ic">A</span>Letters</div>
+          <div class="rtile on"><span class="ic">=</span>Pairing</div>
+          <div class="rtile on"><span class="ic">╲</span>Backbone</div>
+        </div>
+
+        <!-- Each ELEMENT is its own foldable group — STYLING only now (the
+             show/hide toggle moved up to the Render buttons above) -->
+        <div class="fold open" id="g-circ"><div class="h">◯ Circles</div><div class="body">
+          <div class="ctl"><span class="k">Fill</span><span class="sw" style="background:#9aa0a6"></span>
+            <span class="k" style="width:auto">Edge</span><span class="sw" style="background:#20261f"></span></div>
+          <div class="ctl"><span class="k">Size</span><div class="slider" style="--p:96%"></div></div>
+          <div class="ctl"><span class="k">Edge width</span><div class="slider" style="--p:40%"></div></div>
+        </div></div>
+
+        <div class="fold" id="g-let"><div class="h">A Letters</div><div class="body">
+          <div class="ctl"><span class="k">Color</span><span class="sw" style="background:#101418"></span></div>
+          <div class="ctl"><span class="k">Font</span><div class="seg2"><span class="on">Sans</span><span>Mono</span></div></div>
+          <div class="ctl"><span class="k">Style</span><div class="seg2"><span>Regular</span><span class="on">Bold</span></div></div>
+          <div class="ctl"><span class="k">Size</span><div class="slider" style="--p:85%"></div></div>
+        </div></div>
+
+        <div class="fold" id="g-bb"><div class="h">╲ Backbone</div><div class="body">
+          <div class="ctl"><span class="k">Color</span><span class="sw" style="background:#8a8f98"></span></div>
+          <div class="ctl"><span class="k">Thickness</span><div class="slider" style="--p:35%"></div></div>
+        </div></div>
+
+        <div class="fold" id="g-pair"><div class="h">= Pairing</div><div class="body">
+          <div class="ctl"><span class="k">Style</span><div class="seg2"><span>Line</span><span class="on">=&nbsp;−&nbsp;o</span></div></div>
+          <div class="ctl"><span class="k">Color</span><span class="sw" style="background:#5b6068"></span></div>
+          <div class="ctl"><span class="k">Length</span><div class="slider" style="--p:70%"></div></div>
+          <div class="ctl"><span class="k">Pair gap</span><div class="slider" style="--p:55%"></div></div>
+          <div class="ctl"><span class="k">Line style</span><div class="seg2"><span class="on">Solid</span><span>Dash</span></div></div>
+        </div></div>
+
+        <div class="fold" id="g-num"><div class="h">Numbering &amp; canvas</div><div class="body">
+          <div class="row"><span class="lab">Numbers, every 10 · start at 1</span><span class="tog on"></span></div>
+          <div class="ctl"><span class="k">Background</span><span class="sw" style="background:#0a0d0c"></span></div>
+        </div></div>
+
+        <!-- ANNOTATION: per-pair LW, region labels, 5'/3' — a separate concern, not styling -->
+        <div class="fold" id="g-anno"><div class="h">Annotation<span class="c">per-pair LW</span></div><div class="body">
+          <div class="ctl"><span class="k">Pair type</span><span class="btn">Set LW… (per pair)</span></div>
+          <p style="font-size:11px;color:var(--faint);margin:8px 0 0">The Leontis-Westhof edge type you assign to a
+          selected pair — a manual annotation, not a style.</p>
+        </div></div>
+
+        <div class="fold" id="exp">
+          <div class="h">Export<span class="c">PNG · SVG</span></div>
+          <div class="body">
+            <div class="ctl"><span class="k">Format</span><div class="seg2"><span class="on">PNG</span><span>SVG</span></div></div>
+            <div class="ctl"><span class="k">Scale</span><div class="seg2"><span>1×</span><span class="on">2×</span><span>4×</span></div></div>
+            <div class="ctl"><span class="k">Background</span><div class="seg2"><span class="on">Canvas</span><span>White</span><span>Clear</span></div></div>
+            <div class="row"><span class="btn pri">Save image</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cwrap"><div class="canvas" id="canvas"></div></div>
+  </div>
+
+  <h2>What moves where</h2>
+  <div class="cols">
+    <div class="c now"><div class="t">today — flat, build-it-yourself</div><h4>Six accordions + Advanced</h4>
+      <ul><li>Render style · Nucleotides · Letters</li><li>Color scheme · Base pairs · Backbone &amp; numbering</li>
+      <li>Pseudoknots · Canvas</li><li>Advanced → presets buried at the bottom</li></ul>
+      <p style="margin:10px 0 0;color:var(--muted);font-size:12.5px">To get a filled-circle figure you set render style,
+      turn on spheres, set letter color white, pick a scheme, lengthen the rungs… by hand, every time.</p></div>
+    <div class="c new"><div class="t">proposed — styles first</div><h4>Selection · 4 styles · Render row · 4 folds</h4>
+      <ul><li><b style="color:var(--teal)">Selection</b> — at the top, contextual</li>
+      <li><b style="color:var(--teal)">Style</b> — 4 boxes, the whole look in one click</li>
+      <li>Color by — the one per-figure choice</li>
+      <li><b style="color:var(--teal)">Render</b> — Circles · Letters · Pairing · Backbone as prominent on/off
+      buttons (the show-toggles pulled OUT of the folds)</li>
+      <li><b style="color:var(--teal)">▸ Circles · ▸ Letters · ▸ Backbone · ▸ Pairing</b> — one fold each, now
+      STYLING only (fill/size/colour/gap…)</li>
+      <li>▸ Numbering &amp; canvas · <b style="color:var(--teal)">▸ Annotation</b> (per-pair LW) · ▸ Export</li></ul>
+      <p style="margin:10px 0 0;color:var(--muted);font-size:12.5px">Click <b>Style 1</b> → done. Hide an element with
+      one tap in <b>Render</b>; open a fold only to nudge how it looks. <b>Pair gap</b> is back in Pairing and live again;
+      style thumbnails match the app background.</p></div>
+  </div>
+
+  <h2>Fine-tune = four element groups</h2>
+  <p class="lede" style="font-size:14px">Every fine control distils into <b>four groups that mirror the four things a
+  style sets</b>: <b>Circles</b> (fill, edge, size, edge width) · <b>Letters</b> (colour, font, bold, size)
+  · <b>Backbone</b> (colour, thickness) · <b>Pairing</b> (style, colour, length, gap, line style). Show/hide lives in the
+  <b>Render</b> buttons above, not the folds. A <i>style</i> is just a
+  saved value for all four groups; the boxes at the top are the presets, the groups below are the knobs. Clean model:
+  four elements, four groups, one row each of "show + its properties". (Numbering, canvas background and the data
+  overlay aren't element styling, so they sit in their own small block at the end.)</p>
+  <p class="lede" style="font-size:14px;margin-top:10px">Only genuinely new rendering: <b>Style 4's per-residue
+  coloured backbone</b> (today the backbone is one colour) and a <b>letter font/bold</b> picker. Everything else
+  already exists after the last commits — the rest is wiring four preset dicts to four boxes and regrouping the panel.</p>
+
+  <footer>rna_draw · stylize · four styles on the example RNA · nothing built yet</footer>
+</div>
+
+<script>
+(function(){
+  // our example RNA — real DEMO layout; adjacent nts ~20 units apart
+  var P=[[134.7,210.8],[134.7,190.8],[134.7,170.8],[134.7,150.8],[116.9,141.8],[103.7,126.8],[97.3,107.8],[98.4,87.9],
+         [81.1,77.9],[63.8,67.9],[46.4,57.9],[26.7,54.9],[18.0,36.8],[28.0,19.5],[47.9,18.0],[60.4,33.6],[77.8,43.6],
+         [95.1,53.6],[112.4,63.6],[129.1,52.6],[148.7,48.8],[168.4,52.6],[185.1,63.6],[202.4,53.6],[219.7,43.6],
+         [237.1,33.6],[249.5,18.0],[269.5,19.5],[279.5,36.8],[270.8,54.9],[251.1,57.9],[233.7,67.9],[216.4,77.9],
+         [199.1,87.9],[200.2,107.8],[193.8,126.8],[180.6,141.8],[162.7,150.8],[162.7,170.8],[162.7,190.8],[162.7,210.8]];
+  var seq="GGGGAAAGGGGAAAACCCCAAAGGGGAAAACCCCAAACCCC";
+  var pairs=[[0,40],[1,39],[2,38],[3,37],[7,18],[8,17],[9,16],[10,15],[22,33],[23,32],[24,31],[25,30]];
+  var baseCol={A:"#3fa7ff",U:"#f0a94c",G:"#4bbf6b",C:"#e0637a"};
+  function bt(i,j){var s=new Set([seq[i],seq[j]]);
+    if(s.has("G")&&s.has("C"))return"gc"; if(s.has("A")&&s.has("U"))return"au";
+    if(s.has("G")&&s.has("U"))return"gu"; return"other";}
+
+  // 4 styles, to the user's exact spec.
+  var STYLES={
+    // 1) ORIGINAL: circles CLOSE (touching -> backbone hidden), THICK bonds, letters.
+    style1:{nm:"Style 1",sub:"original",spheres:true,r:9.8,fill:"#9aa0a6",edge:"#20261f",edgeW:1.2,
+            letters:true,letter:"#101418",backbone:true,bb:"#8a8f98",bbW:2.4,
+            pair:"line",pairCol:"#3b4048",pairW:4.4,rung:.26,bg:"#0a0d0c"},
+    // 2) RFVIEW: SMALLER spheres (gaps -> backbone shows), LONGER bonds, =/-/o symbols.
+    style2:{nm:"Style 2",sub:"rfview",spheres:true,r:6.4,fill:"#cfd3d8",edge:"#20261f",edgeW:1.3,
+            letters:true,letter:"#101418",backbone:true,bb:"#8a8f98",bbW:2.0,
+            pair:"typed",pairCol:"#5b6068",pairW:2.0,rung:.02,bg:"#0a0d0c"},
+    // 3) LETTERS ONLY: no spheres, LARGE letters, NO backbone, =/-/o, color IN the letters.
+    style3:{nm:"Style 3",sub:"letters, no backbone",spheres:false,letters:true,letterBy:true,letterScale:2.3,
+            backbone:false,pair:"typed",pairCol:"#8a8f98",pairW:2.0,rung:.30,bg:"#0a0d0c"},
+    // 4) BACKBONE + PAIR LINES: colored trace by base, plus a line per pair (helices). No letters/spheres.
+    style4:{nm:"Style 4",sub:"backbone + pair lines",backboneColored:true,bbW:5.5,
+            pair:"line",pairCol:"#7a8088",pairW:2.6,rung:0,bg:"#0a0d0c"}
+  };
+  var ORDER=["style1","style2","style3","style4"];
+  var current="style1";
+
+  function svgEl(n,a){var e=document.createElementNS("http://www.w3.org/2000/svg",n);for(var k in a)e.setAttribute(k,a[k]);return e;}
+
+  function draw(host,st,scale){
+    host.innerHTML="";
+    var pts=P, r=(st.r||9)*(scale||1);
+    var xs=pts.map(function(p){return p[0];}),ys=pts.map(function(p){return p[1];});
+    var pad=(st.backboneOnly?st.bbW:r)+8;
+    var x0=Math.min.apply(null,xs)-pad,y0=Math.min.apply(null,ys)-pad;
+    var w=Math.max.apply(null,xs)-Math.min.apply(null,xs)+2*pad, h=Math.max.apply(null,ys)-Math.min.apply(null,ys)+2*pad;
+    var svg=svgEl("svg",{viewBox:x0+" "+y0+" "+w+" "+h,xmlns:"http://www.w3.org/2000/svg"});
+
+    function drawPairs(){   // "line" = one large line for all; "typed" = "=" GC / "-" AU / "o" GU|other
+      if(!st.pair) return;
+      pairs.forEach(function(p){
+        var a=pts[p[0]],b=pts[p[1]],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy);
+        var g=(st.rung||0)*L, s=[a[0]+dx*g/L,a[1]+dy*g/L], e=[b[0]-dx*g/L,b[1]-dy*g/L];
+        var type=bt(p[0],p[1]), col=st.pairCol||"#5b6068", wv=(st.pairW||1.6)*(scale||1);
+        var nx=-dy/L, ny=dx/L, off=(r*0.24);
+        function seg(o){svg.appendChild(svgEl("line",{x1:s[0]+nx*o,y1:s[1]+ny*o,x2:e[0]+nx*o,y2:e[1]+ny*o,
+          stroke:col,"stroke-width":wv,"stroke-linecap":"round"}));}
+        function ring(){var mx=(s[0]+e[0])/2,my=(s[1]+e[1])/2;
+          svg.appendChild(svgEl("circle",{cx:mx,cy:my,r:Math.max(2.4,r*0.32),fill:"none",stroke:col,"stroke-width":wv*0.8}));}
+        if(st.pair==="line"){ seg(0); }
+        else if(type==="gc"){seg(off);seg(-off);} else if(type==="au"){seg(0);} else ring();
+      });
+    }
+    function drawColoredBB(){   // per-residue colored ribbon
+      for(var i=0;i<pts.length-1;i++){var a=pts[i],b=pts[i+1];
+        svg.appendChild(svgEl("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:baseCol[seq[i]]||"#8a8f98",
+          "stroke-width":st.bbW*(scale||1),"stroke-linecap":"round","stroke-linejoin":"round"}));}
+    }
+    function drawPathBB(){
+      var d="M"+pts.map(function(p){return p[0]+","+p[1];}).join(" L");
+      svg.appendChild(svgEl("path",{d:d,fill:"none",stroke:st.bb,"stroke-width":st.bbW*(scale||1),
+        "stroke-linecap":"round","stroke-linejoin":"round"}));
+    }
+
+    if(st.backboneColored){            // Style 4: pairs BEHIND, colored backbone in FRONT
+      drawPairs(); drawColoredBB();
+    } else {                           // spheres styles: single-color backbone behind, pairs on top
+      if(st.backbone) drawPathBB();
+      drawPairs();
+    }
+
+    // nucleotides
+    pts.forEach(function(p,i){
+      var b=seq[i];
+      if(st.spheres){
+        svg.appendChild(svgEl("circle",{cx:p[0],cy:p[1],r:r,fill:st.fill,stroke:st.edge,"stroke-width":st.edgeW*(scale||1)}));
+      }
+      if(st.letters){
+        var fs=(st.spheres?r*1.15:9.5*(st.letterScale||1))*(scale||1);
+        var t=svgEl("text",{x:p[0],y:p[1]+fs*0.33,"text-anchor":"middle","font-size":fs,"font-weight":700,
+          fill:st.letterBy?(baseCol[b]||"#aaa"):(st.letter||"#101418"),"font-family":"var(--sans)"});
+        t.textContent=b; svg.appendChild(t);
+      }
+    });
+    host.appendChild(svg);
+  }
+
+  var box=document.getElementById("styles");
+  ORDER.forEach(function(key){
+    var st=STYLES[key];
+    var el=document.createElement("div"); el.className="style"+(key===current?" on":""); el.dataset.k=key;
+    var th=document.createElement("div"); th.className="thumb"; th.style.background=st.bg||"var(--sunk)"; el.appendChild(th);
+    // Small button: render the molecule larger than the box so it CROPS to a
+    // representative band (a few residues + a pair), not the whole shrunk image.
+    draw(th,st,0.9);
+    var nm=document.createElement("div"); nm.className="nm";
+    nm.innerHTML=st.nm+" <span style='color:var(--faint);font-weight:400;font-size:10px'>"+st.sub+"</span><span class='tick'>✓</span>";
+    el.appendChild(nm);
+    el.addEventListener("click",function(){current=key;render();});
+    box.appendChild(el);
+  });
+
+  function render(){
+    document.querySelectorAll(".style").forEach(function(e){e.classList.toggle("on",e.dataset.k===current);});
+    var st=STYLES[current], host=document.getElementById("canvas");
+    host.style.background=st.bg||"var(--canvas)";
+    draw(host,st,1);
+  }
+  render();
+
+  // element groups + export are collapsible (click the header)
+  document.querySelectorAll(".fold > .h").forEach(function(h){
+    h.addEventListener("click",function(){h.parentNode.classList.toggle("open");});
+  });
+
+  // Render tiles toggle each element's visibility (moved out of the folds)
+  document.querySelectorAll("#renders .rtile").forEach(function(t){
+    t.addEventListener("click",function(){t.classList.toggle("on");});
+  });
+})();
+</script>
