@@ -26,6 +26,7 @@ from rna_draw.gui.desktop.color_by_section import ColorBySection  # noqa: E402
 from rna_draw.gui.desktop.lw_picker import LwPickerPopover  # noqa: E402
 from rna_draw.gui.desktop.modes import EditorMode  # noqa: E402
 from rna_draw.gui.desktop.popover import clamp_near  # noqa: E402
+from rna_draw.gui.desktop.render_row import RenderRow  # noqa: E402
 from rna_draw.gui.desktop.style_gallery import StyleGallery  # noqa: E402
 from rna_draw.gui.model import Scope  # noqa: E402
 
@@ -265,6 +266,53 @@ def test_pair_style_segment_unchecks_all_when_value_matches_none(win):
     win._panel.reset()
     buttons, _ = _pair_style_segment(win._panel)
     assert all(not btn.isChecked() for btn in buttons.values())
+
+
+# -- the Render row: 4 element-visibility toggles, moved OUT of the folds ----
+
+
+def test_render_row_sits_under_color_by_with_stable_button_names(win):
+    """The `RenderRow` is a real widget directly under Color by, and the
+    four tiles keep the SAME attribute names the old fold checkboxes used
+    (`_sync_toggles`/`test_editor_sliders.py` drive them unchanged)."""
+    panel = win._panel
+    assert isinstance(panel._render_row, RenderRow)
+    index = panel._form.indexOf(panel._render_row)
+    assert index == panel._form.indexOf(panel._color_by_section) + 1
+    for attr in ("_show_spheres_cb", "_show_letters_cb", "_show_pairs_cb", "_show_backbone_cb"):
+        btn = getattr(panel, attr)
+        assert btn.isCheckable() is True
+
+
+def test_render_row_tiles_drive_their_view_keys(win):
+    panel, model = win._panel, win._model
+    for attr, key in (
+        ("_show_spheres_cb", "show_spheres"),
+        ("_show_pairs_cb", "show_pairs"),
+        ("_show_backbone_cb", "show_backbone"),
+    ):
+        getattr(panel, attr).setChecked(False)
+        assert model.scene()["style"][key] is False
+        getattr(panel, attr).setChecked(True)
+        assert model.scene()["style"][key] is True
+
+
+def test_render_row_letters_tile_drives_render_in_letters(win):
+    panel = win._panel
+    panel._show_letters_cb.setChecked(True)
+    assert panel.preset().layout_defaults.render_in_letters is True
+    panel._show_letters_cb.setChecked(False)
+    assert panel.preset().layout_defaults.render_in_letters is False
+
+
+def test_element_folds_no_longer_have_show_rows(win):
+    """The four element folds are styling-only now -- no "Show X" checkbox
+    lives inside them (moved to the Render row)."""
+    for title in ("Circles", "Letters", "Backbone", "Pairing"):
+        section = win._panel.section(title)
+        checkboxes = section.findChildren(QtWidgets.QCheckBox)
+        labels = {cb.text() for cb in checkboxes}
+        assert not any(label.startswith("Show ") for label in labels)
 
 
 def test_no_selection_styling_section_exists(win):

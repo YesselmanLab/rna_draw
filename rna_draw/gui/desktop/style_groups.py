@@ -14,6 +14,13 @@ Every builder uses the panel's EXISTING helpers (`self._group`,
 `self._set_view`, `self._set_connector`, `self._vset`, `self._on_default_fill`)
 and writes only ALREADY-EXISTING `DEFAULT_VIEW` keys -- no rendering/model
 code changes. Display-only, same as the panel it extends.
+
+Each element fold is styling-only: the four "Show X" toggles moved OUT to
+the prominent `RenderRow` (`render_row.py`), built directly under "Color by"
+in `style_panel.py._build_ui` -- see that module's docstring. The stable
+attribute names (`_show_spheres_cb`/`_show_letters_cb`/`_show_pairs_cb`/
+`_show_backbone_cb`) live on `StylePanel` now, not built by this mixin, but
+`StyleSyncMixin._sync_toggles` and the tests still address them unchanged.
 """
 
 from __future__ import annotations
@@ -34,12 +41,12 @@ class StyleGroupsMixin:
     """The seven `_build_*_group` fold builders + the moved button row."""
 
     def _build_circles_group(self: StylePanelState) -> None:
-        """ "Circles": show + fill/edge/size/edge-width (mockup's `◯ Circles`)."""
+        """ "Circles": fill/edge/size/edge-width (mockup's `◯ Circles`).
+
+        Show/hide moved to the Render row (`RenderRow`, `_show_spheres_cb`);
+        this fold is styling-only.
+        """
         f = self._group("Circles")
-        self._show_spheres_cb = QtWidgets.QCheckBox("Show circles")
-        self._show_spheres_cb.setChecked(True)
-        self._show_spheres_cb.toggled.connect(lambda v: self._set_view("show_spheres", bool(v)))
-        f.addRow("", self._show_spheres_cb)
         self._default_fill_btn = self._color_row(self._on_default_fill)
         f.addRow("Fill", self._default_fill_btn)
         self._edge_color_btn = self._color_row(lambda c: self._set_view("nt_edge_color", c))
@@ -48,11 +55,12 @@ class StyleGroupsMixin:
         f.addRow("Edge width", self._pct_slider("edge_pct", 0, 300))
 
     def _build_letters_group(self: StylePanelState) -> None:
-        """ "Letters": show + color/font/bold/size (mockup's `A Letters`)."""
+        """ "Letters": color/font/bold/size (mockup's `A Letters`).
+
+        Show/hide moved to the Render row (`RenderRow`, `_show_letters_cb`);
+        this fold is styling-only.
+        """
         f = self._group("Letters")
-        self._show_letters_cb = QtWidgets.QCheckBox("Show letters")
-        self._show_letters_cb.toggled.connect(self.set_show_letters)
-        f.addRow("", self._show_letters_cb)
         self._letter_color_btn = self._color_row(lambda c: self._set_view("letter_color", c))
         f.addRow("Color", self._letter_color_btn)
         font_row = self._segmented(
@@ -71,12 +79,12 @@ class StyleGroupsMixin:
         f.addRow("Bond gap", self._pct_slider("bond_gap_pct", 20, 250))
 
     def _build_backbone_group(self: StylePanelState) -> None:
-        """ "Backbone": show + color/thickness/style (mockup's `╲ Backbone`)."""
+        """ "Backbone": color/thickness/style (mockup's `╲ Backbone`).
+
+        Show/hide moved to the Render row (`RenderRow`, `_show_backbone_cb`);
+        this fold is styling-only.
+        """
         f = self._group("Backbone")
-        self._show_backbone_cb = QtWidgets.QCheckBox("Show backbone")
-        self._show_backbone_cb.setChecked(True)
-        self._show_backbone_cb.toggled.connect(lambda v: self._set_view("show_backbone", bool(v)))
-        f.addRow("", self._show_backbone_cb)
         self._backbone_color_btn = self._color_row(lambda c: self._set_view("backbone_color", c))
         f.addRow("Color", self._backbone_color_btn)
         f.addRow("Thickness", self._pct_slider("backbone_pct", 0, 300))
@@ -85,13 +93,13 @@ class StyleGroupsMixin:
         f.addRow("Style", self._backbone_style_cb)
 
     def _build_pairing_group(self: StylePanelState) -> None:
-        """ "Pairing": show + style/color/length/gap/line-style + the
-        Pseudoknots sub-controls (mockup's `= Pairing`)."""
+        """ "Pairing": style/color/length/gap/line-style + the Pseudoknots
+        sub-controls (mockup's `= Pairing`).
+
+        Show/hide moved to the Render row (`RenderRow`, `_show_pairs_cb`);
+        this fold is styling-only.
+        """
         f = self._group("Pairing")
-        self._show_pairs_cb = QtWidgets.QCheckBox("Show pairing")
-        self._show_pairs_cb.setChecked(True)
-        self._show_pairs_cb.toggled.connect(lambda v: self._set_view("show_pairs", bool(v)))
-        f.addRow("", self._show_pairs_cb)
         style_row = self._segmented(
             [("Line", "line"), ("= − o", "classic")],
             lambda v: self._set_view("pair_style", v),

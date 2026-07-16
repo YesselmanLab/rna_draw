@@ -1,8 +1,9 @@
 """`StylePanel`: the left-dock style editor bound to a `StylePreset`.
 
 Selection card (inserted externally by `StylizeActions`) -> the Style
-gallery (`StyleGallery`, 4 one-click presets) -> `ColorBySection` -> four
-independent, COLLAPSED element folds (Circles / Letters / Backbone / Pairing,
+gallery (`StyleGallery`, 4 one-click presets) -> `ColorBySection` -> the
+`RenderRow` (4 prominent show/hide toggles: Circles / Letters / Pairing /
+Backbone) -> four independent, COLLAPSED element folds (styling-only now,
 built by `StyleGroupsMixin`) -> Numbering & canvas -> Annotation -> Export.
 Mirrors `.claude/mockups/stylize_styles.html`. Visual changes (colors,
 widths, letters, background, render-type, a style click) emit
@@ -34,11 +35,21 @@ from rna_draw.style import StylePreset, default_preset
 from .collapsible import CollapsibleSection
 from .color_button import ColorButton
 from .color_by_section import ColorBySection
+from .render_row import RenderRow
 from .style_gallery import StyleGallery
 from .style_groups import StyleGroupsMixin
 from .style_presets import named_preset
 from .style_sync import StyleSyncMixin
 from .style_widgets import StyleWidgetsMixin
+
+#: Render-row tile key -> the view key it toggles. "letters" is handled
+#: separately (`set_show_letters`) -- it drives `layout_defaults.render_in_letters`,
+#: not a `view` key.
+_RENDER_VIEW_KEYS: dict[str, str] = {
+    "circles": "show_spheres",
+    "pairing": "show_pairs",
+    "backbone": "show_backbone",
+}
 
 
 class StylePanel(StyleGroupsMixin, StyleSyncMixin, StyleWidgetsMixin, QtWidgets.QWidget):
@@ -204,6 +215,16 @@ class StylePanel(StyleGroupsMixin, StyleSyncMixin, StyleWidgetsMixin, QtWidgets.
         self._color_by_section.viewChanged.connect(self.set_view_values)
         self._form.addWidget(self._color_by_section)
 
+        # The prominent Render toggle row (mockup's `#renders`), directly
+        # under "Color by" and above the (now styling-only) element folds.
+        self._render_row = RenderRow()
+        self._render_row.toggled.connect(self._on_render_toggled)
+        self._form.addWidget(self._render_row)
+        self._show_spheres_cb = self._render_row.button("circles")
+        self._show_letters_cb = self._render_row.button("letters")
+        self._show_pairs_cb = self._render_row.button("pairing")
+        self._show_backbone_cb = self._render_row.button("backbone")
+
         # Folded groups, every one collapsed by default (`StyleGroupsMixin`).
         self._build_circles_group()
         self._build_letters_group()
@@ -283,6 +304,13 @@ class StylePanel(StyleGroupsMixin, StyleSyncMixin, StyleWidgetsMixin, QtWidgets.
     def _on_pair_style(self, name: str) -> None:
         """A quick-pick was clicked (``"large" | "auto" | "circle"``)."""
         self._set_view("pair_style", name)
+
+    def _on_render_toggled(self, key: str, on: bool) -> None:
+        """A Render-row tile flipped -- dispatch exactly like the old fold checkbox did."""
+        if key == "letters":
+            self.set_show_letters(on)
+            return
+        self._set_view(_RENDER_VIEW_KEYS[key], on)
 
     # -- file dialogs -------------------------------------------------------
 
