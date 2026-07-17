@@ -130,3 +130,51 @@ def test_qt_window_constructs_headless():
     resolved = window._model.select(8)
     assert resolved is not None
     window.close()
+
+
+def test_window_geometry_persists_across_launches(tmp_path):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6 import QtCore
+
+    from rna_draw.gui.desktop.app import build_app
+
+    # Redirect the INI store to a temp dir so the real user config is untouched.
+    QtCore.QSettings.setPath(
+        QtCore.QSettings.Format.IniFormat,
+        QtCore.QSettings.Scope.UserScope,
+        str(tmp_path),
+    )
+
+    _, first = build_app(argv=[], persist_geometry=True)
+    first.resize(720, 560)
+    first.close()  # closeEvent saves the geometry
+
+    _, second = build_app(argv=[], persist_geometry=True)  # restores in __init__
+    try:
+        assert second.size().width() == 720
+        assert second.size().height() == 560
+    finally:
+        second.close()
+
+
+def test_window_geometry_not_persisted_when_disabled(tmp_path):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6 import QtCore
+
+    from rna_draw.gui.desktop.app import build_app
+
+    QtCore.QSettings.setPath(
+        QtCore.QSettings.Format.IniFormat,
+        QtCore.QSettings.Scope.UserScope,
+        str(tmp_path),
+    )
+
+    _, first = build_app(argv=[])  # persist_geometry defaults OFF
+    first.resize(720, 560)
+    first.close()
+
+    _, second = build_app(argv=[])  # default 1000x760, no restore
+    try:
+        assert (second.size().width(), second.size().height()) == (1000, 760)
+    finally:
+        second.close()

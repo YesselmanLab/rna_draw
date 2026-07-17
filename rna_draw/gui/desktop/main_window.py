@@ -68,10 +68,19 @@ class _LayoutWorker(QtCore.QObject):
 class MainWindow(QtWidgets.QMainWindow):
     """The desktop RNA editor's main window."""
 
-    def __init__(self, ss: str = DEMO_SS, seq: str | None = None) -> None:
+    def __init__(
+        self, ss: str = DEMO_SS, seq: str | None = None, persist_geometry: bool = False
+    ) -> None:
         super().__init__()
         self.setWindowTitle("rna_draw -- RNA structure editor")
-        self.resize(1000, 760)
+        self.resize(1000, 760)  # default; overridden by a restored size below
+
+        # Remember the window size/position across launches. OPT-IN (only the
+        # real `main()` enables it) so headless tests neither write the user's
+        # config nor restore a stale size into one another.
+        self._persist_geometry = persist_geometry
+        if persist_geometry:
+            self._restore_geometry()
 
         # The demo opens WITH its sequence so letters show on launch; a
         # user-supplied structure with no sequence stays blank.
@@ -782,8 +791,34 @@ class MainWindow(QtWidgets.QMainWindow):
         self._set_loading_ui(False)
         self._overlap_label.setText(f"Could not lay out structure: {message}")
 
+    @staticmethod
+    def _geometry_settings() -> QtCore.QSettings:
+        """The user-scope INI store for the window geometry.
+
+        Explicit INI format (not the platform native store) so it is the same
+        everywhere and tests can redirect it with `QSettings.setPath`.
+        """
+        return QtCore.QSettings(
+            QtCore.QSettings.Format.IniFormat,
+            QtCore.QSettings.Scope.UserScope,
+            "rna_draw",
+            "editor",
+        )
+
+    def _restore_geometry(self) -> None:
+        """Restore the last saved window size/position, if any."""
+        geo = self._geometry_settings().value("window/geometry")
+        if isinstance(geo, QtCore.QByteArray) and not geo.isEmpty():
+            self.restoreGeometry(geo)
+
+    def _save_geometry(self) -> None:
+        """Persist the current window size/position for the next launch."""
+        self._geometry_settings().setValue("window/geometry", self.saveGeometry())
+
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
-        """Guard against a background layout finishing after teardown."""
+        """Save geometry (if enabled), then guard the background-layout thread."""
+        if self._persist_geometry:
+            self._save_geometry()
         self._closing = True
         if self._layout_thread is not None and self._layout_thread.isRunning():
             self._layout_thread.quit()
