@@ -36,35 +36,6 @@ from .svg_export import export_scene_svg
 from .theme import mode_accent_qss, qss_for
 
 
-class _LayoutWorker(QtCore.QObject):
-    """Runs `EditorModel.from_ss` off the UI thread (pure, touches no Qt).
-
-    Lives on a `QThread`; its `run` slot builds the model and emits either
-    `finished` (the model) or `failed` (an error string) back to the main
-    thread. `from_ss` is a pure layout computation -- it constructs no Qt
-    objects -- so it is safe to run on a worker thread; only the main-thread
-    slot (`MainWindow._on_layout_done`) touches the view/model wiring.
-    """
-
-    finished = QtCore.Signal(object)
-    failed = QtCore.Signal(str)
-
-    def __init__(self, ss: str, seq: str | None) -> None:
-        super().__init__()
-        self._ss = ss
-        self._seq = seq
-
-    @QtCore.Slot()
-    def run(self) -> None:
-        """Lay out the structure and emit the model (or the error)."""
-        try:
-            model = EditorModel.from_ss(self._ss, seq=self._seq)
-        except Exception as exc:  # keep the app alive on a bad structure
-            self.failed.emit(str(exc))
-            return
-        self.finished.emit(model)
-
-
 class MainWindow(QtWidgets.QMainWindow):
     """The desktop RNA editor's main window."""
 
@@ -88,15 +59,8 @@ class MainWindow(QtWidgets.QMainWindow):
             seq = DEMO_SEQ
 
         self._model: EditorModel | None = None
-        # Background-layout state: a threaded `load_ss` keeps the window
-        # responsive while `from_ss` runs. `_loading` gates Draw/Open re-entry;
-        # `_closing` makes the finished-slot a no-op if the window is torn down
-        # mid-load; the thread/worker refs keep them alive until they finish.
-        self._loading = False
-        self._closing = False
-        self._layout_thread: QtCore.QThread | None = None
-        self._layout_worker: _LayoutWorker | None = None
-        # Widgets/actions disabled while a background layout is in flight.
+        # Widgets/actions disabled (with a busy cursor) during the brief,
+        # SYNCHRONOUS layout a Draw triggers -- see `load_ss`/`_set_loading_ui`.
         self._open_actions: list[QtGui.QAction] = []
         self._draw_btn: QtWidgets.QPushButton | None = None
         # Residue-numbering state, re-applied to every freshly laid-out model.
@@ -677,23 +641,30 @@ class MainWindow(QtWidgets.QMainWindow):
     def load_ss(self, ss: str, seq: str | None = None, threaded: bool = False) -> None:
         """Lay out `ss` and render it, or show the error in the status bar.
 
+        Runs SYNCHRONOUSLY. Layout is fast (<~0.3s typical, bounded to ~2.7s
+        worst case by the pseudoknot time budget), and running the native C++
+        layout on a background `QThread` SEGFAULTS under macOS/cocoa -- so a
+        brief main-thread compute is the safe choice. `threaded` is retained
+        for API compatibility (the Draw button passes it): when set, a busy
+        cursor + "Laying out…" hint covers the brief layout.
+
         Args:
             ss: Dot-bracket structure to lay out.
             seq: Optional sequence for per-nt labels.
-            threaded: When True, run `EditorModel.from_ss` on a background
-                `QThread` so a large structure never freezes the window; the
-                model is adopted on the main thread when the worker finishes.
-                When False (the default -- construction, the returnPressed
-                quick path, and headless tests), lay out synchronously.
+            threaded: Show the busy-cursor loading UI around the layout (the
+                Draw button); construction / returnPressed / tests pass False.
         """
         if threaded:
-            self._load_ss_threaded(ss, seq)
-            return
+            self._set_loading_ui(True, len(ss))
+            QtWidgets.QApplication.processEvents()  # paint the busy state first
         try:
             model = EditorModel.from_ss(ss, seq=seq)
         except Exception as exc:  # keep the app alive on a bad structure
             self._overlap_label.setText(f"Could not lay out structure: {exc}")
             return
+        finally:
+            if threaded:
+                self._set_loading_ui(False)
         self._apply_model(model, ss, seq)
 
     def _apply_model(self, model: EditorModel, ss: str, seq: str | None) -> None:
@@ -733,39 +704,8 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._panel.set_style_thumbnails(preset_scenes(self._model))
 
-    def _load_ss_threaded(self, ss: str, seq: str | None) -> None:
-        """Lay `ss` out on a background thread, keeping the window responsive."""
-        if self._loading:
-            # A load is already in flight; ignore the re-entry rather than
-            # racing two layouts onto the view.
-            return
-        self._loading = True
-        self._set_loading_ui(True, len(ss))
-        thread = QtCore.QThread(self)
-        worker = _LayoutWorker(ss, seq)
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.finished.connect(lambda m: self._on_layout_done(m, ss, seq))
-        worker.failed.connect(self._on_layout_failed)
-        worker.finished.connect(thread.quit)
-        worker.failed.connect(thread.quit)
-        # Drop our refs BEFORE the deleteLater frees the C++ objects, so a
-        # later `closeEvent` never touches a dangling QThread wrapper.
-        thread.finished.connect(self._on_layout_thread_finished)
-        thread.finished.connect(worker.deleteLater)
-        thread.finished.connect(thread.deleteLater)
-        # Keep strong refs so neither is GC'd before the thread finishes.
-        self._layout_thread = thread
-        self._layout_worker = worker
-        thread.start()
-
-    def _on_layout_thread_finished(self) -> None:
-        """Release the finished thread/worker refs (they self-delete next)."""
-        self._layout_thread = None
-        self._layout_worker = None
-
     def _set_loading_ui(self, loading: bool, n: int = 0) -> None:
-        """Toggle the busy cursor, status hint, and Draw/Open re-entry lock."""
+        """Toggle the busy cursor, status hint, and Draw/Open lock for a layout."""
         if loading:
             QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
             self._overlap_label.setText(f"Laying out {n} nt…")
@@ -777,22 +717,6 @@ class MainWindow(QtWidgets.QMainWindow):
             self._draw_btn.setEnabled(not loading)
         self._ss_edit.setEnabled(not loading)
         self._seq_edit.setEnabled(not loading)
-
-    def _on_layout_done(self, model: EditorModel, ss: str, seq: str | None) -> None:
-        """Main-thread slot: adopt the worker's model + re-enable input."""
-        self._loading = False
-        if self._closing:
-            return
-        self._set_loading_ui(False)
-        self._apply_model(model, ss, seq)
-
-    def _on_layout_failed(self, message: str) -> None:
-        """Main-thread slot: surface the layout error + re-enable input."""
-        self._loading = False
-        if self._closing:
-            return
-        self._set_loading_ui(False)
-        self._overlap_label.setText(f"Could not lay out structure: {message}")
 
     @staticmethod
     def _geometry_settings() -> QtCore.QSettings:
@@ -819,13 +743,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._geometry_settings().setValue("window/geometry", self.saveGeometry())
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
-        """Save geometry (if enabled), then guard the background-layout thread."""
+        """Persist the window geometry (if enabled) before closing."""
         if self._persist_geometry:
             self._save_geometry()
-        self._closing = True
-        if self._layout_thread is not None and self._layout_thread.isRunning():
-            self._layout_thread.quit()
-            self._layout_thread.wait(5000)
         super().closeEvent(event)
 
     def _draw_from_edit(self, threaded: bool = False) -> None:
@@ -863,7 +783,7 @@ class MainWindow(QtWidgets.QMainWindow):
         except (OSError, ValueError) as exc:
             self._overlap_label.setText(f"Could not read structure: {exc}")
             return
-        # Opened structures can be large; lay out off the UI thread.
+        # Opened structures can be large; show the busy cursor while laying out.
         self.load_ss(ss, seq, threaded=True)
 
     # -- documents (.rnadoc.json) -------------------------------------------
