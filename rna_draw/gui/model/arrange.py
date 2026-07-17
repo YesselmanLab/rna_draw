@@ -1,9 +1,11 @@
-"""Whole-drawing rigid ops: flip and layout-template orientation.
+"""Whole-drawing ops: flip, layout-template orientation, and spacing scale.
 
-`LayoutOpsMixin` holds the two `EditorModel` ops that rigidly move the ENTIRE
-drawing at once. Both are exact isometries, so neither can ever CREATE an
-overlap -- but both still route through `transform.TransformMixin._commit`,
-the model's single never-silent re-check gate, per the module's contract.
+`LayoutOpsMixin` holds the `EditorModel` ops that move the ENTIRE drawing at
+once. `flip_drawing`/`orient_layout` are exact isometries, so neither can
+ever CREATE an overlap; `scale_spacing` is a similarity transform that CAN
+(scaling down, with `node_r` fixed). All three still route through
+`transform.TransformMixin._commit`, the model's single never-silent
+re-check gate, per the module's contract.
 
 HONEST CAVEAT (read before wiring a "Layout template" control):
 `rna_draw.layout.base.LayoutEngine` is `layout(secstruct) -> (x, y)` --
@@ -51,6 +53,30 @@ class LayoutOpsMixin:
             return Result(self._flagged, list(self._overlaps))
         cx, cy = self._centroid()
         nx, ny = reflect_indices(self._x, self._y, range(len(self._x)), cx, cy, 0.0, 1.0)
+        return self._commit(nx, ny)
+
+    def scale_spacing(self: ModelState, factor: float) -> Result:
+        """Uniformly scale the layout about its centroid, re-check, commit.
+
+        Multiplies every coordinate's distance from the centroid by
+        `factor`, changing the space between residues while preserving the
+        arrangement (a similarity transform). `node_r` is FIXED, so scaling
+        DOWN can bring disks into contact -- `_commit`'s native re-check
+        flags that (never silent); scaling UP only increases clearance.
+
+        Args:
+            factor: Distance multiplier; must be strictly positive.
+
+        Returns:
+            A `Result` reflecting the native checker's verdict. A no-op
+            (current verdict unchanged) for a non-positive `factor` or an
+            empty layout.
+        """
+        if factor <= 0 or not self._x:
+            return Result(self._flagged, list(self._overlaps))
+        cx, cy = self._centroid()
+        nx = [cx + (x - cx) * factor for x in self._x]
+        ny = [cy + (y - cy) * factor for y in self._y]
         return self._commit(nx, ny)
 
     def orient_layout(self: ModelState, template: str) -> Result:

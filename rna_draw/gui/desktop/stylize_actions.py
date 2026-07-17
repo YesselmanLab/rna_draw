@@ -65,6 +65,19 @@ class StylizeActions:
         # `lwRequested`) opens the SAME popover as the card's -- one popover,
         # two launch points.
         panel.lwRequested.connect(self.toggle_lw_picker)
+        # -- Layout fold's live "Residue spacing" slider (geometry, not a view
+        # key -- see `style_groups.StyleGroupsMixin._build_layout_group`).
+        # `_spacing_prev` anchors the INCREMENTAL ratio between consecutive
+        # `valueChanged` ticks; `_spacing_active` coalesces a whole mouse drag
+        # into ONE undo entry (armed on press, cleared on release); `_spacing_syncing`
+        # marks a PROGRAMMATIC reset (`reset_spacing_slider`) so it re-anchors
+        # `_spacing_prev` without ever calling `scale_spacing`.
+        self._spacing_prev = 100
+        self._spacing_active = False
+        self._spacing_syncing = False
+        panel._spacing_slider.sliderPressed.connect(self._spacing_begin)
+        panel._spacing_slider.valueChanged.connect(self._spacing_changed)
+        panel._spacing_slider.sliderReleased.connect(self._spacing_end)
 
     def _model(self) -> EditorModel | None:
         return self._window._model
@@ -255,6 +268,61 @@ class StylizeActions:
         self.sync_lw_picker()
         self._window.statusBar().showMessage("Cleared -- back to Auto", 4000)
         self._window._sync_edit_actions()
+
+    # -- "Residue spacing" slider (Layout fold, GEOMETRY) --------------------
+
+    def _spacing_begin(self) -> None:
+        """Mouse press on the handle: arm ONE undo entry for the whole drag."""
+        model = self._model()
+        if model is None:
+            return
+        model.push_undo()
+        self._spacing_active = True
+        self._spacing_prev = self._panel._spacing_slider.value()
+
+    def _spacing_changed(self, value: int) -> None:
+        """Scale the drawing by the INCREMENTAL ratio since the last tick.
+
+        A no-op push_undo for every tick of a drag (`_spacing_active` gates
+        it -- `_spacing_begin` already pushed one for the gesture); a
+        keyboard/track step (no press signal) gets its own undo entry
+        instead. Routes through `EditorModel.scale_spacing`, so the
+        never-silent re-check runs on every tick, never just at the end.
+        """
+        if self._spacing_syncing:
+            self._spacing_prev = value
+            return
+        model = self._model()
+        if model is None:
+            return
+        if not self._spacing_active:
+            model.push_undo()
+        ratio = value / self._spacing_prev
+        if ratio == 1.0:
+            return
+        result = model.scale_spacing(ratio)
+        self._spacing_prev = value
+        self._view.restyle()
+        self._window._on_overlap(result.flagged, len(result.overlaps))
+        self._window._sync_edit_actions()
+
+    def _spacing_end(self) -> None:
+        """Mouse release: close out the drag gesture (the next tick undoes alone)."""
+        self._spacing_active = False
+
+    def reset_spacing_slider(self) -> None:
+        """Reset "Residue spacing" to 100% -- a fresh/restored model's spacing
+        IS the new 100%, not whatever percent was left over from before.
+
+        Guarded via `_spacing_syncing` so the resulting `valueChanged` tick
+        is treated as programmatic: `_spacing_changed` just re-anchors
+        `_spacing_prev` and returns, never calling `scale_spacing`.
+        """
+        self._spacing_syncing = True
+        try:
+            self._panel._spacing_slider.setValue(100)
+        finally:
+            self._spacing_syncing = False
 
 
 __all__ = ["StylizeActions"]

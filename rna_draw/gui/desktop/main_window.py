@@ -715,6 +715,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
         self._refresh_data_overlay_section()
         self._refresh_style_thumbnails()
+        # The fresh layout's spacing IS the new 100% -- never carry over a
+        # leftover slider percent from whatever was open before.
+        self._stylize.reset_spacing_slider()
         if had_reactivity:
             self.statusBar().showMessage("reactivity overlay cleared (structure changed)", 6000)
 
@@ -917,6 +920,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self._on_overlap(model.flagged, len(model.scene()["overlaps"]))
         self._refresh_data_overlay_section()
         self._refresh_style_thumbnails()
+        # The restored document's spacing IS the new 100%; see `_apply_model`.
+        self._stylize.reset_spacing_slider()
         if model.load_note:
             self.statusBar().showMessage(model.load_note, 8000)
 

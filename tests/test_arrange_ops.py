@@ -311,3 +311,73 @@ def test_orient_unknown_template_raises():
     model = EditorModel.from_ss(_SS)
     with pytest.raises(ValueError):
         model.orient_layout("diagonal")
+
+
+# -- scale_spacing ------------------------------------------------------------
+
+
+def test_scale_spacing_scales_every_pairwise_distance():
+    model = EditorModel.from_ss(_SS)
+    n = len(model._x)
+    before = [(model._x[i], model._y[i]) for i in range(n)]
+    result = model.scale_spacing(1.5)
+    assert result.flagged is False
+    for i in range(n):
+        for j in range(i + 1, n):
+            d0 = math.hypot(before[i][0] - before[j][0], before[i][1] - before[j][1])
+            d1 = math.hypot(model._x[i] - model._x[j], model._y[i] - model._y[j])
+            assert d1 == pytest.approx(d0 * 1.5, rel=1e-6)
+
+
+def test_scale_spacing_leaves_the_centroid_fixed():
+    model = EditorModel.from_ss(_SS)
+    cx_before, cy_before = model._centroid()
+    model.scale_spacing(1.5)
+    cx_after, cy_after = model._centroid()
+    assert cx_after == pytest.approx(cx_before, abs=1e-6)
+    assert cy_after == pytest.approx(cy_before, abs=1e-6)
+
+
+def test_scale_spacing_up_keeps_a_clean_layout_clean():
+    model = EditorModel.from_ss(_SS)
+    assert model.flagged is False
+    result = model.scale_spacing(1.5)
+    assert result.flagged is False
+    assert model.flagged is False
+
+
+def test_scale_spacing_down_far_enough_is_flagged_never_silently_clean():
+    model = EditorModel.from_ss(_SS)
+    result = model.scale_spacing(0.1)  # node_r is fixed -- this jams every disk
+    assert result.flagged is True
+    assert result.overlaps
+    assert model.scene()["flagged"] is True  # never presented as silently clean
+
+
+def test_scale_spacing_nonpositive_factor_is_a_noop():
+    model = EditorModel.from_ss(_SS)
+    before = list(model._x), list(model._y)
+    result = model.scale_spacing(0.0)
+    assert (model._x, model._y) == before
+    assert result.flagged is False
+    result = model.scale_spacing(-2.0)
+    assert (model._x, model._y) == before
+    assert result.flagged is False
+
+
+def test_scale_spacing_on_an_empty_model_is_a_noop():
+    model = EditorModel()
+    result = model.scale_spacing(1.5)
+    assert model._x == []
+    assert result.flagged is False
+
+
+def test_scale_spacing_then_undo_restores_the_original_coords():
+    model = EditorModel.from_ss(_SS)
+    before = list(model._x), list(model._y)
+    model.push_undo()
+    model.scale_spacing(1.5)
+    assert (model._x, model._y) != before
+    assert model.undo() is True
+    assert model._x == pytest.approx(before[0])
+    assert model._y == pytest.approx(before[1])

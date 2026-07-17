@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6 import QtWidgets
+from PySide6 import QtCore, QtWidgets
 
 from .pair_style_section import PairStyleSection
 
@@ -130,6 +130,39 @@ class StyleGroupsMixin:
         self._routed_style_cb = self._combo(_LINE_STYLES)
         self._routed_style_cb.currentTextChanged.connect(self._vset("routed_style"))
         f.addRow("PK routed style", self._routed_style_cb)
+
+    def _build_layout_group(self: StylePanelState) -> None:
+        """ "Layout": the live "Residue spacing" slider -- GEOMETRY, not display.
+
+        Unlike every other fold this mixin builds, this control MOVES
+        coordinates, so it deliberately does NOT go through `_pct_slider`
+        (whose `valueChanged` writes a `DEFAULT_VIEW` key): a plain `QSlider`
+        is built here and wired by `StylizeActions` to
+        `EditorModel.scale_spacing`, keeping the never-silent-overlap
+        contract owned by the model layer, not this display-only panel. Not
+        registered in `self._pct_sliders` -- `_sync_*` must never touch it.
+        """
+        f = self._group("Layout")
+        row = QtWidgets.QWidget()
+        h = QtWidgets.QHBoxLayout(row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(6)
+        slider = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        slider.setRange(50, 200)
+        slider.setValue(100)
+        slider.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed
+        )
+        readout = QtWidgets.QLabel("100%")
+        readout.setMinimumWidth(40)
+        readout.setAlignment(
+            QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter
+        )
+        slider.valueChanged.connect(lambda v: readout.setText(f"{int(v)}%"))
+        h.addWidget(slider, 1)
+        h.addWidget(readout)
+        f.addRow("Residue spacing", row)
+        self._spacing_slider = slider
 
     def _build_numbering_group(self: StylePanelState) -> None:
         """ "Numbering & canvas": residue numbers + start + background."""

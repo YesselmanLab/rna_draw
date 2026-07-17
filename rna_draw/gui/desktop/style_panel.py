@@ -230,6 +230,7 @@ class StylePanel(StyleGroupsMixin, StyleSyncMixin, StyleWidgetsMixin, QtWidgets.
         self._build_letters_group()
         self._build_backbone_group()
         self._build_pairing_group()
+        self._build_layout_group()
         self._build_numbering_group()
         self._build_annotation_group()
         self._build_export_group()

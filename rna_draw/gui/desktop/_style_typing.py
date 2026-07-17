@@ -59,6 +59,7 @@ class StylePanelState(Protocol):  # pragma: no cover
     _numbers_cb: Any
     _number_interval_sp: Any
     _number_start_sp: Any
+    _spacing_slider: Any
 
     visualChanged: Any
     lwRequested: Any
