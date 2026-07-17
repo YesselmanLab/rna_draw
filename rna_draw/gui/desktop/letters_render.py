@@ -55,6 +55,15 @@ _BASE_BOND_GAP_FRAC = 2.1
 #: still guarantees it never touches the letter itself.
 _BASE_PAIR_GAP_FRAC = 1.15
 
+#: Fraction of a glyph's measured half-DIAGONAL used to size the LETTERS-mode
+#: selection region. The half-diagonal fully contains the letter's bounding box
+#: (corners included), so a constant-width sweep at that radius reads as baggy
+#: -- letters do not fill their bbox corners, and perpendicular to a vertical
+#: helix the extra width is very visible. ~0.72 pulls the band in to hug the
+#: letters (the "shrink it when the circles are hidden" ask) while still
+#: clearing each glyph.
+_SEL_GLYPH_FRAC = 0.72
+
 
 def _capped_gap(gap: float, distance: float) -> float:
     """`gap`, capped so BOTH ends together can never fully consume `distance`.
@@ -182,7 +191,14 @@ def build_letters(
     # glyph's footprint so the band clears every member, not just the
     # average one.
     if selected_set:
-        sel_extent = max(max(glyph_r[i], node_r * 0.6) for i in selected_set if 0 <= i < len(pos))
+        # No disks to hug when circles are hidden, so size the band off the
+        # GLYPHS, tightly. `glyph_r` is the bbox half-DIAGONAL, which
+        # over-widens a constant-width sweep (most visibly perpendicular to a
+        # vertical helix); `_SEL_GLYPH_FRAC` pulls it in to hug the letters, and
+        # the floor is glyph-relative (not the sphere-sized `node_r * 0.6` that
+        # made the region look drawn for circles that are not there).
+        raw = max(max(glyph_r[i], node_r * 0.35) for i in selected_set if 0 <= i < len(pos))
+        sel_extent = _SEL_GLYPH_FRAC * raw
         add_selection_region(scene, centers, sorted(selected_set), sel_extent, node_r)
 
     if ls.show_backbone:

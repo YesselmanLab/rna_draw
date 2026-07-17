@@ -76,7 +76,9 @@ class StyleGroupsMixin:
             lambda: bool(self._view().get("letter_bold", True)),
         )
         f.addRow("Style", bold_row)
-        f.addRow("Size", self._pct_slider("letter_pct", 40, 100))
+        # Up to 200%: letters-only styles (e.g. "Style 3" at 155%) need to
+        # exceed 100%, and the slider must be able to return there after a nudge.
+        f.addRow("Size", self._pct_slider("letter_pct", 40, 200))
 
     def _build_backbone_group(self: StylePanelState) -> None:
         """ "Backbone": color/thickness/style (mockup's `╲ Backbone`).
