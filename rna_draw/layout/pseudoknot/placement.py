@@ -18,7 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from rna_draw.geometry import Capsule, PrimitiveId
-from rna_draw.layout.base import RoutedLine
+from rna_draw.layout.base import EngineError, RoutedLine
 from rna_draw.overlap import OverlapParams, Primitive, build_primitives, check_overlaps
 
 from . import routing
@@ -35,6 +35,16 @@ Point = tuple[float, float]
 # `Corpus facts`, 316 real pseudoknots); longer crossing stems always route
 # as PK-A lines. Tunable.
 MAX_PK_B_LENGTH = 6
+
+# Above this many nucleotides, skip the expensive staple / offset-staple
+# routing SEARCH (tiers 2-3) for a crossing pair whose cheap direct route is
+# blocked, and leave it UNPLACED (flagged) instead. On a large structure that
+# search is both combinatorially slow AND produces a layout no better than the
+# flagged nested one -- and crucially, keeping the fast nested layout avoids
+# discarding everything for the giant-circle SafeFallback (whose long-chord
+# rendering is what made a big rRNA "take forever" to draw). The direct route
+# (tier 1, O(1)) is still tried, so cleanly-routable crossings still land.
+CHEAP_ROUTING_ABOVE_NT = 400
 
 
 @dataclass
@@ -130,8 +140,19 @@ def place_crossings(
     # across DIFFERENT crossing stems: a wide stem placed first can grab a
     # large detour that walls off a narrower stem's much smaller, easier
     # route entirely.
-    for stem in sorted(crossing_stems, key=lambda s: s.j - s.i):
-        _place_one_stem(state, stem, deadline)
+    stems = sorted(crossing_stems, key=lambda s: s.j - s.i)
+    for idx, stem in enumerate(stems):
+        try:
+            _place_one_stem(state, stem, deadline)
+        except EngineError:
+            # Budget exhausted mid-routing (the only EngineError reachable from
+            # the routing chain is `routing.check_deadline`'s): keep the fast,
+            # legible nested layout + the crossings placed so far, flag every
+            # remaining stem as unplaced, and STOP. Returning this flagged
+            # result beats letting the deadline propagate to `_try_pseudoknot`,
+            # which would discard everything for the giant-circle SafeFallback.
+            state.result.unplaced.extend(stems[idx:])
+            break
     return state.result
 
 
@@ -262,6 +283,10 @@ def _route_pair(
     )
     if line is not None:
         return line
+    if len(state.x) > CHEAP_ROUTING_ABOVE_NT:
+        # Large structure: skip the expensive search, leave this pair unplaced
+        # (flagged) -- see CHEAP_ROUTING_ABOVE_NT.
+        return None
     line = routing.find_staple_route(
         i,
         j,

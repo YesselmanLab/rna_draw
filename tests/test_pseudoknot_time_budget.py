@@ -7,15 +7,20 @@ from ~10ms to tens of seconds (an 840 nt structure effectively hung). A
 wall-clock budget (`engine._PK_TIME_BUDGET_S`, threaded down as `deadline`
 through `place_crossings` -> `_place_one_stem` -> `_route_stem` ->
 `_route_pair` -> `routing.find_staple_route`/`find_offset_staple_route`,
-checked via `routing.check_deadline`) now bails to `EngineError` once
-exceeded, so `pipeline.layout_guaranteed` falls through to the
-guaranteed-terminating `SafeFallbackEngine` instead of hanging.
+checked via `routing.check_deadline`) raises `EngineError` once exceeded;
+`place_crossings` CATCHES it, flags the remaining crossings as unplaced, and
+keeps the fast nested layout -- so a large pseudoknot yields a legible nested
+`"pseudoknot"` result (flagged), NOT the far-slower-to-render circle fallback.
+Separately, above `placement.CHEAP_ROUTING_ABOVE_NT` nucleotides the expensive
+staple search is skipped outright (direct-route-or-flag), so a big rRNA never
+even enters the combinatorial phase.
 
 These tests pin: (1) the deadline guard fires and raises `EngineError` once
-past; (2) `layout_guaranteed` on the same input falls back cleanly rather
-than raising or hanging; (3) a large nested pseudoknot completes end-to-end
-in bounded wall-clock time; (4) a small pseudoknot is unaffected -- it still
-lays out via the real `"pseudoknot"` engine, fast.
+past (unit level); (2) `layout_guaranteed` on a budget-spent input keeps the
+flagged nested pseudoknot layout rather than hanging or discarding it; (3) a
+large nested pseudoknot completes end-to-end in bounded wall-clock time; (4) a
+small pseudoknot is unaffected -- it still lays out via the real
+`"pseudoknot"` engine, fast.
 """
 
 from __future__ import annotations
@@ -53,34 +58,39 @@ class TestCheckDeadlineUnit:
         check_deadline(None)  # must not raise
 
 
-class TestBudgetExceededBailsToEngineError:
+class TestBudgetExceededKeepsNestedLayout:
     """`engine._PK_TIME_BUDGET_S` monkeypatched to 0.0 forces an immediate
-    bail on the very first crossing stem -- `layout_pseudoknot` must raise
-    `EngineError` (never hang, never silently return a partial layout).
+    bail on the very first crossing stem -- the engine keeps the nested layout
+    and flags the crossings (never hangs, never a silent overlap, never the
+    slow circle fallback).
     """
 
-    def test_layout_pseudoknot_raises_when_budget_already_past(
+    def test_layout_pseudoknot_flags_crossings_when_budget_already_past(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        # A spent budget no longer raises (which discarded the whole nested
+        # layout for the circle): the engine keeps the nested layout and leaves
+        # the crossings UNPLACED -> a valid, flagged pseudoknot result.
         import rna_draw.layout.pseudoknot.engine as engine_module
 
         monkeypatch.setattr(engine_module, "_PK_TIME_BUDGET_S", 0.0)
-        with pytest.raises(EngineError):
-            layout_pseudoknot(H_TYPE, OverlapParams())
+        result = layout_pseudoknot(H_TYPE, OverlapParams())
+        assert result.engine_name == "pseudoknot"
+        assert result.flagged is True
+        assert len(result.x) == len(H_TYPE)
 
-    def test_layout_guaranteed_falls_back_instead_of_raising(
+    def test_layout_guaranteed_keeps_the_nested_layout_when_budget_past(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # The never-silent contract holds even when the pseudoknot tier
-        # bails immediately: the pipeline's own `EngineError` catch
-        # (`pipeline._try_pseudoknot`) falls through to the circle
-        # `SafeFallbackEngine`, so the caller never sees an exception.
+        # Never-silent holds AND the result is the fast nested pseudoknot
+        # layout (flagged), not the far-slower-to-render circle fallback: a
+        # spent budget flags the crossings rather than discarding everything.
         import rna_draw.layout.pseudoknot.engine as engine_module
 
         monkeypatch.setattr(engine_module, "_PK_TIME_BUDGET_S", 0.0)
         result = layout_guaranteed(H_TYPE, params=OverlapParams())
 
-        assert result.engine_name != "pseudoknot"
+        assert result.engine_name == "pseudoknot"
         assert result.flagged is True
         assert len(result.x) == len(H_TYPE)
 
@@ -102,6 +112,15 @@ class TestLargePseudoknotNeverHangs:
             f"pseudoknot layout took {elapsed:.1f}s (budget {LARGE_STRUCTURE_BUDGET_S}s)"
         )
         assert len(result.x) == len(result.y) == len(secstruct)
+        assert result.flagged is True
+
+    def test_large_pk_keeps_the_nested_pseudoknot_layout_not_the_circle(self) -> None:
+        # Above CHEAP_ROUTING_ABOVE_NT the expensive search is skipped, so a big
+        # pseudoknot keeps the fast nested "pseudoknot" layout (flagged) instead
+        # of being discarded for the slow-to-render circle "fallback". This is
+        # the fix for large bpRNA rRNA loads "taking forever" to draw.
+        result = layout_guaranteed(LARGE_PK_840NT, params=OverlapParams())
+        assert result.engine_name == "pseudoknot"  # NOT "fallback" (the circle)
         assert result.flagged is True
 
 

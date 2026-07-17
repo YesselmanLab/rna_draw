@@ -106,13 +106,17 @@ class TestDeadlineThreading:
         with pytest.raises(EngineError):
             _route_pair(state, 0, 2, base_primitives, past_deadline)
 
-    def test_place_crossings_bails_on_a_past_deadline(self) -> None:
+    def test_place_crossings_flags_remaining_on_a_past_deadline(self) -> None:
+        # A past deadline no longer propagates EngineError (which would discard
+        # the nested layout for the circle fallback): place_crossings catches it
+        # and leaves the remaining crossing stems UNPLACED (flagged), keeping the
+        # fast nested layout.
         x, y = [0.0, 30.0, 60.0], [0.0, 0.0, 0.0]
         pair_map = [-1, -1, -1]
         stem = Stem(i=0, j=2, length=1)
         past_deadline = time.monotonic() - 1.0
-        with pytest.raises(EngineError):
-            place_crossings(x, y, pair_map, [stem], OverlapParams(), past_deadline)
+        result = place_crossings(x, y, pair_map, [stem], OverlapParams(), past_deadline)
+        assert stem in result.unplaced
 
     def test_no_deadline_is_unbounded(self) -> None:
         # Sanity: omitting `deadline` (the default used by every other test
