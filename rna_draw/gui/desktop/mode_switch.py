@@ -31,7 +31,7 @@ class ModeSwitch(QtWidgets.QWidget):
         self._buttons: dict[EditorMode, QtWidgets.QToolButton] = {}
         self._group = QtWidgets.QButtonGroup(self)
         self._group.setExclusive(True)
-        self._current = EditorMode.ARRANGE
+        self._current = EditorMode.BUILD
         self._theme = "dark"
         self._build_ui()
         self._restyle()

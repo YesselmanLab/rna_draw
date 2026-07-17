@@ -58,16 +58,16 @@ def test_mode_meta_has_all_three_with_accents_and_flags():
         True,
         True,
     )
-    assert MODE_ORDER == (EditorMode.STYLIZE, EditorMode.ARRANGE, EditorMode.BUILD)
+    assert MODE_ORDER == (EditorMode.BUILD, EditorMode.ARRANGE, EditorMode.STYLIZE)
 
 
-def test_controller_defaults_to_arrange_and_set_mode_emits_once():
+def test_controller_defaults_to_build_and_set_mode_emits_once():
     controller = ModeController()
-    assert controller.current is EditorMode.ARRANGE  # D1
+    assert controller.current is EditorMode.BUILD  # opens on Build (build first)
 
     seen = []
     controller.modeChanged.connect(seen.append)
-    controller.set_mode(EditorMode.ARRANGE)  # no-op: already current
+    controller.set_mode(EditorMode.BUILD)  # no-op: already current
     assert seen == []
     controller.set_mode(EditorMode.STYLIZE)
     assert seen == [EditorMode.STYLIZE]
@@ -85,7 +85,7 @@ def test_mode_switch_three_exclusive_buttons():
     switch = ModeSwitch()
     assert set(switch._buttons) == {EditorMode.STYLIZE, EditorMode.ARRANGE, EditorMode.BUILD}
     assert switch._group.exclusive() is True
-    assert switch._buttons[EditorMode.ARRANGE].isChecked() is True  # default
+    assert switch._buttons[EditorMode.BUILD].isChecked() is True  # default
 
 
 def test_mode_switch_click_emits_mode_selected():

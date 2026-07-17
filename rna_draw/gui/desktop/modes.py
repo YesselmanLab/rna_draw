@@ -115,9 +115,9 @@ MODE_META: dict[EditorMode, ModeMeta] = {
 
 #: Left-to-right order the mode switch AND the dock's page stack both use.
 MODE_ORDER: tuple[EditorMode, ...] = (
-    EditorMode.STYLIZE,
-    EditorMode.ARRANGE,
     EditorMode.BUILD,
+    EditorMode.ARRANGE,
+    EditorMode.STYLIZE,
 )
 
 
@@ -133,7 +133,7 @@ class ModeController(QtCore.QObject):
 
     def __init__(self, parent: QtCore.QObject | None = None) -> None:
         super().__init__(parent)
-        self.current: EditorMode = EditorMode.ARRANGE  # D1: default landing mode
+        self.current: EditorMode = EditorMode.BUILD  # default landing mode (build first)
 
     def set_mode(self, mode: EditorMode) -> None:
         """Adopt `mode`, emitting `modeChanged` only if it actually changed."""
