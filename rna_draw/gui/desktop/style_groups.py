@@ -58,7 +58,8 @@ class StyleGroupsMixin:
         """ "Letters": color/font/bold/size (mockup's `A Letters`).
 
         Show/hide moved to the Render row (`RenderRow`, `_show_letters_cb`);
-        this fold is styling-only.
+        this fold is styling-only. The connector-gap control lives ONLY in
+        Pairing ("Pair gap") -- Letters has no gap slider of its own.
         """
         f = self._group("Letters")
         self._letter_color_btn = self._color_row(lambda c: self._set_view("letter_color", c))
@@ -76,7 +77,6 @@ class StyleGroupsMixin:
         )
         f.addRow("Style", bold_row)
         f.addRow("Size", self._pct_slider("letter_pct", 40, 100))
-        f.addRow("Bond gap", self._pct_slider("bond_gap_pct", 20, 250))
 
     def _build_backbone_group(self: StylePanelState) -> None:
         """ "Backbone": color/thickness/style (mockup's `╲ Backbone`).
