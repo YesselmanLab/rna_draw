@@ -11,6 +11,8 @@ nucleotides (Phase 3, `.placement`).
 
 from __future__ import annotations
 
+import time
+
 from rna_draw.geometry import Capsule
 from rna_draw.layout.base import (
     EngineError,
@@ -27,6 +29,20 @@ from .parsing import Stem, group_stems, nested_secstruct, parse_all_pairs, stem_
 from .placement import PlacementResult, place_crossings
 from .proximity import bias_crossing_proximity
 from .validate import polyline_capsules, polyline_is_clean
+
+# Wall-clock budget (never-hang guard) for Phase 3 crossing placement
+# (`place_crossings` and everything it calls): the routing search's own
+# candidate x primitive product is combinatorial in structure size (a
+# quadruple-nested candidate loop in `routing.find_offset_staple_route`
+# times a linear per-candidate overlap scan), so a large pseudoknot can
+# blow this phase up from ~10ms to tens of seconds. 2.0s comfortably
+# covers every small/medium pseudoknot this tier is meant for (measured
+# fast-path cases run in single-digit milliseconds) while still bounding
+# the worst case to a "Build always completes quickly" budget; a bailed
+# search raises `EngineError`, caught by `pipeline._try_pseudoknot`, which
+# falls through to the checker-clean-or-flagged `SafeFallbackEngine`.
+# Tunable; monkeypatched to 0.0 in tests to force an immediate bail.
+_PK_TIME_BUDGET_S = 2.0
 
 
 def layout_pseudoknot(secstruct: str, params: OverlapParams) -> LayoutResult:
@@ -46,9 +62,12 @@ def layout_pseudoknot(secstruct: str, params: OverlapParams) -> LayoutResult:
     Raises:
         EngineError: If the max-nested extraction's own pseudoknot-free
             round-trip guard fails (an internal invariant violation, see
-            `_assert_round_trip`). The caller
+            `_assert_round_trip`), OR if Phase 3 crossing placement
+            exceeds `_PK_TIME_BUDGET_S` (a large pseudoknot's routing
+            search would otherwise run combinatorially long -- see
+            `_PK_TIME_BUDGET_S`'s own docstring). The caller
             (`pipeline._try_pseudoknot`) falls through to the circle
-            `SafeFallbackEngine` on this.
+            `SafeFallbackEngine` on either.
     """
     n = len(secstruct)
     stems = group_stems(parse_all_pairs(secstruct))
@@ -60,7 +79,8 @@ def layout_pseudoknot(secstruct: str, params: OverlapParams) -> LayoutResult:
     gate_params = params_at_node_r(params, nested_result.node_r)
     base_pair_map = get_pairmap_from_secstruct(nested)
     bx, by = _bias_nested_layout(nested_result, base_pair_map, crossing, gate_params)
-    placement = place_crossings(bx, by, base_pair_map, crossing, gate_params)
+    deadline = time.monotonic() + _PK_TIME_BUDGET_S
+    placement = place_crossings(bx, by, base_pair_map, crossing, gate_params, deadline)
 
     return _assemble(bx, by, base_pair_map, placement, gate_params)
 

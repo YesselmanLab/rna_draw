@@ -94,6 +94,7 @@ def place_crossings(
     base_pair_map: list[int],
     crossing_stems: list[Stem],
     params: OverlapParams,
+    deadline: float | None = None,
 ) -> PlacementResult:
     """Escalate every crossing stem: in-plane PK-B first, else routed PK-A lines.
 
@@ -104,6 +105,13 @@ def place_crossings(
         crossing_stems: Stems removed by `extraction.max_nested_subset`.
         params: Geometry to gate against -- the SAME radius the nested
             layout resolved and the renderer will draw at.
+        deadline: A `time.monotonic()` wall-clock budget (see
+            `routing.check_deadline`), threaded down to every stem/pair so
+            a runaway search on a large pseudoknot bails to `EngineError`
+            (caught by `pipeline._try_pseudoknot`, falling through to the
+            checker-clean fallback engine) in bounded time instead of
+            hanging. `None` (default) is unbounded -- unit-test callers
+            that exercise a single small stem/pair don't need a budget.
 
     Returns:
         The accumulated `PlacementResult`.
@@ -123,7 +131,7 @@ def place_crossings(
     # large detour that walls off a narrower stem's much smaller, easier
     # route entirely.
     for stem in sorted(crossing_stems, key=lambda s: s.j - s.i):
-        _place_one_stem(state, stem)
+        _place_one_stem(state, stem, deadline)
     return state.result
 
 
@@ -134,13 +142,20 @@ def _extent(x: list[float], y: list[float]) -> float:
     return (width**2 + height**2) ** 0.5
 
 
-def _place_one_stem(state: _PlacementState, stem: Stem) -> None:
-    """PK-B first; PK-A per-pair fallback if PK-B is rejected or too long."""
+def _place_one_stem(state: _PlacementState, stem: Stem, deadline: float | None = None) -> None:
+    """PK-B first; PK-A per-pair fallback if PK-B is rejected or too long.
+
+    `deadline` is checked once here (per stem, before any of this stem's
+    own work) so a structure with MANY crossing stems -- not just one
+    pathologically slow one -- still bails between stems, in addition to
+    `_route_stem`'s own per-pair checks.
+    """
+    routing.check_deadline(deadline)
     if _try_in_plane(state, stem):
         state.pair_map = _augment(state.pair_map, stem.pairs())
         state.result.pk_b_pairs.extend(stem.pairs())
         return
-    _route_stem(state, stem)
+    _route_stem(state, stem, deadline)
 
 
 def _try_in_plane(state: _PlacementState, stem: Stem) -> bool:
@@ -188,7 +203,7 @@ def _augment(pair_map: list[int], pairs: list[tuple[int, int]]) -> list[int]:
     return augmented
 
 
-def _route_stem(state: _PlacementState, stem: Stem) -> None:
+def _route_stem(state: _PlacementState, stem: Stem, deadline: float | None = None) -> None:
     """Route every pair of a PK-B-rejected crossing stem as its own PK-A staple.
 
     Routed INNERMOST rung first (`reversed(stem.pairs())`; `Stem.pairs()`
@@ -202,11 +217,15 @@ def _route_stem(state: _PlacementState, stem: Stem) -> None:
     stem's pairs entirely (MEASURED regression fixed by this ordering:
     outermost-first left 61.8% of real-corpus crossing pairs silently
     unplaced; see `benchmarks/pseudoknot_gate.py`).
+
+    `deadline` (see `place_crossings`) is threaded to `_route_pair` for
+    each pair, so a multi-bp stem with many pairs still bails between
+    pairs, not just between whole stems.
     """
     base_primitives = build_primitives(state.x, state.y, state.pair_map, state.params)
     any_unplaced = False
     for i, j in reversed(stem.pairs()):
-        line = _route_pair(state, i, j, base_primitives)
+        line = _route_pair(state, i, j, base_primitives, deadline)
         if line is None:
             any_unplaced = True
             continue
@@ -220,13 +239,23 @@ def _route_stem(state: _PlacementState, stem: Stem) -> None:
 
 
 def _route_pair(
-    state: _PlacementState, i: int, j: int, base_primitives: list[Primitive]
+    state: _PlacementState,
+    i: int,
+    j: int,
+    base_primitives: list[Primitive],
+    deadline: float | None = None,
 ) -> RoutedLine | None:
     """Quality ladder, FIRST-CLEAN-WINS: axis-aligned direct, staple, offset staple.
 
     Every tier is strictly axis-aligned (no diagonals); see `routing`'s
     module docstring for the 3 tiers' shapes.
+
+    `deadline` is checked once here (per pair, before this pair's own
+    ladder) and threaded into the staple/offset-staple tiers (the two
+    tiers with a nested candidate search -- `find_direct_route` is a
+    single O(1) check and needs no guard of its own).
     """
+    routing.check_deadline(deadline)
     p_i, p_j = (state.x[i], state.y[i]), (state.x[j], state.y[j])
     line = routing.find_direct_route(
         i, j, p_i, p_j, state.params, base_primitives, state.committed_lines, state.pair_map
@@ -244,6 +273,7 @@ def _route_pair(
         base_primitives,
         state.committed_lines,
         state.pair_map,
+        deadline,
     )
     if line is not None:
         return line
@@ -258,6 +288,7 @@ def _route_pair(
         base_primitives,
         state.committed_lines,
         state.pair_map,
+        deadline,
     )
 
 

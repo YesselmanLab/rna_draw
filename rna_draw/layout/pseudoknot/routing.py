@@ -42,10 +42,11 @@ pair, flagged, never a silent or drawn overlap).
 
 from __future__ import annotations
 
+import time
 from math import hypot
 
 from rna_draw.geometry import Capsule
-from rna_draw.layout.base import RoutedLine
+from rna_draw.layout.base import EngineError, RoutedLine
 from rna_draw.overlap import OverlapParams, Primitive
 
 from .validate import polyline_capsules, polyline_is_clean
@@ -100,6 +101,29 @@ _OUTER_MARGIN_FACTOR = 1.5
 _AXIS_ALIGN_TOL = 1e-6
 
 
+def check_deadline(deadline: float | None) -> None:
+    """Bail a runaway pseudoknot search in bounded time (never-hang guard).
+
+    Called cheaply at coarse points in the tier-1/tier-2 candidate ladders
+    (once per outer `direction`/`factor` iteration, not every innermost
+    candidate -- see `find_staple_route`/`find_offset_staple_route`) so a
+    structure whose candidate x primitive product has blown up bails to
+    `pipeline.layout_guaranteed`'s `SafeFallbackEngine` instead of hanging.
+
+    Args:
+        deadline: A `time.monotonic()` timestamp past which the search must
+            stop, or `None` (unbounded -- the default for direct unit-test
+            callers that don't pass a budget).
+
+    Raises:
+        EngineError: If `deadline` is set and already in the past. Caught
+            by `pipeline._try_pseudoknot`, which falls through to the
+            checker-clean fallback engine.
+    """
+    if deadline is not None and time.monotonic() > deadline:
+        raise EngineError("pseudoknot layout exceeded its time budget")
+
+
 def enclosing_circle(x: list[float], y: list[float], params: OverlapParams) -> tuple[Point, float]:
     """A circle, centered on the layout's bbox center, that encloses every
     primitive the layout can draw -- used only for `center` (the staple
@@ -144,6 +168,7 @@ def find_staple_route(
     base_primitives: list[Primitive],
     committed_lines: list[Capsule],
     pair_map: list[int],
+    deadline: float | None = None,
 ) -> RoutedLine | None:
     """Tier 1: the 3-segment orthogonal staple, escalating (direction, offset).
 
@@ -151,9 +176,16 @@ def find_staple_route(
     (nearest cardinal to "away from center" first) so sibling pairs of the
     same crossing stem tend to pick the SAME direction, nesting into a
     nested-bracket family instead of scattering.
+
+    Args:
+        deadline: Passed to `check_deadline`, checked once per `factor`
+            (the outer ladder step) -- cheap enough not to add measurable
+            overhead while still bounding a runaway search; see
+            `check_deadline`.
     """
     for direction in _direction_order(center, p_i, p_j):
         for factor in _OFFSET_FACTORS:
+            check_deadline(deadline)
             points = _staple_points(p_i, p_j, direction, factor * extent)
             line = _accept_if_clean(
                 i, j, points, params, base_primitives, committed_lines, pair_map
@@ -174,15 +206,25 @@ def find_offset_staple_route(
     base_primitives: list[Primitive],
     committed_lines: list[Capsule],
     pair_map: list[int],
+    deadline: float | None = None,
 ) -> RoutedLine | None:
     """Tier 2: a 5-segment staggered staple -- each endpoint independently
     jogs sideways (perpendicular to its own out-leg) before heading to the
     shared rail, catching an endpoint whose plain out-leg (tier 1) is
     blocked by an immediate neighbor at every offset.
+
+    Args:
+        deadline: Passed to `check_deadline`, checked once per `factor`
+            (the outer ladder step), NOT every innermost `jog_i`/`jog_j`
+            candidate -- this is the quadruple-nested loop responsible for
+            the runaway blowup on large pseudoknots, so bounding it to the
+            wall-clock budget is the whole point of this parameter; see
+            `check_deadline`.
     """
     jogs = [sign * factor * extent for factor in _JOG_FACTORS for sign in _JOG_SIGNS]
     for direction in _direction_order(center, p_i, p_j):
         for factor in _OFFSET_FACTORS:
+            check_deadline(deadline)
             offset = factor * extent
             for jog_i in jogs:
                 for jog_j in jogs:
@@ -274,6 +316,7 @@ def _accept_if_clean(
 
 
 __all__ = [
+    "check_deadline",
     "enclosing_circle",
     "find_direct_route",
     "find_staple_route",

@@ -6,8 +6,12 @@ the full `layout_pseudoknot` orchestration -- see `test_pseudoknot_engine.py`).
 
 from __future__ import annotations
 
+import time
+
+import pytest
+
 from rna_draw.geometry import Capsule, Disk, PrimitiveId
-from rna_draw.layout.base import RoutedLine
+from rna_draw.layout.base import EngineError, RoutedLine
 from rna_draw.layout.pseudoknot import routing
 from rna_draw.layout.pseudoknot.parsing import Stem
 from rna_draw.layout.pseudoknot.placement import (
@@ -78,6 +82,46 @@ class TestPlaceCrossingsPKA:
         line = result.pk_a_lines[0]
         assert line.points[0] == (self.X[0], self.Y[0])
         assert line.points[-1] == (self.X[2], self.Y[2])
+
+
+class TestDeadlineThreading:
+    """`deadline` (the never-hang wall-clock budget, see
+    `routing.check_deadline`) threaded down `place_crossings` ->
+    `_route_pair`: a deadline already in the past must bail as
+    `EngineError` rather than run the candidate search, at both entry
+    points; an unset (`None`, the default) deadline is unbounded --
+    unaffected, matching every OTHER test in this module.
+    """
+
+    def test_route_pair_bails_on_a_past_deadline(self) -> None:
+        x, y = [0.0, 30.0, 60.0], [0.0, 0.0, 0.0]
+        pair_map = [-1, -1, -1]
+        params = OverlapParams()
+        base_primitives = build_primitives(x, y, pair_map, params)
+        center, _radius = enclosing_circle(x, y, params)
+        state = _PlacementState(
+            x=x, y=y, params=params, pair_map=pair_map, center=center, extent=60.0
+        )
+        past_deadline = time.monotonic() - 1.0
+        with pytest.raises(EngineError):
+            _route_pair(state, 0, 2, base_primitives, past_deadline)
+
+    def test_place_crossings_bails_on_a_past_deadline(self) -> None:
+        x, y = [0.0, 30.0, 60.0], [0.0, 0.0, 0.0]
+        pair_map = [-1, -1, -1]
+        stem = Stem(i=0, j=2, length=1)
+        past_deadline = time.monotonic() - 1.0
+        with pytest.raises(EngineError):
+            place_crossings(x, y, pair_map, [stem], OverlapParams(), past_deadline)
+
+    def test_no_deadline_is_unbounded(self) -> None:
+        # Sanity: omitting `deadline` (the default used by every other test
+        # in this module) never bails.
+        x, y = [0.0, 30.0, 60.0], [0.0, 0.0, 0.0]
+        pair_map = [-1, -1, -1]
+        stem = Stem(i=0, j=2, length=1)
+        result = place_crossings(x, y, pair_map, [stem], OverlapParams())
+        assert result.unplaced == []
 
 
 class TestDensePseudoknotAllPairsPlaced:
