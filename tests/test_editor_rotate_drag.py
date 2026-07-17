@@ -32,6 +32,7 @@ PySide6 = pytest.importorskip("PySide6")
 from PySide6 import QtCore, QtGui  # noqa: E402
 
 from rna_draw.gui.desktop.app import build_app  # noqa: E402
+from rna_draw.gui.desktop.modes import EditorMode  # noqa: E402
 
 _SS = DEMO_SS  # three-way junction; helix [8,17] is the second stem
 _GRAB_NT = 8  # a paired nucleotide inside that helix
@@ -40,6 +41,9 @@ _GRAB_NT = 8  # a paired nucleotide inside that helix
 @pytest.fixture
 def win():
     _, w = build_app(ss=_SS, seq=None)
+    # Drag-to-rotate is an Arrange behavior; the app now opens on Build, so
+    # arm Arrange explicitly (the old default-Arrange landing did this).
+    w._mode_controller.set_mode(EditorMode.ARRANGE)
     yield w
     w.close()
 

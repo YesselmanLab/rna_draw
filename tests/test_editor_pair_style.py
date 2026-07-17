@@ -54,6 +54,10 @@ def _qapp():
 @pytest.fixture
 def win():
     _, w = build_app(ss=_BOND_SS, seq=_BOND_SEQ)
+    # `win` tests exercise Arrange behavior (rung-click never selects a pair);
+    # the app now opens on Build, so set Arrange explicitly. `win_stylize`
+    # overrides to Stylize on top of this.
+    w._mode_controller.set_mode(EditorMode.ARRANGE)
     yield w
     w.close()
 

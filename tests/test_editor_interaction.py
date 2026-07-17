@@ -27,6 +27,7 @@ from rna_draw.gui.model import DEMO_SS, MAX_HELIX_ROTATION, EditorModel, Selecti
 PySide6 = pytest.importorskip("PySide6")
 
 from rna_draw.gui.desktop.app import build_app  # noqa: E402
+from rna_draw.gui.desktop.modes import EditorMode  # noqa: E402
 
 _SS = DEMO_SS  # three-way junction; helix [8,17] is the second stem
 _SCRATCH = (
@@ -193,15 +194,23 @@ def test_move_residue_only_moves_one_nt():
 @pytest.fixture
 def win():
     _, w = build_app(ss=_SS, seq=None)
+    # These interaction tests exercise Arrange's granularity/rotate behavior;
+    # the app now opens on Build, so put it in Arrange explicitly (this is what
+    # the old default-Arrange landing gave them implicitly).
+    w._mode_controller.set_mode(EditorMode.ARRANGE)
     yield w
     w.close()
 
 
-def test_mode_switch_present_default_arrange(win):
-    from rna_draw.gui.desktop.modes import EditorMode
-
-    assert win._mode_controller.current is EditorMode.ARRANGE  # D1
-    assert win._mode_switch._group.exclusive() is True
+def test_mode_switch_present_default_build():
+    # The app opens on Build (build first). A fresh window, NOT the Arrange-
+    # forcing `win` fixture, so this checks the real default landing mode.
+    _, w = build_app(ss=_SS, seq=None)
+    try:
+        assert w._mode_controller.current is EditorMode.BUILD
+        assert w._mode_switch._group.exclusive() is True
+    finally:
+        w.close()
 
 
 def test_granularity_control_defaults_to_helix(win):

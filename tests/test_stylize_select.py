@@ -58,6 +58,9 @@ def _qapp():
 @pytest.fixture
 def win():
     _, w = build_app(ss=_BOND_SS, seq=_BOND_SEQ)
+    # These tests contrast Arrange vs Stylize click behavior; the app now opens
+    # on Build, so set Arrange explicitly. `win_stylize` overrides to Stylize.
+    w._mode_controller.set_mode(EditorMode.ARRANGE)
     yield w
     w.close()
 
