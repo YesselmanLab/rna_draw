@@ -16,7 +16,8 @@ Interaction (Rotate mode = direct-manipulation):
       any selection ring rather than overwriting it);
     * a click with no drag = just a selection (no rotation, no undo entry);
     * left-click empty space -> deselect;
-    * wheel -> zoom; middle/right drag -> pan.
+    * navigation: mouse wheel + pinch -> zoom; trackpad two-finger scroll,
+      scrollbars, and middle/right drag -> pan (move around a big structure).
 """
 
 from __future__ import annotations
@@ -496,6 +497,10 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         self.setDragMode(QtWidgets.QGraphicsView.DragMode.NoDrag)
         self.setTransformationAnchor(QtWidgets.QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setMouseTracking(True)
+        # Scrollbars are the always-there pan affordance for a big structure
+        # that overflows the viewport (trackpad two-finger scroll + these).
+        self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
     # -- model wiring -------------------------------------------------------
 
@@ -887,14 +892,21 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event) -> None:
-        """Zoom by the scroll's MAGNITUDE, not a fixed step per event.
+        """Trackpad two-finger scroll PANS; a mouse wheel ZOOMS.
 
-        A mouse wheel sends one discrete notch (|angleDelta| == 120), but a
-        trackpad sends a STREAM of small deltas. Applying a full `_ZOOM_STEP`
-        to each of those made trackpad zoom wildly over-sensitive. Raising the
-        step to the power of (delta / 120) makes one mouse notch behave exactly
-        as before while a small trackpad flick zooms proportionally.
+        A trackpad populates `pixelDelta` (a smooth two-finger scroll stream) --
+        that is the Mac-native "move around the canvas" gesture, so it pans.
+        A mouse wheel populates only `angleDelta` (discrete 120-unit notches) --
+        the conventional canvas zoom, kept as before (raising `_ZOOM_STEP` to
+        `delta/120` so one notch behaves exactly as it used to). Trackpad ZOOM
+        is the pinch gesture (`viewportEvent` -> `_apply_pinch`).
         """
+        pixel = event.pixelDelta()
+        if not pixel.isNull():  # trackpad two-finger scroll -> pan
+            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - pixel.x())
+            self.verticalScrollBar().setValue(self.verticalScrollBar().value() - pixel.y())
+            event.accept()
+            return
         delta = event.angleDelta().y()
         if not delta:
             event.accept()
@@ -903,6 +915,24 @@ class RnaGraphicsView(QtWidgets.QGraphicsView):
         factor = self._clamped_factor(step)
         self.scale(factor, factor)
         event.accept()
+
+    def viewportEvent(self, event) -> bool:
+        """Route the macOS pinch gesture to zoom (trackpad's zoom, now that a
+        two-finger scroll pans -- see `wheelEvent`)."""
+        if event.type() == QtCore.QEvent.Type.NativeGesture:
+            handled = self._apply_pinch(event)
+            if handled:
+                return True
+        return super().viewportEvent(event)
+
+    def _apply_pinch(self, event) -> bool:
+        """Zoom about the cursor for a pinch `NativeGesture`; ignore others."""
+        if event.gestureType() != QtCore.Qt.NativeGestureType.ZoomNativeGesture:
+            return False
+        # `value()` is the incremental fractional scale change (+/- per step).
+        factor = self._clamped_factor(1.0 + event.value())
+        self.scale(factor, factor)
+        return True
 
     def zoom_in(self) -> None:
         """Zoom in one step, anchored at the viewport center (for +/- buttons)."""

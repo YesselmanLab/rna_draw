@@ -127,6 +127,52 @@ def test_zoom_to_selection_no_op_leaves_view_unchanged(win):
     assert view.transform() == before
 
 
+# -- pan vs zoom on the wheel/trackpad --------------------------------------
+
+
+def _wheel(view, pixel=(0, 0), angle=(0, 0)):
+    from PySide6 import QtCore, QtGui
+
+    pos = QtCore.QPointF(100.0, 100.0)
+    return QtGui.QWheelEvent(
+        pos,
+        QtCore.QPointF(view.mapToGlobal(QtCore.QPoint(100, 100))),
+        QtCore.QPoint(*pixel),
+        QtCore.QPoint(*angle),
+        QtCore.Qt.MouseButton.NoButton,
+        QtCore.Qt.KeyboardModifier.NoModifier,
+        QtCore.Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+
+
+def test_trackpad_two_finger_scroll_pans_not_zooms(win):
+    """A wheel event carrying `pixelDelta` (a trackpad) scrolls the view and
+    leaves the zoom untouched."""
+    view = win._view
+    for _ in range(8):  # zoom in so the scene overflows -> scrollbars have range
+        view.zoom_in()
+    scale_before = _scale(view)
+    hbar = view.horizontalScrollBar()
+    vbar = view.verticalScrollBar()
+    hbar.setValue((hbar.minimum() + hbar.maximum()) // 2)
+    vbar.setValue((vbar.minimum() + vbar.maximum()) // 2)
+    h0, v0 = hbar.value(), vbar.value()
+
+    view.wheelEvent(_wheel(view, pixel=(-40, -30)))
+
+    assert _scale(view) == pytest.approx(scale_before)  # no zoom
+    assert (hbar.value(), vbar.value()) != (h0, v0)  # it panned
+
+
+def test_mouse_wheel_still_zooms(win):
+    """A wheel event with only `angleDelta` (a mouse notch) zooms as before."""
+    view = win._view
+    before = _scale(view)
+    view.wheelEvent(_wheel(view, angle=(0, 120)))
+    assert _scale(view) > before
+
+
 # -- toolbar wiring ---------------------------------------------------------
 
 
