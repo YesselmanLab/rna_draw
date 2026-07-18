@@ -381,3 +381,74 @@ def test_scale_spacing_then_undo_restores_the_original_coords():
     assert model.undo() is True
     assert model._x == pytest.approx(before[0])
     assert model._y == pytest.approx(before[1])
+
+
+# -- compact_layout -----------------------------------------------------------
+
+_WIDE_SS = "((((....))))" * 20  # a 20-domain hairpin chain: a wide strip
+
+
+def test_compact_layout_moves_coordinates_on_a_wide_structure():
+    model = EditorModel.from_ss(_WIDE_SS)
+    before = list(model._x), list(model._y)
+    result = model.compact_layout()
+    assert isinstance(result, Result)
+    assert (model._x, model._y) != before
+
+
+def test_compact_layout_stays_clean_on_the_clean_wide_synthetic():
+    model = EditorModel.from_ss(_WIDE_SS)
+    assert model.flagged is False
+    result = model.compact_layout()
+    assert result.flagged is False
+    assert model.flagged is False
+
+
+def test_compact_layout_flags_overlaps_when_the_curl_creates_them(monkeypatch):
+    # Never-silent contract: a curl geometry that DOES overlap must be
+    # reported flagged, never silently accepted -- rig `curl_exterior_onto_arc`
+    # (the geometry `compact_layout` calls) to collapse every nucleotide onto
+    # a single point, which is certainly overlapping.
+    model = EditorModel.from_ss(_WIDE_SS)
+
+    def _collapse_onto_a_point(
+        x: list[float], y: list[float], pair_map: list[int]
+    ) -> tuple[list[float], list[float]]:
+        return [0.0] * len(x), [0.0] * len(y)
+
+    monkeypatch.setattr("rna_draw.gui.model.arrange.curl_exterior_onto_arc", _collapse_onto_a_point)
+    result = model.compact_layout()
+    assert result.flagged is True
+    assert result.overlaps
+    assert model.scene()["flagged"] is True  # never presented as silently clean
+
+
+def test_compact_layout_is_a_noop_below_the_domain_floor():
+    # A single 60nt top-level domain: past the length floor but below
+    # `_COMPACT_MIN_DOMAINS` -- nothing to fan apart.
+    ss = "(" * 28 + "." * 4 + ")" * 28
+    model = EditorModel.from_ss(ss)
+    before = list(model._x), list(model._y)
+    result = model.compact_layout()
+    assert (model._x, model._y) == before
+    assert result.flagged is False
+
+
+def test_compact_layout_is_a_noop_below_the_length_floor():
+    # Two tiny domains, well under `_COMPACT_MIN_NT` nucleotides.
+    model = EditorModel.from_ss("((((....))))" * 2)
+    before = list(model._x), list(model._y)
+    result = model.compact_layout()
+    assert (model._x, model._y) == before
+    assert result.flagged is False
+
+
+def test_compact_layout_then_undo_restores_the_original_coords():
+    model = EditorModel.from_ss(_WIDE_SS)
+    before = list(model._x), list(model._y)
+    model.push_undo()
+    model.compact_layout()
+    assert (model._x, model._y) != before
+    assert model.undo() is True
+    assert model._x == pytest.approx(before[0])
+    assert model._y == pytest.approx(before[1])

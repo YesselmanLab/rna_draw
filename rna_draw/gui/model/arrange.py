@@ -1,11 +1,12 @@
-"""Whole-drawing ops: flip, layout-template orientation, and spacing scale.
+"""Whole-drawing ops: flip, layout-template orientation, spacing scale, compact.
 
 `LayoutOpsMixin` holds the `EditorModel` ops that move the ENTIRE drawing at
 once. `flip_drawing`/`orient_layout` are exact isometries, so neither can
-ever CREATE an overlap; `scale_spacing` is a similarity transform that CAN
-(scaling down, with `node_r` fixed). All three still route through
-`transform.TransformMixin._commit`, the model's single never-silent
-re-check gate, per the module's contract.
+ever CREATE an overlap; `scale_spacing` and `compact_layout` are NOT
+isometries and CAN (`scale_spacing` scaling down with `node_r` fixed;
+`compact_layout` fanning domains apart onto an arc -- see that method's
+docstring). All four still route through `transform.TransformMixin._commit`,
+the model's single never-silent re-check gate, per the module's contract.
 
 HONEST CAVEAT (read before wiring a "Layout template" control):
 `rna_draw.layout.base.LayoutEngine` is `layout(secstruct) -> (x, y)` --
@@ -20,6 +21,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+from rna_draw.layout.arc_compact import curl_exterior_onto_arc, top_level_domains
 from rna_draw.layout.postpass import rotate_range
 
 from .constants import LAYOUT_TEMPLATES
@@ -35,6 +37,12 @@ if TYPE_CHECKING:
 #: Target principal-axis angle (radians) for the two fixed templates;
 #: "radial" is handled separately since its target is the BASELINE's angle.
 _TEMPLATE_TARGET: dict[str, float] = {"horizontal": 0.0, "vertical": math.pi / 2.0}
+
+#: `compact_layout`'s no-op floor: below this many top-level domains OR this
+#: many nucleotides, curling the exterior onto an arc has essentially
+#: nothing to compact (see that method's docstring).
+_COMPACT_MIN_DOMAINS = 2
+_COMPACT_MIN_NT = 60
 
 
 class LayoutOpsMixin:
@@ -109,6 +117,33 @@ class LayoutOpsMixin:
             return Result(self._flagged, list(self._overlaps))
         cx, cy = self._centroid()
         nx, ny = rotate_range(self._x, self._y, 0, len(self._x) - 1, cx, cy, target - current)
+        return self._commit(nx, ny)
+
+    def compact_layout(self: ModelState) -> Result:
+        """Curl the exterior loop onto a circular arc (OPT-IN; see UI toggle).
+
+        A wide multi-domain structure lays out as a long horizontal strip
+        (see `rna_draw.layout.arc_compact`'s module docstring); this bends
+        that strip onto a circular arc via `curl_exterior_onto_arc`, making
+        the drawing roughly square instead. The curl is a rigid-per-domain
+        transform, NOT an isometry of the whole drawing (domains fan apart
+        from each other), so `_commit`'s native re-check can flag NEW
+        overlaps it introduces -- that is by design, never silent: the user
+        opted in, so a flagged-but-compact result is honest and acceptable,
+        exactly like `scale_spacing` scaling down. A no-op (current verdict
+        unchanged) when there are fewer than `_COMPACT_MIN_DOMAINS`
+        top-level domains or fewer than `_COMPACT_MIN_NT` nucleotides --
+        too small to have a strip worth compacting.
+
+        Returns:
+            A `Result` reflecting the native checker's verdict on the
+            committed geometry.
+        """
+        if len(self._x) < _COMPACT_MIN_NT:
+            return Result(self._flagged, list(self._overlaps))
+        if len(top_level_domains(self._pair_map)) < _COMPACT_MIN_DOMAINS:
+            return Result(self._flagged, list(self._overlaps))
+        nx, ny = curl_exterior_onto_arc(self._x, self._y, self._pair_map)
         return self._commit(nx, ny)
 
     def _template_angle(self: ModelState, template: str) -> float | None:

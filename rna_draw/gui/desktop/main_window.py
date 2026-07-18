@@ -16,7 +16,7 @@ from datetime import datetime
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from rna_draw.document import Document
-from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel
+from rna_draw.gui.model import DEMO_SEQ, DEMO_SS, EditorModel, Result
 from rna_draw.gui.model.style import resolved_view
 from rna_draw.io_formats import OPEN_FILTER, parse_structure_file
 from rna_draw.reactivity import ReactivityError
@@ -467,6 +467,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._seq_edit = self._build_panel.seq_edit
         self._draw_btn = self._build_panel.draw_btn
         self._build_panel.drawRequested.connect(self._draw_from_edit)
+        self._build_panel.compactToggled.connect(self._on_compact_toggled)
 
     def _on_granularity(self, text: str) -> None:
         """Adopt a selection granularity and push it to the view (visual only)."""
@@ -759,6 +760,30 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         seq = self._seq_edit.text().strip() or None
         self.load_ss(ss, seq, threaded=threaded)
+
+    def _on_compact_toggled(self, checked: bool) -> None:
+        """Apply/undo the Build panel's opt-in "Compact layout" toggle.
+
+        ON pushes ONE undo entry and curls the CURRENT model's exterior loop
+        onto an arc (`EditorModel.compact_layout`) -- a flagged result is
+        never silently reported clean, per the model op's own contract. OFF
+        simply re-runs a fresh straight layout from the Structure/Sequence
+        fields (`_draw_from_edit`), the simplest honest way back to the
+        un-curled geometry.
+        """
+        if self._model is None:
+            return
+        if checked:
+            self._model.push_undo()
+            self._apply_model_op(self._model.compact_layout())
+        else:
+            self._draw_from_edit()
+
+    def _apply_model_op(self, result: Result) -> None:
+        """Refresh the view + status bar from a committed model op's verdict."""
+        self._view.restyle()
+        self._on_overlap(result.flagged, len(result.overlaps))
+        self._sync_edit_actions()
 
     def _apply_sequence(self) -> None:
         """Relabel the current drawing from the Sequence field (no re-layout, no move)."""

@@ -31,9 +31,13 @@ class BuildPanel(QtWidgets.QWidget):
         drawRequested: the user asked to (re)lay out the current Structure /
             Sequence text; emits whether to run the layout on a background
             thread (`True` for the Draw button, `False` for return-pressed).
+        compactToggled: the "Compact layout (circular)" checkbox changed;
+            emits its new checked state. OPT-IN and OFF by default -- see
+            `rna_draw.gui.model.arrange.LayoutOpsMixin.compact_layout`.
     """
 
     drawRequested = QtCore.Signal(bool)
+    compactToggled = QtCore.Signal(bool)
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
@@ -86,6 +90,14 @@ class BuildPanel(QtWidgets.QWidget):
         self.draw_btn.setToolTip("Lay out and draw the structure with its sequence letters")
         self.draw_btn.clicked.connect(lambda: self.drawRequested.emit(True))
         form.addRow("", self.draw_btn)
+
+        self.compact_cb = QtWidgets.QCheckBox("Compact layout (circular)")
+        self.compact_cb.setToolTip(
+            "Curl a wide structure's exterior loop onto a circular arc so it fits "
+            "a square window better. Opt-in: may flag new overlaps (never silently)."
+        )
+        self.compact_cb.toggled.connect(self.compactToggled)
+        form.addRow("", self.compact_cb)
 
         self._add_section("Structure & Sequence", True, form)
 
