@@ -8,7 +8,13 @@ project(rna_draw LANGUAGES CXX C)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+# Two consumers of ONE engine: the pybind11 module for Python (default) and
+# a WebAssembly module for the web editor (`emcmake cmake -B build-wasm`,
+# detected via the Emscripten toolchain's EMSCRIPTEN variable). The WASM
+# build has no Python in the loop and skips the std::thread batch files.
+if(NOT EMSCRIPTEN)
+  find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+endif()
 
 # FP REPRODUCIBILITY (cpp-reviewer refinement #1): pin a matched
 # floating-point flag on the native library/module so its geometry is
@@ -20,12 +26,14 @@ set(RNA_DRAW_FP_FLAGS -ffp-contract=off)
 # pybind11 is a build-system requirement (pyproject.toml [build-system]);
 # locate its CMake config via the interpreter that is actually building us,
 # rather than relying on scikit-build-core to pre-populate CMAKE_PREFIX_PATH.
-execute_process(
-  COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
-  OUTPUT_VARIABLE pybind11_DIR
-  OUTPUT_STRIP_TRAILING_WHITESPACE
-)
-find_package(pybind11 CONFIG REQUIRED)
+if(NOT EMSCRIPTEN)
+  execute_process(
+    COMMAND "${Python_EXECUTABLE}" -m pybind11 --cmakedir
+    OUTPUT_VARIABLE pybind11_DIR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+  find_package(pybind11 CONFIG REQUIRED)
+endif()
 
 enable_testing()
 
@@ -64,38 +72,93 @@ set(RNA_LAYOUT_CORE_SOURCES
   src/layout_core/resolve.cpp
   src/layout_core/puzzler.cpp
   src/layout_core/debug_dump.cpp
-  src/layout_core/batch.cpp
   src/layout_core/overlap_geometry.cpp
   src/layout_core/spatial_hash.cpp
   src/layout_core/overlap_check.cpp
-  src/layout_core/overlap_batch.cpp
+  src/layout_core/structure_tree.cpp
+  src/layout_core/postpass.cpp
+  src/layout_core/fallback.cpp
+  src/layout_core/pipeline.cpp
+  src/layout_core/exterior_shape.cpp
+  src/layout_core/diagrams.cpp
+  src/layout_core/orient.cpp
+  src/layout_core/constructive_geometry.cpp
+  src/layout_core/constructive_envelope.cpp
+  src/layout_core/constructive_compaction.cpp
+  src/layout_core/constructive_area_min.cpp
+  src/layout_core/constructive_engine.cpp
+  src/layout_core/pseudoknot_parsing.cpp
+  src/layout_core/pseudoknot_extraction.cpp
+  src/layout_core/pseudoknot_placement.cpp
+  src/layout_core/pseudoknot_proximity.cpp
+  src/layout_core/pseudoknot_routing.cpp
+  src/layout_core/pseudoknot_validate.cpp
+  src/layout_core/pseudoknot_engine.cpp
 )
+# The std::thread batch entry points (SPEED lever B1) stay native-only: the
+# WASM build is single-threaded and reaches the engine one call at a time.
+if(NOT EMSCRIPTEN)
+  list(APPEND RNA_LAYOUT_CORE_SOURCES
+    src/layout_core/batch.cpp
+    src/layout_core/overlap_batch.cpp
+  )
+endif()
 
 add_library(rna_layout_core STATIC ${RNA_LAYOUT_CORE_SOURCES})
 target_include_directories(rna_layout_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_options(rna_layout_core PRIVATE ${RNA_DRAW_FP_FLAGS})
 
-# SPEED lever B1 (`.claude/plans/current-plan-speed.md`): `batch.cpp` uses
-# `std::thread`, which needs an explicit pthreads link on some platforms/
-# toolchains (a no-op where the standard library already provides it).
-find_package(Threads REQUIRED)
-target_link_libraries(rna_layout_core PUBLIC Threads::Threads)
+if(EMSCRIPTEN)
+  # WebAssembly module for the web editor: a flat C ABI (bindings_wasm.cpp)
+  # over the same static library. ES6 module, caller-owned buffers on the
+  # module heap, growable memory for 5,000-nt structures.
+  add_executable(rna_layout_wasm src/layout_core/bindings_wasm.cpp)
+  target_link_libraries(rna_layout_wasm PRIVATE rna_layout_core)
+  target_compile_options(rna_layout_wasm PRIVATE ${RNA_DRAW_FP_FLAGS} -fwasm-exceptions)
+  target_compile_options(rna_layout_core PRIVATE -fwasm-exceptions)
+  set_target_properties(rna_layout_wasm PROPERTIES OUTPUT_NAME rna_layout SUFFIX .mjs)
+  target_link_options(rna_layout_wasm PRIVATE
+    -fwasm-exceptions
+    -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createRnaLayout
+    -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,worker,node
+    "-sEXPORTED_FUNCTIONS=['_rl_last_error','_rl_structure_length','_rl_layout_puzzler','_rl_check_overlaps_count','_rl_check_overlaps_report','_rl_layout_guaranteed','_rl_last_crossing_pairs','_rl_last_crossing_lines','_malloc','_free']"
+    "-sEXPORTED_RUNTIME_METHODS=['cwrap','HEAPF64','HEAP32','UTF8ToString']"
+  )
+else()
+  # SPEED lever B1 (`.claude/plans/current-plan-speed.md`): `batch.cpp` uses
+  # `std::thread`, which needs an explicit pthreads link on some platforms/
+  # toolchains (a no-op where the standard library already provides it).
+  find_package(Threads REQUIRED)
+  target_link_libraries(rna_layout_core PUBLIC Threads::Threads)
 
-pybind11_add_module(_layout_core src/layout_core/bindings.cpp)
-target_link_libraries(_layout_core PRIVATE rna_layout_core)
-target_compile_options(_layout_core PRIVATE ${RNA_DRAW_FP_FLAGS})
+  pybind11_add_module(_layout_core src/layout_core/bindings.cpp)
+  target_link_libraries(_layout_core PRIVATE rna_layout_core)
+  target_compile_options(_layout_core PRIVATE ${RNA_DRAW_FP_FLAGS})
 
-install(TARGETS _layout_core DESTINATION rna_draw)
+  install(TARGETS _layout_core DESTINATION rna_draw)
 
-# ctest unit tests: pure C++, no Python/pybind11 in the loop.
-foreach(rna_layout_test_name geometry_test config_test turtle_test tree_test
-                             bounding_boxes_test config_tree_test bounding_wedge_test
-                             intersections_test intersect_tree_test puzzler_test
-                             deltas_test resolve_siblings_test resolve_ancestors_test
-                             optimize_test broad_phase_test overlap_geometry_test
-                             spatial_hash_test overlap_check_test overlap_batch_test)
-  add_executable(${rna_layout_test_name} src/layout_core/tests/${rna_layout_test_name}.cpp)
-  target_link_libraries(${rna_layout_test_name} PRIVATE rna_layout_core)
-  target_compile_options(${rna_layout_test_name} PRIVATE ${RNA_DRAW_FP_FLAGS})
-  add_test(NAME ${rna_layout_test_name} COMMAND ${rna_layout_test_name})
-endforeach()
+  # ctest unit tests: pure C++, no Python/pybind11 in the loop.
+  foreach(rna_layout_test_name geometry_test config_test turtle_test tree_test
+                               bounding_boxes_test config_tree_test bounding_wedge_test
+                               intersections_test intersect_tree_test puzzler_test
+                               deltas_test resolve_siblings_test resolve_ancestors_test
+                               optimize_test broad_phase_test overlap_geometry_test
+                               spatial_hash_test overlap_check_test overlap_batch_test
+                               structure_tree_test postpass_test
+                               fallback_test pipeline_test exterior_shape_test
+                               diagrams_test orient_test constructive_geometry_test
+                               constructive_envelope_test constructive_compaction_test
+                               constructive_area_min_test constructive_engine_test
+                               pseudoknot_parsing_test pseudoknot_extraction_test
+                               pseudoknot_placement_test pseudoknot_proximity_test
+                               pseudoknot_routing_test pseudoknot_validate_test
+                               pseudoknot_engine_test)
+    add_executable(${rna_layout_test_name} src/layout_core/tests/${rna_layout_test_name}.cpp)
+    target_link_libraries(${rna_layout_test_name} PRIVATE rna_layout_core)
+    target_compile_options(${rna_layout_test_name} PRIVATE ${RNA_DRAW_FP_FLAGS})
+    # Tests that read repo fixtures (e.g. the mockup scene JSON) find them here.
+    target_compile_definitions(${rna_layout_test_name}
+                               PRIVATE RNA_DRAW_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME ${rna_layout_test_name} COMMAND ${rna_layout_test_name})
+  endforeach()
+endif()

@@ -67,6 +67,16 @@ inline constexpr double kMinPositiveAngle = 0.0000000001;
 inline constexpr double kMinNegativeAngle = -0.0000000001;
 
 /**
+ * CPython 3.11's `math.hypot(a, b)` bit for bit: its own extended-precision
+ * `vector_norm` (exact scaling, Dekker squaring, one differential
+ * correction), NOT libm `hypot`, which differs from it by 1 ulp on ~16% of
+ * random inputs (measured: 326,871 of 2,000,005; this port: 0). Use it
+ * where a 1-ulp `hypot` difference feeds coordinates that must match Python
+ * to 1e-9 (the constructive engine's `_radial_dir`).
+ */
+[[nodiscard]] double python_hypot(double a, double b);
+
+/**
  * Length of @p v.
  */
 [[nodiscard]] double length(Vec2 v);

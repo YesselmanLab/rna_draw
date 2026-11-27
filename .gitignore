@@ -4,6 +4,7 @@ __pycache__
 .DS_Store
 tests/test_renders/*
 build/
+build-wasm/
 cmbuild/
 dist/
 *.egg-info/
@@ -16,6 +17,7 @@ test.png.png
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+.cache/
 
 # Notebooks / scratch
 .ipynb_checkpoints/

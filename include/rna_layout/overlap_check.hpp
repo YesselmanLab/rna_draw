@@ -49,10 +49,11 @@
 namespace rna_layout::overlap {
 
 /// Primitive family. Declared in STRING-SORT order (`"bb" < "nt" <
-/// "pair"`), not alphabetical-by-full-name or build order -- see this
-/// file's header (R1). `std::uint8_t`-backed (mirrors `types.hpp`'s
-/// `BaseType`): only 3 values are ever needed.
-enum class PrimKind : std::uint8_t { bb, nt, pair };
+/// "pair" < "pkbrung" < "pkline"`), not alphabetical-by-full-name or build
+/// order -- see this file's header (R1). `pkbrung`/`pkline` label the
+/// pseudoknot tier's candidate rungs and routed-line segments
+/// (`pseudoknot_validate.hpp`); the checker itself never builds them.
+enum class PrimKind : std::uint8_t { bb, nt, pair, pkbrung, pkline };
 
 /// The three-letter/four-letter kind tag Python's `PrimitiveId.kind`
 /// stores, e.g. for the differential harness's witness-key tuples.

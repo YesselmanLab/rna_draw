@@ -1,0 +1,699 @@
+<title>rna_draw Web Editor Mockups</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root{
+    --pg-bg:#eef1f0;--pg-ink:#1a1f1d;--pg-muted:#5c6763;--pg-line:#dfe4e2;--pg-panel:#ffffff;--pg-accent:#0f9d8f;
+    --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    --sans:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pg-bg:#07100d;--pg-ink:#e8ecea;--pg-muted:#9aa6a1;--pg-line:#232a27;--pg-panel:#0d100f;--pg-accent:#2bd4c2;color-scheme:dark}}
+  :root[data-theme="dark"]{--pg-bg:#07100d;--pg-ink:#e8ecea;--pg-muted:#9aa6a1;--pg-line:#232a27;--pg-panel:#0d100f;--pg-accent:#2bd4c2;color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pg-bg);color:var(--pg-ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;line-height:1.45}
+  .page{max-width:1240px;margin:0 auto;padding-block:26px 70px;padding-inline:16px}
+  h1{font-size:21px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em;text-wrap:balance}
+  .lede{color:var(--pg-muted);font-size:14px;margin:0 0 16px;max-width:76ch}
+  .lede b{color:var(--pg-ink);font-weight:600}
+
+  /* control strip */
+  .strip{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:10px 14px;border:1px solid var(--pg-line);border-radius:10px;background:var(--pg-panel);margin-bottom:14px;position:sticky;top:env(safe-area-inset-top,0px);z-index:20}
+  .strip .g{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .strip .k{font-size:12px;color:var(--pg-muted);margin-right:4px}
+  .chip{font:inherit;font-size:12.5px;color:var(--pg-muted);background:none;border:1px solid var(--pg-line);border-radius:7px;padding:4px 11px;cursor:pointer}
+  .chip.on{color:var(--pg-ink);border-color:var(--pg-accent);background:color-mix(in srgb,var(--pg-accent) 14%,transparent)}
+  .chip:focus-visible,.seg:focus-visible,.zb:focus-visible,.ib:focus-visible{outline:2px solid var(--pg-accent);outline-offset:2px}
+
+  /* ---------- the app frame ---------- */
+  .app{--bg:#0d100f;--panel:#151a18;--sunk:#0f1312;--ink:#e8ecea;--muted:#9aa6a1;--faint:#6b756f;--line:#232a27;--canvas:#0b0e0d;--grid:#161c19;
+       --stylize:#3aa0ff;--arrange:#2bd4c2;--build:#f0a94c;--teal:#2bd4c2;--red:#e5484d;--mode:var(--arrange);--chrome:#1b211f;--onmode:#0a0d0c;
+       border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel);color:var(--ink);box-shadow:0 24px 60px -28px rgba(0,0,0,.75);font-size:13px}
+  .app[data-t="light"]{--bg:#eef1f0;--panel:#ffffff;--sunk:#f4f6f5;--ink:#1a1f1d;--muted:#5c6763;--faint:#8a938f;--line:#e1e6e4;--canvas:#fbfcfc;--grid:#e9edeb;
+       --stylize:#2076d6;--arrange:#0f9d8f;--build:#c7811c;--teal:#0f9d8f;--red:#d1383d;--chrome:#e6e9e8;--onmode:#ffffff;box-shadow:0 24px 60px -30px rgba(20,30,27,.35)}
+
+  /* host chrome */
+  .macbar{display:none;align-items:center;gap:16px;padding:5px 14px;background:var(--chrome);font-size:12.5px;color:var(--muted);border-bottom:1px solid var(--line)}
+  .macbar b{color:var(--ink);font-weight:600}
+  .macbar .r{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--faint)}
+  .titlebar{display:flex;align-items:center;gap:8px;padding:8px 13px;background:var(--sunk);border-bottom:1px solid var(--line)}
+  .tl{width:11px;height:11px;border-radius:50%}.tl.r{background:#f0685f}.tl.y{background:#f2c14e}.tl.g{background:#57c079}
+  .title{margin-left:auto;margin-right:auto;font-size:12.5px;color:var(--muted)}
+  .urlbar{display:none;align-items:center;gap:10px;padding:7px 12px;background:var(--sunk);border-bottom:1px solid var(--line)}
+  .urlbar .tab{font-size:12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-bottom-color:var(--panel);border-radius:8px 8px 0 0;padding:5px 12px;margin-bottom:-8px}
+  .urlbar .url{flex:1;font-family:var(--mono);font-size:11.5px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px 10px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app[data-host="electron"] .macbar{display:flex}
+  .app[data-host="browser"] .urlbar{display:flex}
+  .app[data-host="browser"] .titlebar{display:none}
+  .app[data-host="electron"] .filemenu{visibility:hidden;width:0;overflow:hidden}
+
+  /* top bar: menu · mode switch · zoom · theme. Nothing else. */
+  .topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:9px 14px;border-bottom:1px solid var(--line)}
+  .filemenu{display:flex;gap:2px}.mi{font-size:13px;color:var(--muted);padding:4px 9px;border-radius:6px}
+  .modes{display:inline-flex;gap:2px;padding:3px;background:var(--sunk);border:1px solid var(--line);border-radius:10px;justify-self:center}
+  .seg{display:flex;align-items:center;gap:7px;padding:6px 16px;border-radius:7px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;border:1.5px solid transparent;background:none;font-family:var(--sans)}
+  .seg .d{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.45}
+  .seg.on[data-m=stylize]{color:var(--stylize);border-color:color-mix(in srgb,var(--stylize) 55%,transparent);background:color-mix(in srgb,var(--stylize) 12%,transparent)}
+  .seg.on[data-m=arrange]{color:var(--arrange);border-color:color-mix(in srgb,var(--arrange) 55%,transparent);background:color-mix(in srgb,var(--arrange) 12%,transparent)}
+  .seg.on[data-m=build]{color:var(--build);border-color:color-mix(in srgb,var(--build) 55%,transparent);background:color-mix(in srgb,var(--build) 12%,transparent)}
+  .seg.on .d{opacity:1}
+  .tright{display:flex;align-items:center;gap:8px;justify-self:end}
+  .zoom{display:flex;align-items:center;gap:1px;border:1px solid var(--line);border-radius:8px;padding:2px}
+  .zb{font:inherit;font-size:14px;color:var(--muted);background:none;border:0;border-radius:6px;width:28px;height:26px;cursor:pointer}
+  .zb.t{width:auto;padding:0 9px;font-size:12px}
+  .zb:hover{background:var(--sunk);color:var(--ink)}
+  .zpct{font-family:var(--mono);font-size:11.5px;color:var(--muted);width:46px;text-align:center}
+  .ib{font:inherit;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:8px;width:32px;height:32px;cursor:pointer}
+
+  .body{display:grid;grid-template-columns:272px 1fr;min-height:600px}
+  .dock{border-right:1px solid var(--line);background:var(--panel);overflow:auto;max-height:660px;min-width:0}
+  .dhead{display:flex;align-items:center;gap:9px;padding:13px 16px 11px;position:sticky;top:0;background:var(--panel);z-index:2}
+  .dhead .d{width:9px;height:9px;border-radius:50%;background:var(--mode)}
+  .dhead .nm{font-size:14px;font-weight:600}
+  .dhead .role{font-size:12px;color:var(--faint);margin-left:auto}
+  .dbody{padding:2px 16px 18px;display:flex;flex-direction:column;gap:20px}
+
+  /* dock primitives: few, calm, well spaced */
+  .sec{display:flex;flex-direction:column;gap:9px}
+  .sec>h5{margin:0;font-size:12px;font-weight:600;color:var(--muted)}
+  .hint{font-size:12.5px;color:var(--muted);line-height:1.5;margin:0}
+  .hint b{color:var(--ink);font-weight:500}
+  .hint.q{color:var(--faint);font-size:12px}
+  .selline{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:9px;background:color-mix(in srgb,var(--teal) 9%,transparent);border:1px solid color-mix(in srgb,var(--teal) 40%,transparent);font-size:12.5px}
+  .selline .d{width:8px;height:8px;border-radius:50%;background:var(--teal);flex:none}
+  .selline b{font-weight:600}
+  .selline .s{color:var(--muted);margin-left:auto;font-size:12px;white-space:nowrap}
+  .segs{display:flex;gap:3px;padding:3px;background:var(--sunk);border:1px solid var(--line);border-radius:9px}
+  .segs span{flex:1;text-align:center;font-size:12.5px;color:var(--muted);border-radius:6px;padding:5px 0}
+  .segs span.on{color:var(--ink);background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.25);font-weight:500}
+  .row{display:flex;align-items:center;gap:8px}
+  .btn{flex:1;text-align:center;font-size:12.5px;font-weight:500;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 6px;background:var(--panel)}
+  .btn.pri{background:var(--mode);border-color:var(--mode);color:var(--onmode);font-weight:600}
+  .btn.dis{opacity:.38}
+  .tog{width:34px;height:19px;border-radius:99px;background:var(--line);position:relative;flex:none}
+  .tog.on{background:var(--mode)}.tog::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:#fff}
+  .tog.on::after{left:auto;right:2px}
+  .ctl{display:flex;align-items:center;gap:10px;min-height:26px}
+  .ctl .k{font-size:12.5px;color:var(--ink);flex:1}
+  .ctl .v{font-family:var(--mono);font-size:11.5px;color:var(--faint);width:40px;text-align:right}
+  .slider{height:4px;border-radius:2px;background:var(--line);width:104px;position:relative;flex:none}
+  .slider::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--p,50%);border-radius:2px;background:var(--mode);opacity:.55}
+  .slider::after{content:"";position:absolute;left:var(--p,50%);top:50%;width:14px;height:14px;border-radius:50%;background:var(--panel);border:2px solid var(--mode);transform:translate(-50%,-50%)}
+  .sw{width:18px;height:18px;border-radius:5px;border:1px solid rgba(0,0,0,.25);flex:none}
+  .fold{border-top:1px solid var(--line);padding-top:4px}
+  .fold>.h{padding:8px 0;font-size:12.5px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+  .fold>.h::after{content:"";width:6px;height:6px;border-right:1.5px solid var(--faint);border-bottom:1.5px solid var(--faint);transform:rotate(-45deg);margin-left:auto;transition:transform .12s}
+  .fold.open>.h::after{transform:rotate(45deg)}
+  .fold>.h .c{font-weight:400;color:var(--faint)}
+  .fold>.fb{display:none;flex-direction:column;gap:9px;padding:2px 0 10px}
+  .fold.open>.fb{display:flex}
+
+  /* Stylize: looks + layers */
+  .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .look{border:1.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--sunk)}
+  .look.on{border-color:var(--mode);box-shadow:0 0 0 1px var(--mode) inset}
+  .look canvas{display:block;width:100%;height:64px}
+  .look .nm{font-size:12px;font-weight:500;padding:5px 9px;color:var(--muted);border-top:1px solid var(--line)}
+  .look.on .nm{color:var(--ink)}
+  .layers{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .layer{border-top:1px solid var(--line)}
+  .layer:first-child{border-top:0}
+  .layer>.h{display:flex;align-items:center;gap:10px;padding:9px 11px;font-size:12.5px;cursor:pointer;user-select:none}
+  .layer>.h .dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--faint);flex:none}
+  .layer.on>.h .dot{background:var(--mode);border-color:var(--mode)}
+  .layer>.h .nm{flex:1;color:var(--ink)}
+  .layer>.h .pv{font-size:11.5px;color:var(--faint)}
+  .layer>.fb{display:none;flex-direction:column;gap:8px;padding:2px 11px 11px 31px;background:var(--sunk)}
+  .layer.open>.fb{display:flex}
+  .layer.off>.h .nm{color:var(--faint)}
+  .vlist{border:1px solid var(--line);border-radius:9px;overflow:hidden;font-size:12.5px}
+  .vlist div{padding:7px 11px;display:flex;gap:8px;color:var(--muted);border-top:1px solid var(--line)}
+  .vlist div:first-child{border-top:0}
+  .vlist div.on{color:var(--ink);background:color-mix(in srgb,var(--mode) 12%,transparent)}
+  .vlist .t{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--faint)}
+  textarea.ss{width:100%;font-family:var(--mono);font-size:11.5px;line-height:1.55;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:8px 9px;resize:vertical;min-height:60px;letter-spacing:.02em}
+  .lbl{font-size:12px;color:var(--muted);margin-bottom:4px}
+  .okline{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}
+  .okline .ok{color:var(--teal)}
+
+  /* canvas */
+  .cwrap{padding:12px;min-width:0}
+  .canvas{position:relative;height:100%;min-height:576px;border-radius:10px;border:1px solid var(--line);overflow:hidden;
+    background:radial-gradient(circle at 1px 1px,var(--grid) 1px,transparent 0) var(--canvas);background-size:18px 18px}
+  .canvas > canvas{position:absolute;inset:0;width:100%;height:100%}
+  .perf{position:absolute;bottom:10px;left:14px;font-family:var(--mono);font-size:11px;color:var(--faint)}
+  .anglechip{position:absolute;display:none;font-family:var(--mono);font-size:12px;color:var(--teal);background:var(--panel);border:1px solid color-mix(in srgb,var(--teal) 50%,transparent);border-radius:7px;padding:3px 9px;transform:translate(-50%,-50%);pointer-events:none}
+  .card{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:11px;box-shadow:0 14px 36px -14px rgba(0,0,0,.7);padding:12px 14px;font-size:12.5px;display:none}
+  .card .h{font-weight:600;color:var(--ink);margin-bottom:3px}
+  .card .s{color:var(--muted);font-size:12px;margin-bottom:10px;line-height:1.45}
+  .card.show{display:block}
+  .loadcard{left:50%;top:50%;transform:translate(-50%,-50%);width:300px}
+  .bar{height:5px;border-radius:3px;background:var(--line);overflow:hidden;margin:4px 0 10px}
+  .bar i{display:block;height:100%;width:38%;background:var(--mode);border-radius:3px}
+  .tiers{display:flex;gap:6px;font-family:var(--mono);font-size:10.5px;color:var(--faint);flex-wrap:wrap}
+  .tiers span{border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+  .tiers span.on{color:var(--mode);border-color:var(--mode)}
+  .tiers span.done{color:var(--muted);text-decoration:line-through}
+  .warncard{right:16px;top:14px;width:236px;border-color:color-mix(in srgb,var(--red) 50%,var(--line))}
+  .warncard .h{color:var(--red)}
+  .warncard .row .btn{padding:6px}
+  .zoomslider{position:absolute;right:16px;bottom:12px;display:none;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-family:var(--mono);font-size:11px;color:var(--muted)}
+  .zoomslider input{width:120px;accent-color:var(--mode)}
+  .minimap{position:absolute;right:16px;top:14px;width:150px;height:92px;background:var(--panel);border:1px solid var(--line);border-radius:8px;display:none;overflow:hidden}
+  .minimap canvas{position:absolute;inset:0;width:100%;height:100%}
+  .minimap i{position:absolute;border:1.5px solid var(--mode);border-radius:3px;background:color-mix(in srgb,var(--mode) 12%,transparent)}
+  .landing{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:20px}
+  .landing.show{display:flex}
+  .drop{width:min(480px,100%);border:1.5px dashed color-mix(in srgb,var(--mode) 55%,var(--line));border-radius:14px;padding:28px 26px;text-align:center;background:color-mix(in srgb,var(--panel) 85%,transparent)}
+  .drop h3{margin:0 0 4px;font-size:16px;font-weight:600}
+  .drop p{margin:0 0 14px;color:var(--muted);font-size:12.5px}
+  .drop textarea{width:100%;text-align:left}
+  .drop .row{justify-content:center;margin-top:10px}
+  .drop .btn{flex:none;padding:8px 18px}
+  .recent{text-align:left;margin-top:16px;font-size:12.5px;color:var(--muted)}
+  .recent .lbl{margin-bottom:4px}
+  .recent div{display:flex;gap:8px;padding:3px 0}
+  .recent .t{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--faint)}
+  .rec-el{display:none}.app[data-host="electron"] .rec-el{display:block}
+
+  /* batch 3: legend, pair popover, export dialog */
+  .legend{position:absolute;right:16px;bottom:12px;display:none;flex-direction:column;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:11.5px;color:var(--muted);min-width:200px}
+  .legend .bar{height:9px;border-radius:4px;background:linear-gradient(90deg,#fff5f0,#fcbba1,#fb6a4a,#cb181d,#67000d)}
+  .legend .ticks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  .legend .nm{color:var(--ink);font-weight:500}
+  .legend .miss{display:flex;align-items:center;gap:6px;color:var(--faint)}
+  .legend .miss i{width:10px;height:10px;border-radius:50%;background:var(--line);display:inline-block}
+  .pop{position:absolute;display:none;width:252px;background:var(--panel);border:1px solid var(--line);border-radius:11px;box-shadow:0 14px 36px -14px rgba(0,0,0,.7);padding:12px 13px;font-size:12.5px}
+  .pop.show{display:block}
+  .pop .h{font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+  .pop .h .s{margin-left:auto;font-weight:400;color:var(--faint);font-size:11.5px}
+  .pop h6{margin:10px 0 6px;font-size:11.5px;font-weight:600;color:var(--muted)}
+  .lw{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
+  .lw div{border:1.5px solid var(--line);border-radius:7px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:var(--sunk)}
+  .lw div.on{border-color:var(--mode);background:color-mix(in srgb,var(--mode) 14%,var(--sunk))}
+  .lw canvas{width:22px;height:22px}
+  .lwl{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:3px;font-family:var(--mono);font-size:9.5px;color:var(--faint);text-align:center}
+  .dlg{left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92%);padding:14px 16px 14px}
+  .dlg .h{font-size:14px;margin-bottom:10px}
+  .dlgbody{display:grid;grid-template-columns:168px 1fr;gap:14px;align-items:start}
+  .xprev{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;aspect-ratio:1/1.05;position:relative}
+  .xprev.tr{background:repeating-conic-gradient(#d9dedc 0 25%,#f4f6f5 0 50%) 0 0/14px 14px}
+  .xprev canvas{position:absolute;inset:0;width:100%;height:100%}
+  .xopts{display:flex;flex-direction:column;gap:9px}
+  .xopts .ctl .k{flex:none;width:72px;color:var(--muted)}
+  .xopts .segs{flex:1}
+  .xopts input{font:inherit;font-size:12.5px;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:7px;padding:6px 9px;flex:1;min-width:0}
+  .xfoot{display:flex;align-items:center;gap:8px;margin-top:14px}
+  .xfoot .hint{flex:1}
+  .xfoot .btn{flex:none;padding:7px 16px}
+  .maptbl{border:1px solid var(--line);border-radius:9px;overflow:hidden;font-size:12px}
+  .maptbl div{display:grid;grid-template-columns:62px 1fr auto;gap:8px;align-items:center;padding:6px 10px;border-top:1px solid var(--line);color:var(--muted)}
+  .maptbl div:first-child{border-top:0}
+  .maptbl b{color:var(--ink);font-weight:500}
+  .maptbl code{font-family:var(--mono);font-size:11px;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:5px;padding:1px 6px;justify-self:start}
+  .maptbl .ok{color:var(--teal);font-size:12px}
+  .fileline{display:flex;align-items:center;gap:8px;font-size:12.5px}
+  .fileline .f{font-family:var(--mono);font-size:11.5px;color:var(--ink);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fileline .btn{flex:none;padding:5px 10px}
+  .statusbar{display:flex;align-items:center;gap:16px;padding:7px 16px;font-size:12px;color:var(--muted);background:var(--sunk);border-top:1px solid var(--line);flex-wrap:wrap}
+  .statusbar .m{color:var(--mode);font-weight:600}
+  .statusbar .ok{color:var(--teal)}.statusbar .bad{color:var(--red);font-weight:600}
+  .statusbar .right{margin-left:auto;color:var(--faint);font-family:var(--mono);font-size:11px}
+
+  .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:18px}
+  .note{border:1px solid var(--pg-line);border-radius:10px;padding:12px 14px;background:var(--pg-panel);font-size:12.5px;color:var(--pg-muted)}
+  .note h4{margin:0 0 5px;font-size:13px;font-weight:600;color:var(--pg-ink)}
+  .note ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:3px}
+  .foot{margin-top:22px;color:var(--pg-muted);font-size:11.5px;font-family:var(--mono)}
+  @media(max-width:840px){.body{grid-template-columns:1fr}.dock{border-right:0;border-bottom:1px solid var(--line);max-height:320px}.canvas{min-height:440px}.topbar{grid-template-columns:1fr;justify-items:center}.tright{justify-self:center}}
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="page">
+  <h1>rna_draw web editor, mockup batch 2</h1>
+  <p class="lede">Same switchable frame, redrawn. The RNA is now a <b>real engine layout</b>: yeast tRNA-Phe (76 nt) from the production pipeline, and a 1,068-nt ribosomal RNA fragment from the hard set. Each dock page keeps three or four things in view and folds the rest. <b>Host</b> swaps the chrome, <b>Theme</b> is the app's own toggle, <b>Mode</b> is the three-way switch, <b>State</b> walks through the moments that matter, now including the data overlay, the pair-symbol popover, the export dialog, a pseudoknot, and <b>Layouts</b>: a seven-domain structure with a straight, arc or circular exterior loop, or as a circle plot or arc plot.</p>
+
+  <div class="strip" id="strip">
+    <div class="g"><span class="k">Host</span><button class="chip on" data-host="electron">Electron</button><button class="chip" data-host="browser">Browser</button></div>
+    <div class="g"><span class="k">Theme</span><button class="chip on" data-t="dark">Dark</button><button class="chip" data-t="light">Light</button></div>
+    <div class="g"><span class="k">Mode</span><button class="chip" data-mode="stylize">Stylize</button><button class="chip on" data-mode="arrange">Arrange</button><button class="chip" data-mode="build">Build</button></div>
+    <div class="g"><span class="k">State</span><button class="chip" data-state="landing">Landing</button><button class="chip on" data-state="editing">Editing</button><button class="chip" data-state="rotating">Rotating</button><button class="chip" data-state="overlaps">Overlaps</button><button class="chip" data-state="loading">Loading</button><button class="chip" data-state="large">Large</button><button class="chip" data-state="data">Data</button><button class="chip" data-state="pair">Pair symbol</button><button class="chip" data-state="export">Export</button><button class="chip" data-state="pseudoknot">Pseudoknot</button><button class="chip" data-state="layouts">Layouts</button></div>
+    <div class="g" id="laygrp" style="display:none"><span class="k">Layout</span><button class="chip" data-layout="line">Line</button><button class="chip" data-layout="arc">Arc</button><button class="chip on" data-layout="circle">Circle</button><button class="chip" data-layout="ring">Circle plot</button><button class="chip" data-layout="arcplot">Arc plot</button></div>
+  </div>
+
+  <div class="app" id="app" data-host="electron" data-t="dark" data-mode="arrange" data-state="editing" data-layout="circle">
+    <div class="macbar"><b>rna_draw</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span><span class="r">native menus · ⌘O ⌘S ⌘Z ⌘E</span></div>
+    <div class="titlebar"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span><span class="title" id="wtitle">tRNA-Phe_yeast.rnadoc.json</span></div>
+    <div class="urlbar"><span class="tab">rna_draw editor</span><span class="url">yesselmanlab.github.io/rna_draw/#editor</span></div>
+
+    <div class="topbar">
+      <div class="filemenu"><span class="mi">File</span><span class="mi">Edit</span><span class="mi">View</span></div>
+      <div class="modes" id="switch">
+        <button class="seg" data-m="stylize"><span class="d"></span>Stylize</button>
+        <button class="seg on" data-m="arrange"><span class="d"></span>Arrange</button>
+        <button class="seg" data-m="build"><span class="d"></span>Build</button>
+      </div>
+      <div class="tright">
+        <div class="zoom"><button class="zb" data-z="out" title="Zoom out">−</button><span class="zpct" id="zpct">100%</span><button class="zb" data-z="in" title="Zoom in">+</button><button class="zb t" data-z="fit" title="Fit to window">Fit</button></div>
+        <button class="ib" id="themebtn" title="Switch theme">◐</button>
+      </div>
+    </div>
+
+    <div class="body">
+      <div class="dock">
+        <div class="dhead"><span class="d"></span><span class="nm" id="dnm">Arrange</span><span class="role" id="drole">move and rotate</span></div>
+        <div class="dbody" id="dock"></div>
+      </div>
+      <div class="cwrap">
+        <div class="canvas" id="cv">
+          <canvas id="c"></canvas>
+          <div class="perf" id="perf"></div>
+          <div class="anglechip" id="angle">+23°</div>
+          <div class="card loadcard" id="loadcard">
+            <div class="h" id="loadh">Laying out</div>
+            <div class="s">Running in a WebAssembly worker. The window stays responsive.</div>
+            <div class="bar"><i id="loadbar"></i></div>
+            <div class="tiers"><span class="done">parse</span><span class="on">puzzler</span><span>post-pass</span><span>check</span></div>
+            <div class="row" style="margin-top:12px"><span class="s" style="margin:0;flex:1" id="loadt">0.8 s</span><span class="btn" style="flex:none;padding:5px 14px">Cancel</span></div>
+          </div>
+          <div class="card warncard" id="warncard">
+            <div class="h" id="warnh">3 overlaps</div>
+            <div class="s" id="warns">Residues touch after this move. The drawing stays marked until you fix it or undo.</div>
+            <div class="row"><span class="btn">Undo</span><span class="btn">Show me</span></div>
+          </div>
+          <div class="legend" id="legend"><span class="nm">DMS reactivity</span><div class="bar"></div><div class="ticks"><span>0.0</span><span>0.5</span><span>1.0</span></div><div class="miss"><i></i>G and U not probed</div></div>
+          <div class="pop" id="pairpop">
+            <div class="h"><span id="pairnm">Pair C11·G24</span><span class="s">Watson–Crick</span></div>
+            <div class="segs"><span class="on">Line</span><span>Large</span><span>Dot</span><span>None</span></div>
+            <h6>Leontis–Westhof</h6>
+            <div class="lw" id="lwgrid"></div>
+            <div class="lwl"><span>cWW</span><span>tWW</span><span>cWH</span><span>tWH</span><span>cWS</span><span>tWS</span><span>cHH</span><span>tHH</span><span>cHS</span><span>tHS</span><span>cSS</span><span>tSS</span></div>
+            <h6>Apply to</h6>
+            <div class="segs"><span class="on">This pair</span><span>Helix</span><span>All GC</span></div>
+          </div>
+          <div class="card dlg" id="exportdlg">
+            <div class="h">Export image</div>
+            <div class="dlgbody">
+              <div class="xprev" id="xprev"><canvas id="xprevc"></canvas></div>
+              <div class="xopts">
+                <div class="ctl"><span class="k">Format</span><div class="segs"><span class="on">SVG</span><span>PNG</span><span>PDF</span></div></div>
+                <div class="ctl"><span class="k">Scale</span><div class="segs" style="opacity:.45"><span>1×</span><span class="on">2×</span><span>4×</span></div></div>
+                <div class="ctl"><span class="k">Background</span><span class="hint" style="flex:1">Transparent</span><span class="tog" id="xtr"></span></div>
+                <div class="ctl"><span class="k">Numbering</span><span class="hint" style="flex:1">Every 10</span><span class="tog on"></span></div>
+                <div class="ctl"><span class="k">Size</span><span class="hint" style="flex:1" id="xsize">vector · 1,250 × 1,310 units</span></div>
+                <div class="ctl"><span class="k">File</span><input value="tRNA-Phe_yeast.svg" aria-label="File name"></div>
+              </div>
+            </div>
+            <div class="xfoot"><span class="hint q" id="xwhere">Saves to ~/Documents/rna_draw/</span><span class="btn">Cancel</span><span class="btn pri">Save image</span></div>
+          </div>
+          <div class="zoomslider" id="zs"><span>zoom</span><input type="range" id="zrange" min="50" max="800" value="100" aria-label="Zoom"><span id="zval">100%</span></div>
+          <div class="minimap" id="mm"><canvas id="mmc"></canvas><i id="mmbox"></i></div>
+          <div class="landing" id="landing">
+            <div class="drop">
+              <h3>Open a structure</h3>
+              <p>Drop a .dbn, .ct, .bpseq, FASTA or .rnadoc.json here, or paste a dot-bracket.</p>
+              <textarea class="ss" rows="3" aria-label="Paste a structure" placeholder="GCGGAUUUAGCUCAGUUGGGAGAGCGCCAGACUGAAGAUCUGGAGGUCCUGUGUUCGAUCCACAGAAUUCGCACCA&#10;(((((((..((((........)))).((((.........)))).....(((((.......))))))))))))...."></textarea>
+              <div class="row"><span class="btn pri" style="--mode:var(--build);--onmode:#0a0d0c">Draw</span><span class="btn">Open file…</span></div>
+              <div class="recent rec-el"><div class="lbl">Recent</div><div>tRNA-Phe_yeast.rnadoc.json<span class="t">today</span></div><div>bpRNA_RFAM_36961.dbn<span class="t">yesterday</span></div><div>riboswitch_v3.rnadoc.json<span class="t">Oct 21</span></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="statusbar" id="status"></div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h4>What changed since batch 1</h4><ul><li>Real layouts from the engine replace the hand-placed demo. Pair rungs, GU dots, 5′/3′ marks and numbering follow the Python renderer's conventions.</li><li>The drawing looks the same in every mode. Modes change the tools, never the picture.</li><li>Top bar: menu, mode switch, zoom, theme. The command palette moved under View.</li><li>Each dock page shows one selection line and at most three sections. Everything else is a fold.</li></ul></div>
+    <div class="note"><h4>Still to decide</h4><ul><li>Stylize: are four preset looks enough as the starting point, with per-layer tweaks underneath?</li><li>Arrange: history as a fold at the bottom, or in the View menu?</li><li>Large opens zoomed to 260% so the level of detail is visible; Fit returns to the whole molecule. Right default?</li><li>Data: the column mapping is shown read-only once detected. Enough, or always editable?</li><li>Pair symbol: popover on the canvas (shown) or the same controls in the dock?</li><li>Pseudoknot: the engine flags this 52-nt H-type; the mockup shows the honest state. Is the dashed routing the look you want?</li></ul></div>
+  </div>
+  <p class="foot">rna_draw · web editor · mockup batch 3 of 3 · nothing built yet · draw times measured live in this page</p>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var app=document.getElementById('app');
+  var SCENES={"trna": {"seq": "GCGGAUUUAGCUCAGUUGGGAGAGCGCCAGACUGAAGAUCUGGAGGUCCUGUGUUCGAUCCACAGAAUUCGCACCA", "ss": "(((((((..((((........)))).((((.........)))).....(((((.......))))))))))))....", "x": [80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 61.81, 47.67, 39.35, 19.35, -0.65, -20.65, -33.99, -53.42, -72.11, -83.45, -83.45, -72.11, -53.42, -33.99, -20.65, -0.65, 19.35, 39.35, 47.67, 61.81, 54.83, 47.86, 40.88, 21.82, 8.76, 5.55, 13.14, 29.28, 49.21, 67.05, 77.53, 77.56, 67.12, 74.1, 81.07, 88.05, 108.0, 126.19, 140.33, 148.65, 150.1, 144.5, 159.63, 174.76, 189.89, 205.02, 225.0, 241.3, 246.96, 239.55, 222.24, 202.44, 188.63, 186.71, 171.58, 156.45, 141.32, 126.19, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 128.0, 148.0, 168.0, 188.0], "y": [80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 208.32, 222.46, 240.65, 240.65, 240.65, 240.65, 225.75, 221.03, 228.17, 244.65, 264.65, 281.12, 288.26, 283.55, 268.65, 268.65, 268.65, 268.65, 286.84, 300.98, 319.72, 338.47, 357.21, 363.29, 378.44, 398.18, 416.68, 428.49, 430.11, 421.07, 404.04, 384.04, 366.98, 348.23, 329.49, 310.75, 309.3, 300.98, 286.84, 268.65, 248.7, 229.5, 216.42, 203.34, 190.26, 177.18, 178.17, 166.59, 147.4, 128.83, 118.81, 121.63, 136.09, 156.0, 169.08, 182.16, 195.24, 208.32, 200.0, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0], "pairs": [[0, 71], [1, 70], [2, 69], [3, 68], [4, 67], [5, 66], [6, 65], [9, 24], [10, 23], [11, 22], [12, 21], [26, 42], [27, 41], [28, 40], [29, 39], [48, 64], [49, 63], [50, 62], [51, 61], [52, 60]], "node_r": 10.0}, "big": {"name": "bpRNA_CRW_7546", "ss": ".........(((((.......))))).............(((((((((....(((.(((..(((..((((((((....)))))))))))......(((......((((((((.((...(((((((.((((....(((((((....))))))).....)))).....((....)).....((....)).)))))))..))))))))))(((..(.(((..((((((((.......))))))))))).....))))..((((((((....))))...))))))).((((((..........)))))).((((....))))...)))))).).....(.(((...(((((....))))).)))).)).))))))..((((......((((....)))).....)))).....................................(((((((((..(((((((((..((((((((...(((......)))......))))))))..))....(..((....)))))))))).)))))).))).................((((((...((...((((.........))))...))))))))..........((((((..((((((((((((....))))))))))))...(....).....))))))..............((((....))))............(((((((.....(((((((.....(((((((....)))))))..(((....)))..))))))).((.((((..(((((((((...(((((((((....)))..((((......))))..)))))).....((((.(((((((...((..((......))))....)))))))..((((((((.....)))).)))).....))))....)))).)))...))))))))....)))))))...................(((((((.....(((..((...(((....)))...))....)))....)))))))......(...((((((((........))))))))...)................", "x": [80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0, 260.0, 260.0, 260.0, 260.0, 260.0, 246.2, 244.3, 255.1, 274.0, 292.9, 303.7, 301.8, 288.0, 288.0, 288.0, 288.0, 288.0, 328.0, 368.0, 408.0, 448.0, 488.0, 528.0, 568.0, 608.0, 648.0, 688.0, 728.0, 768.0, 808.0, 848.0, 848.0, 848.0, 848.0, 848.0, 848.0, 848.0, 848.0, 831.2, 824.4, 807.7, 787.7, 772.3, 767.5, 750.3, 733.0, 715.6, 715.8, 698.5, 681.3, 658.8, 631.2, 601.0, 597.1, 593.1, 598.2, 586.1, 566.1, 548.2, 530.3, 512.4, 494.5, 476.7, 458.8, 440.9, 427.5, 407.7, 398.7, 408.4, 428.4, 446.2, 464.1, 482.0, 499.9, 517.8, 535.7, 553.5, 565.7, 569.6, 573.5, 555.2, 539.1, 526.0, 516.4, 510.9, 509.6, 512.6, 494.1, 475.7, 461.0, 442.4, 422.5, 403.5, 388.0, 377.8, 374.3, 355.0, 335.6, 316.2, 296.9, 277.5, 258.2, 238.8, 224.8, 219.4, 200.1, 183.0, 163.0, 148.2, 144.2, 127.4, 110.5, 93.7, 76.9, 60.1, 43.3, 27.3, 8.6, 8.8, 9.0, 9.2, 26.3, 37.2, 39.7, 33.2, 19.0, 23.7, 28.4, 33.1, 37.8, 42.4, 47.1, 58.6, 51.5, 32.0, 17.2, 19.9, 15.2, 10.5, 5.9, 1.2, -3.5, -8.2, -27.2, -41.6, -48.5, -46.4, -35.8, -18.8, -19.0, -19.2, -19.4, -38.2, -54.4, -66.5, -73.5, -74.8, -70.4, -87.2, -106.8, -114.6, -103.8, -83.8, -72.1, -55.3, -39.3, -20.6, -0.7, 18.9, 36.3, 50.2, 68.4, 82.5, 102.2, 110.3, 99.8, 79.8, 61.5, 62.9, 58.4, 75.3, 92.1, 108.9, 125.7, 142.5, 159.3, 178.8, 197.1, 207.1, 226.4, 245.8, 265.2, 284.5, 303.9, 323.3, 342.6, 362.0, 381.3, 394.0, 385.1, 376.2, 360.4, 360.3, 376.0, 367.8, 371.0, 358.0, 344.9, 326.6, 321.5, 333.7, 337.6, 341.6, 345.5, 349.5, 353.4, 357.4, 361.4, 350.7, 352.8, 366.7, 386.5, 403.7, 411.0, 405.2, 388.8, 384.9, 380.9, 376.9, 373.0, 369.0, 365.1, 361.1, 366.2, 379.2, 392.2, 412.2, 429.1, 437.2, 434.0, 420.6, 401.2, 401.3, 410.2, 419.1, 439.0, 458.0, 473.5, 491.4, 509.4, 527.3, 537.1, 535.4, 533.7, 532.0, 523.2, 533.1, 553.0, 565.6, 559.9, 561.6, 563.3, 565.0, 577.6, 575.3, 559.5, 539.7, 521.8, 503.9, 485.9, 486.5, 505.0, 523.4, 564.1, 618.5, 623.9, 629.3, 634.7, 640.1, 645.6, 632.9, 629.4, 635.8, 650.6, 670.0, 689.3, 703.5, 709.1, 704.7, 691.4, 672.5, 667.1, 661.7, 656.3, 650.8, 645.4, 662.7, 677.6, 694.3, 710.9, 727.5, 738.9, 758.9, 770.1, 762.6, 743.1, 726.5, 709.8, 693.2, 699.9, 702.5, 701.1, 695.5, 712.7, 730.0, 747.2, 764.5, 781.7, 801.0, 819.6, 822.6, 834.2, 852.0, 872.0, 889.8, 901.4, 910.6, 921.4, 941.4, 961.4, 975.9, 995.9, 1011.7, 1015.7, 1031.5, 1047.3, 1063.1, 1078.9, 1098.1, 1104.2, 1091.9, 1072.0, 1061.7, 1045.9, 1030.1, 1014.3, 998.5, 978.5, 962.7, 942.8, 922.8, 902.8, 892.8, 876.0, 876.0, 893.3, 876.0, 876.0, 876.0, 876.0, 876.0, 876.0, 976.0, 1076.0, 1176.0, 1176.0, 1176.0, 1176.0, 1158.2, 1145.4, 1139.6, 1141.5, 1151.1, 1166.7, 1185.9, 1189.8, 1193.8, 1197.7, 1194.3, 1208.6, 1228.2, 1236.0, 1225.2, 1221.2, 1217.3, 1213.3, 1228.9, 1238.5, 1240.4, 1234.6, 1221.8, 1204.0, 1204.0, 1204.0, 1204.0, 1224.0, 1244.0, 1264.0, 1284.0, 1304.0, 1324.0, 1344.0, 1364.0, 1384.0, 1404.0, 1424.0, 1444.0, 1464.0, 1484.0, 1504.0, 1524.0, 1544.0, 1564.0, 1584.0, 1604.0, 1624.0, 1644.0, 1664.0, 1684.0, 1704.0, 1724.0, 1744.0, 1764.0, 1784.0, 1804.0, 1824.0, 1844.0, 1864.0, 1884.0, 1904.0, 1924.0, 1944.0, 1964.0, 1964.0, 1964.0, 1964.0, 1964.0, 1964.0, 1964.0, 1964.0, 1964.0, 1952.7, 1956.7, 1973.5, 1981.3, 1989.0, 1996.8, 2004.5, 2012.3, 2020.1, 2010.5, 1990.8, 1973.6, 1953.9, 1941.3, 1921.6, 1901.9, 1882.2, 1862.5, 1842.9, 1823.2, 1803.5, 1790.2, 1771.7, 1751.7, 1734.4, 1716.9, 1699.4, 1691.5, 1673.3, 1654.3, 1644.6, 1649.4, 1666.1, 1685.8, 1703.3, 1720.9, 1721.7, 1731.3, 1747.6, 1767.4, 1786.5, 1801.2, 1808.4, 1828.1, 1847.8, 1867.5, 1887.2, 1906.9, 1926.5, 1946.2, 1963.5, 1983.2, 1995.8, 2015.5, 2030.5, 2050.3, 2068.7, 2080.2, 2081.4, 2101.1, 2110.6, 2102.6, 2103.5, 2111.5, 2101.0, 2081.0, 2069.0, 2075.5, 2074.6, 2065.1, 2045.9, 2038.1, 2030.3, 2022.6, 2014.8, 2007.1, 1999.3, 2003.3, 1992.0, 1992.0, 1992.0, 1992.0, 1992.0, 1992.0, 2009.3, 1992.0, 1992.0, 1992.0, 2012.0, 2032.0, 2052.0, 2072.0, 2092.0, 2112.0, 2132.0, 2152.0, 2172.0, 2192.0, 2212.0, 2232.0, 2252.0, 2272.0, 2292.0, 2312.0, 2332.0, 2352.0, 2352.0, 2352.0, 2352.0, 2352.0, 2352.0, 2340.7, 2344.7, 2361.5, 2381.0, 2399.6, 2406.0, 2421.8, 2441.7, 2459.3, 2477.9, 2496.5, 2515.1, 2520.8, 2535.7, 2555.4, 2574.1, 2586.2, 2588.2, 2579.5, 2562.6, 2542.6, 2525.4, 2506.8, 2488.2, 2469.5, 2463.1, 2447.4, 2427.5, 2409.9, 2391.3, 2380.0, 2380.0, 2380.0, 2380.0, 2380.0, 2380.0, 2440.0, 2500.0, 2560.0, 2620.0, 2680.0, 2740.0, 2800.0, 2860.0, 2920.0, 2980.0, 3040.0, 3040.0, 3040.0, 3040.0, 3040.0, 3040.0, 3021.9, 3008.0, 3000.2, 2980.2, 2960.2, 2940.2, 2920.3, 2900.3, 2880.3, 2860.3, 2840.3, 2820.3, 2800.3, 2780.3, 2761.5, 2745.4, 2746.1, 2763.0, 2781.4, 2801.4, 2821.4, 2841.3, 2861.3, 2881.3, 2901.3, 2921.3, 2941.3, 2961.3, 2981.3, 3001.2, 3010.4, 3025.3, 3044.0, 3064.0, 3065.3, 3082.6, 3100.7, 3103.9, 3089.3, 3102.1, 3108.5, 3107.8, 3100.0, 3086.1, 3068.0, 3068.0, 3068.0, 3068.0, 3068.0, 3068.0, 3088.0, 3108.0, 3128.0, 3148.0, 3168.0, 3188.0, 3208.0, 3228.0, 3248.0, 3268.0, 3288.0, 3308.0, 3328.0, 3348.0, 3368.0, 3368.0, 3368.0, 3368.0, 3360.7, 3372.0, 3392.0, 3403.3, 3396.0, 3396.0, 3396.0, 3396.0, 3416.0, 3436.0, 3456.0, 3476.0, 3496.0, 3516.0, 3536.0, 3556.0, 3576.0, 3596.0, 3616.0, 3636.0, 3656.0, 3656.0, 3656.0, 3656.0, 3656.0, 3656.0, 3656.0, 3637.9, 3624.0, 3616.2, 3615.5, 3621.9, 3634.7, 3626.2, 3617.6, 3609.1, 3600.6, 3592.1, 3583.6, 3563.6, 3545.3, 3531.4, 3524.0, 3524.1, 3531.7, 3518.7, 3505.6, 3492.5, 3479.5, 3466.4, 3453.3, 3435.7, 3433.4, 3448.5, 3467.9, 3474.5, 3487.6, 3500.7, 3513.7, 3526.8, 3539.9, 3552.9, 3572.3, 3592.1, 3609.4, 3626.2, 3642.9, 3654.6, 3674.6, 3685.5, 3677.8, 3658.2, 3641.4, 3624.6, 3626.8, 3621.3, 3609.0, 3617.5, 3626.0, 3634.5, 3643.0, 3651.5, 3660.0, 3680.0, 3698.7, 3713.1, 3708.3, 3727.5, 3741.9, 3756.3, 3770.7, 3777.5, 3796.6, 3813.1, 3832.9, 3850.9, 3860.8, 3870.7, 3880.5, 3890.4, 3900.3, 3910.2, 3898.0, 3891.4, 3891.3, 3897.6, 3882.5, 3867.4, 3852.2, 3837.1, 3822.0, 3802.3, 3792.9, 3783.4, 3781.0, 3763.2, 3745.6, 3743.5, 3758.7, 3768.2, 3777.7, 3769.8, 3772.9, 3786.0, 3782.4, 3778.8, 3775.2, 3760.2, 3758.2, 3770.2, 3789.9, 3806.8, 3812.0, 3802.7, 3806.3, 3810.0, 3813.6, 3831.2, 3841.1, 3840.3, 3855.5, 3870.6, 3885.7, 3900.8, 3915.9, 3933.8, 3953.6, 3973.3, 3990.6, 4003.9, 4011.7, 4031.7, 4051.7, 4071.7, 4081.1, 4096.8, 4093.5, 4090.1, 4086.7, 4083.3, 4079.9, 4076.5, 4058.7, 4047.9, 4047.2, 4056.6, 4048.2, 4032.6, 4033.0, 4049.0, 4058.1, 4054.3, 4064.9, 4084.1, 4101.9, 4108.8, 4101.2, 4083.1, 4073.9, 4073.6, 4082.0, 4101.6, 4116.4, 4122.4, 4117.9, 4104.1, 4107.5, 4110.9, 4114.3, 4117.7, 4121.1, 4124.4, 4143.4, 4158.2, 4166.3, 4186.2, 4206.2, 4226.1, 4246.1, 4266.0, 4285.9, 4305.9, 4323.8, 4342.3, 4349.1, 4339.5, 4320.0, 4303.7, 4283.7, 4263.8, 4243.9, 4232.5, 4223.9, 4204.0, 4184.0, 4164.1, 4153.2, 4136.5, 4116.8, 4097.4, 4081.5, 4071.9, 4051.9, 4031.9, 4011.9, 4004.3, 3991.2, 3974.0, 3954.4, 3934.6, 3924.7, 3914.8, 3904.9, 3915.0, 3895.0, 3885.1, 3875.2, 3876.8, 3863.7, 3843.7, 3829.0, 3809.2, 3790.1, 3775.7, 3761.3, 3746.9, 3732.5, 3718.1, 3724.5, 3723.8, 3716.0, 3702.1, 3684.0, 3684.0, 3684.0, 3684.0, 3684.0, 3684.0, 3684.0, 3724.0, 3764.0, 3804.0, 3844.0, 3884.0, 3924.0, 3964.0, 4004.0, 4044.0, 4084.0, 4124.0, 4164.0, 4204.0, 4244.0, 4284.0, 4324.0, 4364.0, 4404.0, 4444.0, 4484.0, 4484.0, 4484.0, 4484.0, 4484.0, 4484.0, 4484.0, 4466.9, 4456.2, 4453.9, 4460.6, 4474.9, 4493.8, 4498.4, 4502.9, 4490.9, 4489.6, 4499.5, 4492.6, 4473.8, 4461.8, 4460.6, 4470.5, 4463.6, 4456.7, 4443.4, 4448.3, 4467.1, 4483.4, 4483.0, 4489.9, 4496.8, 4515.6, 4527.5, 4528.8, 4518.9, 4525.8, 4544.6, 4556.6, 4557.8, 4547.9, 4530.1, 4525.6, 4521.1, 4535.4, 4542.1, 4539.8, 4529.1, 4512.0, 4512.0, 4512.0, 4512.0, 4512.0, 4512.0, 4512.0, 4532.0, 4552.0, 4572.0, 4592.0, 4612.0, 4632.0, 4655.7, 4640.5, 4634.7, 4640.5, 4655.7, 4655.7, 4655.7, 4655.7, 4655.7, 4655.7, 4655.7, 4655.7, 4640.8, 4636.1, 4643.3, 4659.7, 4679.7, 4696.2, 4703.3, 4698.6, 4683.7, 4683.7, 4683.7, 4683.7, 4683.7, 4683.7, 4683.7, 4683.7, 4699.0, 4704.7, 4699.0, 4683.7, 4700.0, 4720.0, 4740.0, 4760.0, 4780.0, 4800.0, 4820.0, 4840.0, 4860.0, 4880.0, 4900.0, 4920.0, 4940.0, 4960.0, 4980.0, 5000.0], "y": [80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 174.5, 194.4, 211.2, 217.7, 211.2, 194.4, 174.5, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 230.8, 212.0, 201.0, 202.0, 214.8, 234.2, 244.3, 254.5, 244.6, 264.6, 274.7, 284.9, 264.5, 252.1, 248.9, 229.3, 209.7, 190.4, 174.5, 174.3, 165.3, 156.4, 147.4, 138.5, 129.5, 120.6, 111.6, 96.8, 99.4, 117.3, 134.8, 136.6, 145.6, 154.5, 163.5, 172.5, 181.4, 190.4, 199.3, 215.2, 234.8, 254.4, 263.3, 275.8, 291.4, 309.4, 329.0, 349.3, 369.5, 377.3, 385.0, 371.5, 363.9, 363.3, 369.7, 382.3, 399.6, 419.3, 424.3, 429.3, 434.3, 439.3, 444.3, 449.3, 454.3, 440.1, 459.3, 464.3, 454.0, 455.9, 469.2, 488.8, 499.6, 510.5, 521.3, 532.1, 543.0, 553.8, 541.7, 534.7, 514.7, 494.7, 474.7, 464.4, 447.7, 427.8, 408.9, 394.8, 375.3, 355.9, 336.4, 317.0, 297.6, 278.1, 261.7, 243.0, 238.3, 251.7, 271.6, 291.0, 310.4, 329.9, 349.3, 368.8, 388.2, 394.4, 408.2, 427.0, 446.9, 463.9, 474.4, 494.4, 514.4, 534.4, 541.1, 552.9, 568.8, 587.6, 607.5, 627.0, 637.9, 641.8, 660.2, 677.1, 677.6, 661.4, 650.6, 662.7, 669.7, 671.0, 666.6, 656.8, 642.4, 650.5, 664.7, 661.1, 642.8, 625.8, 624.9, 616.8, 596.8, 577.3, 566.5, 555.7, 544.8, 534.0, 523.2, 512.4, 516.8, 508.8, 491.5, 486.4, 481.4, 476.4, 471.4, 466.4, 461.4, 456.4, 451.4, 446.4, 461.9, 479.8, 497.7, 509.9, 529.9, 542.3, 560.6, 580.3, 595.5, 610.7, 618.6, 637.9, 653.8, 673.4, 693.0, 712.6, 732.2, 751.8, 771.4, 791.0, 807.9, 827.8, 842.2, 844.9, 834.7, 816.1, 797.0, 785.5, 765.9, 746.3, 726.7, 707.1, 687.5, 667.9, 648.3, 628.9, 613.7, 598.6, 598.7, 587.9, 569.7, 549.9, 535.1, 530.2, 510.2, 492.2, 474.3, 474.9, 468.5, 455.9, 464.8, 473.6, 482.5, 499.9, 519.9, 539.8, 559.7, 577.7, 595.1, 596.8, 581.3, 562.1, 542.2, 522.2, 502.3, 486.8, 466.9, 454.7, 457.4, 448.6, 439.7, 430.8, 410.8, 403.1, 395.3, 432.3, 441.1, 460.3, 479.6, 498.8, 518.1, 537.3, 552.8, 572.5, 591.5, 604.9, 609.5, 604.1, 590.0, 570.8, 551.3, 536.4, 529.8, 510.5, 491.3, 472.0, 452.7, 433.5, 423.5, 410.1, 421.2, 432.4, 443.5, 459.9, 459.7, 443.1, 424.5, 420.2, 409.1, 398.0, 386.8, 368.0, 348.2, 328.2, 309.0, 298.9, 288.7, 278.6, 268.5, 258.3, 263.6, 256.3, 276.1, 292.4, 301.5, 301.5, 292.4, 276.1, 293.9, 277.1, 278.1, 279.1, 292.8, 293.8, 281.5, 261.9, 249.7, 237.4, 225.2, 212.9, 207.2, 188.2, 172.4, 173.6, 190.8, 203.0, 215.3, 227.6, 239.8, 238.8, 251.1, 250.1, 249.1, 248.2, 230.8, 220.0, 200.0, 190.0, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 149.2, 164.6, 183.7, 203.6, 221.2, 233.7, 239.2, 258.8, 278.4, 298.0, 317.7, 331.7, 327.8, 309.4, 292.5, 272.9, 253.3, 233.7, 221.2, 203.6, 183.7, 164.6, 149.2, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0, 256.5, 276.1, 287.0, 305.4, 323.9, 342.3, 360.7, 379.2, 397.6, 415.2, 418.7, 408.6, 412.1, 427.6, 431.2, 434.7, 438.2, 441.8, 445.3, 448.9, 452.4, 437.4, 429.8, 431.1, 441.0, 431.4, 421.7, 403.3, 395.1, 401.4, 419.0, 438.4, 449.4, 446.2, 455.9, 465.6, 485.5, 503.1, 514.7, 517.9, 512.2, 498.6, 480.0, 476.4, 472.9, 469.3, 465.8, 462.3, 458.7, 455.2, 465.3, 461.8, 446.3, 442.7, 455.9, 459.1, 451.3, 435.0, 415.0, 411.7, 394.1, 375.8, 355.8, 337.5, 320.5, 319.7, 335.7, 354.6, 374.6, 392.2, 386.7, 368.3, 349.9, 331.4, 313.0, 294.6, 276.1, 256.5, 240.0, 220.0, 200.0, 180.0, 160.0, 140.0, 130.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 196.5, 216.1, 227.0, 222.6, 229.9, 248.9, 261.2, 262.9, 253.4, 260.7, 268.1, 275.4, 294.6, 307.9, 311.5, 304.2, 288.3, 268.4, 250.4, 239.6, 239.2, 249.3, 242.0, 234.7, 227.4, 208.4, 196.1, 194.4, 203.9, 196.5, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 188.5, 202.9, 221.3, 222.1, 222.8, 223.5, 224.3, 225.0, 225.8, 226.5, 227.3, 228.0, 228.7, 229.5, 222.9, 234.8, 254.8, 265.4, 257.5, 256.7, 256.0, 255.2, 254.5, 253.8, 253.0, 252.3, 251.5, 250.8, 250.0, 249.3, 267.1, 280.4, 287.5, 287.5, 307.5, 317.6, 309.1, 289.4, 275.6, 260.2, 241.3, 221.3, 202.9, 188.5, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 158.6, 175.1, 175.1, 158.6, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 208.5, 222.9, 241.3, 261.3, 280.2, 295.6, 313.7, 331.8, 349.9, 368.0, 386.1, 404.2, 404.8, 412.8, 427.2, 445.8, 465.8, 484.2, 499.4, 514.5, 529.7, 544.8, 560.0, 575.1, 584.4, 604.3, 617.4, 612.2, 593.4, 578.2, 563.1, 548.0, 532.8, 517.7, 502.5, 507.4, 504.6, 494.5, 505.4, 516.3, 532.5, 532.0, 515.2, 496.8, 492.8, 481.9, 471.0, 451.1, 431.9, 416.1, 398.0, 379.9, 361.8, 343.7, 325.6, 307.5, 307.5, 300.4, 314.3, 333.7, 328.2, 342.0, 355.9, 369.8, 388.6, 394.7, 383.5, 380.6, 389.5, 406.8, 424.2, 441.6, 459.0, 476.4, 493.8, 509.5, 528.4, 548.4, 567.4, 580.5, 593.6, 606.7, 619.8, 632.9, 629.3, 611.7, 594.1, 574.2, 565.0, 574.5, 594.4, 607.3, 624.9, 642.6, 661.0, 680.7, 695.8, 715.5, 735.2, 754.8, 768.1, 788.0, 804.0, 807.6, 796.9, 777.6, 759.9, 740.2, 720.6, 700.9, 691.4, 674.1, 654.1, 641.0, 627.9, 614.8, 601.7, 588.6, 597.5, 600.3, 596.5, 586.6, 571.6, 553.2, 553.3, 553.5, 553.6, 571.2, 583.6, 603.3, 623.0, 642.7, 662.5, 682.2, 701.9, 711.0, 727.8, 747.8, 765.4, 783.5, 796.1, 816.1, 828.1, 845.9, 865.6, 882.6, 887.9, 878.8, 860.1, 841.6, 833.2, 815.4, 795.4, 777.2, 773.1, 759.7, 740.6, 721.1, 706.6, 686.9, 667.2, 647.5, 627.8, 608.1, 588.4, 581.9, 568.5, 550.2, 548.6, 547.1, 545.5, 543.9, 542.4, 540.8, 539.3, 548.1, 540.7, 521.8, 504.3, 499.8, 511.3, 512.9, 514.5, 516.0, 499.5, 517.6, 519.2, 520.7, 522.3, 505.5, 494.5, 491.1, 495.9, 508.1, 525.6, 525.5, 525.3, 525.2, 506.7, 491.6, 481.5, 477.4, 479.9, 462.5, 445.1, 427.8, 410.5, 410.4, 393.0, 375.6, 355.7, 340.6, 339.4, 352.9, 355.8, 349.6, 335.7, 321.9, 308.0, 294.1, 280.2, 261.3, 241.3, 222.9, 208.5, 200.0, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 210.4, 227.3, 247.2, 266.0, 280.0, 286.3, 305.8, 325.3, 341.3, 361.3, 378.6, 397.4, 404.3, 420.3, 440.2, 457.6, 476.4, 495.2, 510.1, 529.5, 536.4, 524.8, 504.8, 486.1, 467.3, 460.4, 444.4, 424.5, 407.1, 388.3, 381.5, 365.5, 345.5, 328.1, 319.0, 299.5, 280.0, 266.0, 247.2, 227.3, 210.4, 200.0, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 89.3, 102.2, 121.3, 140.5, 153.4, 173.4, 193.4, 213.4, 233.4, 253.4, 273.4, 293.4, 306.8, 326.2, 344.9, 356.2, 356.2, 344.9, 326.2, 306.8, 293.4, 273.4, 253.4, 233.4, 213.4, 193.4, 173.4, 153.4, 140.5, 121.3, 102.2, 89.3, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0], "pairs": [[9, 25], [10, 24], [11, 23], [12, 22], [13, 21], [39, 370], [40, 369], [41, 368], [42, 367], [43, 366], [44, 365], [45, 363], [46, 362], [47, 328], [52, 326], [53, 325], [54, 324], [56, 323], [57, 322], [58, 321], [61, 88], [62, 87], [63, 86], [66, 85], [67, 84], [68, 83], [69, 82], [70, 81], [71, 80], [72, 79], [73, 78], [95, 281], [96, 280], [97, 279], [104, 206], [105, 205], [106, 204], [107, 203], [108, 202], [109, 201], [110, 200], [111, 199], [113, 198], [114, 197], [118, 194], [119, 193], [120, 192], [121, 191], [122, 190], [123, 189], [124, 188], [126, 160], [127, 159], [128, 158], [129, 157], [134, 151], [135, 150], [136, 149], [137, 148], [138, 147], [139, 146], [140, 145], [166, 173], [167, 172], [179, 186], [180, 185], [207, 253], [208, 252], [209, 251], [212, 250], [214, 244], [215, 243], [216, 242], [219, 241], [220, 240], [221, 239], [222, 238], [223, 237], [224, 236], [225, 235], [226, 234], [256, 278], [257, 277], [258, 276], [259, 275], [260, 271], [261, 270], [262, 269], [263, 268], [283, 304], [284, 303], [285, 302], [286, 301], [287, 300], [288, 299], [306, 317], [307, 316], [308, 315], [309, 314], [334, 360], [336, 359], [337, 358], [338, 357], [342, 355], [343, 354], [344, 353], [345, 352], [346, 351], [373, 403], [374, 402], [375, 401], [376, 400], [383, 394], [384, 393], [385, 392], [386, 391], [441, 537], [442, 536], [443, 535], [444, 533], [445, 532], [446, 531], [447, 530], [448, 529], [449, 528], [452, 526], [453, 525], [454, 524], [455, 523], [456, 522], [457, 521], [458, 520], [459, 503], [460, 502], [463, 499], [464, 498], [465, 497], [466, 496], [467, 495], [468, 494], [469, 493], [470, 492], [474, 485], [475, 484], [476, 483], [508, 519], [511, 518], [512, 517], [555, 596], [556, 595], [557, 594], [558, 593], [559, 592], [560, 591], [564, 590], [565, 589], [569, 585], [570, 584], [571, 583], [572, 582], [607, 662], [608, 661], [609, 660], [610, 659], [611, 658], [612, 657], [615, 642], [616, 641], [617, 640], [618, 639], [619, 638], [620, 637], [621, 636], [622, 635], [623, 634], [624, 633], [625, 632], [626, 631], [646, 651], [677, 688], [678, 687], [679, 686], [680, 685], [701, 939], [702, 938], [703, 937], [704, 936], [705, 935], [706, 934], [707, 933], [713, 763], [714, 762], [715, 761], [716, 760], [717, 759], [718, 758], [719, 757], [725, 742], [726, 741], [727, 740], [728, 739], [729, 738], [730, 737], [731, 736], [745, 754], [746, 753], [747, 752], [765, 928], [766, 927], [768, 926], [769, 925], [770, 924], [771, 923], [774, 922], [775, 921], [776, 917], [777, 916], [778, 915], [779, 913], [780, 912], [781, 911], [782, 910], [786, 825], [787, 824], [788, 823], [789, 822], [790, 821], [791, 820], [792, 801], [793, 800], [794, 799], [804, 817], [805, 816], [806, 815], [807, 814], [831, 905], [832, 904], [833, 903], [834, 902], [836, 872], [837, 871], [838, 870], [839, 869], [840, 868], [841, 867], [842, 866], [846, 861], [847, 860], [850, 859], [851, 858], [875, 896], [876, 895], [877, 894], [878, 893], [879, 891], [880, 890], [881, 889], [882, 888], [959, 1013], [960, 1012], [961, 1011], [962, 1010], [963, 1009], [964, 1008], [965, 1007], [971, 1002], [972, 1001], [973, 1000], [976, 995], [977, 994], [981, 990], [982, 989], [983, 988], [1020, 1051], [1024, 1047], [1025, 1046], [1026, 1045], [1027, 1044], [1028, 1043], [1029, 1042], [1030, 1041], [1031, 1040]], "node_r": 9.5}, "pk": {"name": "H-type pseudoknot", "ss": "(((((((.....[[[[[[.......)))))))............]]]]]]..", "x": [80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 61.36, 45.78, 34.74, 29.28, 29.9, 36.56, 48.61, 64.94, 84.0, 104.0, 123.06, 139.39, 151.44, 158.1, 158.72, 153.26, 142.22, 126.64, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 108.0, 128.0, 148.0, 168.0, 188.0, 208.0, 228.0, 248.0, 268.0, 288.0, 308.0, 328.0, 348.0, 368.0, 388.0, 408.0, 428.0, 448.0, 468.0, 488.0, 508.0], "y": [80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 207.24, 219.79, 236.47, 255.7, 275.7, 294.56, 310.51, 322.07, 328.13, 328.13, 322.07, 310.51, 294.56, 275.7, 255.7, 236.47, 219.79, 207.24, 200.0, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0], "pairs": [[0, 31, "nested"], [1, 30, "nested"], [2, 29, "nested"], [3, 28, "nested"], [4, 27, "nested"], [5, 26, "nested"], [6, 25, "nested"]], "routed": [{"i": 17, "j": 44, "points": [[123.0593356637765, 322.06615240144276], [123.0593356637765, 349.0262763912167], [367.9999999999999, 349.0262763912167], [367.9999999999999, 80.0]]}, {"i": 16, "j": 45, "points": [[104.00000000021426, 328.1276476017761], [104.00000000021426, 366.95022614705056], [387.9999999999999, 366.95022614705056], [387.9999999999999, 80.0]]}, {"i": 15, "j": 46, "points": [[84.00000000021429, 328.1276476018427], [84.00000000021429, 384.03216070703786], [407.9999999999999, 384.03216070703786], [407.9999999999999, 80.0]]}, {"i": 14, "j": 47, "points": [[64.94066433661168, 322.06615240163615], [64.94066433661168, 402.5686512731172], [427.99999999999983, 402.5686512731172], [427.99999999999983, 80.0]]}], "node_r": 10.0, "n_overlaps": 0}, "layouts": {"name": "seven_domains", "ss": "....((((((((.....))))))))...(((((..((((....))))..((((....))))..)))))...(((((..(((((.....)))))..)))))...((((((((((((......))))))))))))...((((..(((....)))..(((....)))..(((....)))..))))...(((((....)))))...((((....((((((.....))))))....))))......", "node_r": 10.0, "pairs": [[4, 24], [5, 23], [6, 22], [7, 21], [8, 20], [9, 19], [10, 18], [11, 17], [28, 67], [29, 66], [30, 65], [31, 64], [32, 63], [35, 46], [36, 45], [37, 44], [38, 43], [49, 60], [50, 59], [51, 58], [52, 57], [71, 99], [72, 98], [73, 97], [74, 96], [75, 95], [78, 92], [79, 91], [80, 90], [81, 89], [82, 88], [103, 132], [104, 131], [105, 130], [106, 129], [107, 128], [108, 127], [109, 126], [110, 125], [111, 124], [112, 123], [113, 122], [114, 121], [136, 181], [137, 180], [138, 179], [139, 178], [142, 151], [143, 150], [144, 149], [154, 163], [155, 162], [156, 161], [166, 175], [167, 174], [168, 173], [185, 198], [186, 197], [187, 196], [188, 195], [189, 194], [202, 234], [203, 233], [204, 232], [205, 231], [210, 226], [211, 225], [212, 224], [213, 223], [214, 222], [215, 221]], "variants": {"line": {"x": [80.0, 100.0, 120.0, 140.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 160.0, 149.74, 155.75, 174.0, 192.25, 198.26, 188.0, 188.0, 188.0, 188.0, 188.0, 188.0, 188.0, 188.0, 228.0, 268.0, 308.0, 348.0, 348.0, 348.0, 348.0, 348.0, 331.19, 321.19, 320.21, 302.89, 285.57, 268.25, 248.48, 239.81, 249.81, 269.76, 282.25, 299.57, 316.89, 334.21, 352.0, 372.0, 389.79, 407.11, 424.43, 441.75, 454.24, 474.19, 484.19, 475.52, 455.75, 438.43, 421.11, 403.79, 402.81, 392.81, 376.0, 376.0, 376.0, 376.0, 376.0, 416.0, 456.0, 496.0, 536.0, 536.0, 536.0, 536.0, 536.0, 522.98, 522.98, 536.0, 536.0, 536.0, 536.0, 536.0, 525.74, 531.75, 550.0, 568.25, 574.26, 564.0, 564.0, 564.0, 564.0, 564.0, 577.02, 577.02, 564.0, 564.0, 564.0, 564.0, 564.0, 584.0, 604.0, 624.0, 644.0, 644.0, 644.0, 644.0, 644.0, 644.0, 644.0, 644.0, 644.0, 644.0, 644.0, 644.0, 631.68, 633.3, 648.0, 668.0, 682.7, 684.32, 672.0, 672.0, 672.0, 672.0, 672.0, 672.0, 672.0, 672.0, 672.0, 672.0, 672.0, 672.0, 712.0, 752.0, 792.0, 832.0, 832.0, 832.0, 832.0, 813.81, 799.67, 791.35, 771.35, 751.35, 732.72, 716.21, 716.21, 732.72, 751.35, 771.35, 791.35, 799.67, 813.81, 832.0, 832.0, 832.0, 824.72, 836.0, 856.0, 867.28, 860.0, 860.0, 860.0, 878.19, 892.33, 900.65, 920.65, 940.65, 959.28, 975.79, 975.79, 959.28, 940.65, 920.65, 900.65, 892.33, 878.19, 860.0, 860.0, 860.0, 860.0, 900.0, 940.0, 980.0, 1020.0, 1020.0, 1020.0, 1020.0, 1020.0, 1012.72, 1024.0, 1044.0, 1055.28, 1048.0, 1048.0, 1048.0, 1048.0, 1048.0, 1068.0, 1088.0, 1108.0, 1128.0, 1128.0, 1128.0, 1128.0, 1111.39, 1101.99, 1101.99, 1111.39, 1128.0, 1128.0, 1128.0, 1128.0, 1128.0, 1128.0, 1117.74, 1123.75, 1142.0, 1160.25, 1166.26, 1156.0, 1156.0, 1156.0, 1156.0, 1156.0, 1156.0, 1172.61, 1182.01, 1182.01, 1172.61, 1156.0, 1156.0, 1156.0, 1156.0, 1176.0, 1196.0, 1216.0, 1236.0, 1256.0, 1276.0], "y": [80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 237.17, 256.25, 264.43, 256.25, 237.17, 220.0, 200.0, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 170.84, 188.16, 208.13, 218.13, 228.13, 238.13, 241.14, 259.17, 276.49, 278.0, 262.38, 252.38, 242.38, 232.38, 241.52, 241.52, 232.38, 242.38, 252.38, 262.38, 278.0, 276.49, 259.17, 241.14, 238.13, 228.13, 218.13, 208.13, 188.16, 170.84, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 175.18, 195.18, 210.36, 230.36, 250.36, 270.36, 290.36, 307.53, 326.61, 334.8, 326.61, 307.53, 290.36, 270.36, 250.36, 230.36, 210.36, 195.18, 175.18, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0, 260.0, 280.0, 300.0, 315.75, 335.69, 349.24, 349.24, 335.69, 315.75, 300.0, 280.0, 260.0, 240.0, 220.0, 200.0, 180.0, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 148.32, 162.46, 180.65, 180.65, 180.65, 173.37, 184.65, 204.65, 215.93, 208.65, 208.65, 208.65, 226.84, 240.98, 249.3, 269.3, 289.3, 307.93, 324.44, 324.44, 307.93, 289.3, 269.3, 249.3, 240.98, 226.84, 208.65, 208.65, 208.65, 215.93, 204.65, 184.65, 173.37, 180.65, 180.65, 180.65, 162.46, 148.32, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 160.0, 178.63, 195.14, 195.14, 178.63, 160.0, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 100.0, 120.0, 140.0, 151.15, 168.8, 188.8, 206.44, 217.59, 237.59, 257.59, 277.59, 297.59, 317.59, 334.76, 353.84, 362.03, 353.84, 334.76, 317.59, 297.59, 277.59, 257.59, 237.59, 217.59, 206.44, 188.8, 168.8, 151.15, 140.0, 120.0, 100.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0, 80.0], "n_overlaps": 0}, "arc": {"x": [-702.23, -701.62, -700.39, -698.55, -692.3, -711.94, -731.58, -751.22, -770.86, -790.5, -810.14, -829.78, -848.58, -866.18, -870.76, -859.28, -839.4, -824.48, -804.84, -785.2, -765.56, -745.93, -726.29, -706.65, -687.01, -675.59, -669.62, -663.06, -540.73, -555.87, -571.0, -586.14, -601.28, -620.47, -640.12, -655.87, -674.76, -693.65, -712.54, -727.73, -747.05, -753.62, -741.73, -721.74, -702.85, -683.96, -665.08, -660.37, -647.3, -628.75, -625.0, -621.25, -617.5, -621.16, -606.98, -587.34, -579.36, -590.0, -593.75, -597.5, -601.25, -586.77, -580.2, -582.98, -567.84, -552.71, -537.57, -522.43, -325.69, -307.14, -288.32, -239.7, -246.14, -252.59, -259.04, -265.49, -282.71, -289.16, -281.73, -288.17, -294.62, -301.07, -307.52, -322.77, -323.23, -308.6, -288.68, -276.84, -281.02, -274.57, -268.12, -261.67, -255.22, -238.0, -231.55, -238.98, -232.54, -226.09, -219.64, -213.19, -162.54, -142.25, -121.84, -71.27, -72.9, -74.53, -76.16, -77.79, -79.43, -81.06, -82.69, -84.32, -85.95, -87.59, -89.22, -102.78, -102.79, -89.25, -69.32, -53.56, -50.32, -61.31, -59.68, -58.05, -56.42, -54.78, -53.15, -51.52, -49.89, -48.25, -46.62, -44.99, -43.36, 7.71, 28.48, 49.23, 304.94, 313.98, 323.02, 332.06, 319.6, 313.37, 314.17, 296.33, 278.49, 258.58, 248.96, 258.0, 277.82, 291.15, 308.99, 326.83, 342.47, 361.48, 381.46, 390.5, 399.54, 401.47, 418.99, 436.84, 439.43, 424.52, 415.48, 406.44, 418.91, 425.13, 424.33, 442.17, 460.01, 479.92, 489.55, 480.51, 460.68, 447.35, 429.51, 411.67, 396.03, 377.03, 357.04, 348.0, 338.96, 329.92, 535.81, 549.0, 561.72, 585.26, 602.14, 619.02, 635.91, 652.79, 664.61, 684.59, 695.32, 687.43, 667.8, 650.92, 634.04, 617.16, 600.28, 620.24, 629.71, 638.64, 667.7, 686.83, 705.96, 725.09, 730.91, 745.06, 764.19, 783.8, 799.31, 818.44, 837.57, 856.7, 875.83, 894.96, 908.4, 928.4, 941.55, 939.04, 922.54, 903.13, 884.0, 864.87, 845.74, 826.61, 807.48, 801.65, 787.52, 768.39, 748.77, 733.26, 714.13, 695.0, 675.87, 693.03, 696.09, 698.55, 700.39, 701.62, 702.23], "y": [-611.92, -591.15, -570.41, -549.71, -503.32, -499.54, -495.76, -491.98, -488.2, -484.42, -480.64, -476.86, -483.69, -474.19, -454.72, -438.34, -436.05, -449.37, -453.15, -456.93, -460.71, -464.49, -468.27, -472.05, -475.83, -430.44, -410.54, -390.82, -173.93, -160.86, -147.78, -134.71, -121.64, -127.28, -123.53, -111.22, -117.8, -124.37, -130.95, -143.94, -138.72, -119.83, -103.75, -104.5, -97.93, -91.35, -84.78, -65.34, -50.2, -42.71, -23.07, -3.42, 16.22, 35.89, 50.0, 46.25, 27.9, 10.97, -8.67, -28.32, -47.96, -61.75, -80.64, -100.45, -113.52, -126.59, -139.66, -152.73, -0.08, 9.28, 18.09, 37.98, 56.91, 75.84, 94.77, 113.71, 123.88, 142.81, 161.38, 180.31, 199.24, 218.17, 237.1, 250.05, 270.05, 283.69, 281.82, 265.69, 246.13, 227.2, 208.27, 189.34, 170.41, 160.23, 141.3, 122.73, 103.8, 84.87, 65.94, 47.01, 60.93, 65.44, 69.35, 76.52, 96.45, 116.38, 136.32, 156.25, 176.18, 196.11, 216.05, 235.98, 255.91, 275.85, 295.78, 310.47, 330.48, 345.18, 346.82, 334.51, 314.77, 298.07, 278.13, 258.2, 238.27, 218.33, 198.4, 178.47, 158.53, 138.6, 118.67, 98.73, 78.8, 79.96, 79.42, 78.27, 10.5, 28.34, 46.18, 64.02, 79.66, 98.67, 118.65, 127.69, 136.73, 138.66, 156.18, 174.02, 176.62, 161.71, 152.67, 143.63, 156.09, 162.32, 161.52, 179.36, 197.2, 217.11, 226.74, 217.7, 197.87, 184.54, 166.7, 148.86, 133.22, 114.21, 94.23, 85.19, 76.15, 74.22, 56.7, 38.86, 36.26, 51.17, 60.21, 69.25, 56.79, 50.56, 51.36, 33.52, 15.68, -2.16, -168.27, -184.32, -200.76, -233.85, -223.12, -212.4, -201.67, -190.95, -174.81, -175.48, -192.36, -210.73, -214.58, -225.3, -236.03, -246.76, -257.48, -292.85, -311.35, -330.11, -404.11, -398.28, -392.45, -386.61, -367.47, -353.33, -347.5, -351.35, -363.99, -358.15, -352.32, -346.49, -340.66, -334.82, -320.0, -320.19, -335.26, -355.1, -366.41, -361.61, -367.44, -373.27, -379.1, -384.94, -390.77, -409.91, -424.04, -429.88, -426.03, -413.4, -419.23, -425.06, -430.89, -508.52, -529.07, -549.71, -570.41, -591.15, -611.92], "n_overlaps": 0}, "circle": {"x": [-80.16, -97.49, -114.53, -131.22, -165.83, -176.69, -187.54, -198.39, -209.25, -220.1, -230.95, -241.8, -242.5, -257.9, -277.67, -288.56, -283.26, -265.32, -254.47, -243.62, -232.76, -221.91, -211.06, -200.21, -189.35, -219.37, -232.4, -244.73, -326.8, -346.8, -366.79, -386.78, -406.78, -417.17, -434.23, -454.16, -463.71, -473.25, -482.8, -485.29, -503.09, -520.66, -522.69, -507.4, -497.86, -488.32, -478.77, -488.37, -488.89, -480.22, -490.67, -501.12, -511.57, -527.51, -526.52, -509.47, -491.22, -487.69, -477.24, -466.8, -456.35, -436.36, -418.78, -407.51, -387.51, -367.52, -347.53, -327.53, -255.74, -244.12, -231.76, -199.13, -210.59, -222.06, -233.53, -245.0, -264.37, -275.83, -273.87, -285.34, -296.81, -308.27, -319.74, -337.99, -344.01, -333.75, -314.1, -298.24, -296.8, -285.33, -273.87, -262.4, -250.93, -231.56, -220.09, -222.05, -210.59, -199.12, -187.65, -176.18, -137.74, -121.2, -104.29, -63.38, -66.41, -69.43, -72.46, -75.49, -78.52, -81.54, -84.57, -87.6, -90.63, -93.65, -96.68, -111.24, -112.66, -100.18, -80.41, -63.83, -59.21, -69.0, -65.98, -62.95, -59.92, -56.89, -53.87, -50.84, -47.81, -44.78, -41.76, -38.73, -35.7, 6.68, 24.67, 42.59, 241.64, 256.95, 272.27, 287.58, 282.26, 283.99, 292.57, 279.71, 266.85, 249.3, 247.32, 262.64, 281.89, 288.3, 301.16, 314.02, 333.3, 353.22, 371.29, 386.61, 401.92, 411.51, 431.4, 444.27, 438.88, 419.93, 404.61, 389.29, 394.62, 392.88, 384.3, 397.16, 410.03, 427.58, 429.56, 414.24, 394.99, 388.58, 375.72, 362.86, 343.58, 323.66, 305.59, 290.27, 274.96, 259.64, 326.97, 325.7, 323.44, 316.96, 336.08, 355.2, 374.32, 393.43, 413.38, 425.85, 419.98, 400.88, 385.21, 366.09, 346.98, 327.86, 308.74, 295.73, 287.57, 278.54, 237.96, 251.88, 265.81, 279.74, 299.42, 318.46, 332.39, 337.92, 333.77, 347.7, 361.62, 375.55, 389.48, 403.41, 422.73, 431.7, 424.3, 405.5, 387.9, 383.31, 369.38, 355.46, 341.53, 327.6, 313.67, 293.99, 274.96, 261.03, 255.49, 259.64, 245.71, 231.79, 217.86, 163.36, 147.51, 131.22, 114.53, 97.49, 80.16], "y": [-564.59, -559.7, -553.87, -547.1, -529.78, -546.58, -563.38, -580.18, -596.98, -613.78, -630.58, -647.38, -667.37, -680.13, -677.1, -660.33, -641.04, -632.18, -615.39, -598.59, -581.79, -564.99, -548.19, -531.39, -514.59, -490.15, -477.72, -464.59, -269.82, -270.35, -270.87, -271.39, -271.91, -289.0, -299.45, -300.95, -318.53, -336.1, -353.68, -373.52, -382.66, -373.11, -353.21, -340.31, -322.74, -305.16, -287.59, -270.04, -250.05, -232.03, -214.97, -197.92, -180.87, -168.79, -148.81, -138.36, -146.56, -166.24, -183.29, -200.35, -217.4, -217.86, -227.4, -243.92, -243.4, -242.88, -242.36, -241.83, -43.05, -29.29, -16.19, 12.83, 29.22, 45.6, 61.99, 78.37, 83.35, 99.73, 119.63, 136.02, 152.41, 168.79, 185.18, 193.36, 212.44, 229.61, 233.37, 221.18, 201.23, 184.85, 168.46, 152.07, 135.69, 130.72, 114.33, 94.43, 78.04, 61.66, 45.27, 28.89, 49.6, 56.73, 62.94, 74.11, 93.88, 113.65, 133.42, 153.19, 172.96, 192.73, 212.5, 232.27, 252.04, 271.81, 291.57, 305.28, 325.23, 340.85, 343.88, 332.71, 313.25, 295.81, 276.04, 256.27, 236.5, 216.73, 196.97, 177.2, 157.43, 137.66, 117.89, 98.12, 78.35, 79.93, 79.07, 77.22, -26.1, -13.24, -0.38, 12.48, 31.76, 51.69, 69.75, 85.07, 100.39, 109.97, 129.87, 142.73, 137.34, 118.39, 103.08, 87.76, 93.09, 91.35, 82.77, 95.63, 108.49, 126.05, 128.03, 112.71, 93.45, 87.05, 74.19, 61.33, 42.05, 22.12, 4.06, -11.26, -26.58, -36.16, -56.06, -68.92, -63.53, -44.58, -29.27, -13.95, -19.28, -17.54, -8.96, -21.82, -34.68, -47.54, -261.46, -279.43, -297.29, -330.01, -335.88, -341.75, -347.63, -353.5, -352.01, -367.64, -386.76, -392.69, -380.26, -374.39, -368.52, -362.64, -356.77, -387.48, -403.53, -419.11, -472.42, -486.77, -501.12, -515.48, -511.91, -518.03, -532.39, -551.59, -571.16, -585.52, -599.87, -614.22, -628.58, -642.93, -648.11, -665.99, -684.57, -691.4, -681.9, -662.43, -648.08, -633.72, -619.37, -605.01, -590.66, -594.22, -588.11, -573.76, -554.54, -534.98, -520.62, -506.27, -491.91, -530.88, -539.43, -547.1, -553.87, -559.7, -564.59], "n_overlaps": 0}, "ring": {"x": [0.0, -22.0, -43.98, -65.93, -87.84, -109.69, -131.46, -153.15, -174.73, -196.19, -217.52, -238.7, -259.71, -280.56, -301.21, -321.65, -341.88, -361.88, -381.62, -401.11, -420.33, -439.26, -457.9, -476.22, -494.21, -511.88, -529.19, -546.15, -562.73, -578.93, -594.74, -610.14, -625.13, -639.69, -653.82, -667.5, -680.74, -693.5, -705.8, -717.62, -728.95, -739.78, -750.11, -759.93, -769.24, -778.02, -786.27, -793.99, -801.17, -807.8, -813.89, -819.42, -824.4, -828.81, -832.66, -835.95, -838.66, -840.81, -842.39, -843.39, -843.82, -843.68, -842.96, -841.67, -839.81, -837.38, -834.38, -830.81, -826.67, -821.98, -816.72, -810.91, -804.55, -797.65, -790.2, -782.21, -773.69, -764.65, -755.09, -745.01, -734.43, -723.34, -711.77, -699.71, -687.18, -674.18, -660.72, -646.81, -632.46, -617.69, -602.49, -586.88, -570.88, -554.48, -537.71, -520.58, -503.09, -485.26, -467.1, -448.62, -429.83, -410.76, -391.4, -371.78, -351.91, -331.79, -311.46, -290.91, -270.16, -249.23, -228.13, -206.87, -185.47, -163.95, -142.32, -120.59, -98.77, -76.89, -54.96, -32.99, -11.0, 11.0, 32.99, 54.96, 76.89, 98.77, 120.59, 142.32, 163.95, 185.47, 206.87, 228.13, 249.23, 270.16, 290.91, 311.46, 331.79, 351.91, 371.78, 391.4, 410.76, 429.83, 448.62, 467.1, 485.26, 503.09, 520.58, 537.71, 554.48, 570.88, 586.88, 602.49, 617.69, 632.46, 646.81, 660.72, 674.18, 687.18, 699.71, 711.77, 723.34, 734.43, 745.01, 755.09, 764.65, 773.69, 782.21, 790.2, 797.65, 804.55, 810.91, 816.72, 821.98, 826.67, 830.81, 834.38, 837.38, 839.81, 841.67, 842.96, 843.68, 843.82, 843.39, 842.39, 840.81, 838.66, 835.95, 832.66, 828.81, 824.4, 819.42, 813.89, 807.8, 801.17, 793.99, 786.27, 778.02, 769.24, 759.93, 750.11, 739.78, 728.95, 717.62, 705.8, 693.5, 680.74, 667.5, 653.82, 639.69, 625.13, 610.14, 594.74, 578.93, 562.73, 546.15, 529.19, 511.88, 494.21, 476.22, 457.9, 439.26, 420.33, 401.11, 381.62, 361.88, 341.88, 321.65, 301.21, 280.56, 259.71, 238.7, 217.52, 196.19, 174.73, 153.15, 131.46, 109.69, 87.84, 65.93, 43.98, 22.0], "y": [843.84, 843.55, 842.69, 841.26, 839.26, 836.68, 833.54, 829.83, 825.55, 820.72, 815.32, 809.38, 802.88, 795.84, 788.25, 780.13, 771.48, 762.31, 752.61, 742.41, 731.7, 720.5, 708.8, 696.62, 683.97, 670.86, 657.28, 643.27, 628.81, 613.93, 598.63, 582.92, 566.82, 550.33, 533.46, 516.24, 498.66, 480.75, 462.51, 443.95, 425.09, 405.94, 386.52, 366.84, 346.9, 326.73, 306.34, 285.74, 264.94, 243.97, 222.83, 201.53, 180.1, 158.55, 136.89, 115.14, 93.31, 71.41, 49.47, 27.5, 5.5, -16.5, -38.49, -60.45, -82.37, -104.23, -126.03, -147.73, -169.34, -190.83, -212.2, -233.42, -254.48, -275.36, -296.06, -316.56, -336.84, -356.9, -376.71, -396.27, -415.55, -434.56, -453.27, -471.67, -489.75, -507.49, -524.9, -541.94, -558.62, -574.92, -590.82, -606.33, -621.42, -636.09, -650.33, -664.13, -677.47, -690.36, -702.77, -714.71, -726.16, -737.12, -747.58, -757.52, -766.96, -775.87, -784.26, -792.11, -799.42, -806.2, -812.42, -818.09, -823.2, -827.76, -831.75, -835.18, -838.04, -840.33, -842.05, -843.19, -843.77, -843.77, -843.19, -842.05, -840.33, -838.04, -835.18, -831.75, -827.76, -823.2, -818.09, -812.42, -806.2, -799.42, -792.11, -784.26, -775.87, -766.96, -757.52, -747.58, -737.12, -726.16, -714.71, -702.77, -690.36, -677.47, -664.13, -650.33, -636.09, -621.42, -606.33, -590.82, -574.92, -558.62, -541.94, -524.9, -507.49, -489.75, -471.67, -453.27, -434.56, -415.55, -396.27, -376.71, -356.9, -336.84, -316.56, -296.06, -275.36, -254.48, -233.42, -212.2, -190.83, -169.34, -147.73, -126.03, -104.23, -82.37, -60.45, -38.49, -16.5, 5.5, 27.5, 49.47, 71.41, 93.31, 115.14, 136.89, 158.55, 180.1, 201.53, 222.83, 243.97, 264.94, 285.74, 306.34, 326.73, 346.9, 366.84, 386.52, 405.94, 425.09, 443.95, 462.51, 480.75, 498.66, 516.24, 533.46, 550.33, 566.82, 582.92, 598.63, 613.93, 628.81, 643.27, 657.28, 670.86, 683.97, 696.62, 708.8, 720.5, 731.7, 742.41, 752.61, 762.31, 771.48, 780.13, 788.25, 795.84, 802.88, 809.38, 815.32, 820.72, 825.55, 829.83, 833.54, 836.68, 839.26, 841.26, 842.69, 843.55], "n_overlaps": 0}, "arcplot": {"x": [0.0, 22.0, 44.0, 66.0, 88.0, 110.0, 132.0, 154.0, 176.0, 198.0, 220.0, 242.0, 264.0, 286.0, 308.0, 330.0, 352.0, 374.0, 396.0, 418.0, 440.0, 462.0, 484.0, 506.0, 528.0, 550.0, 572.0, 594.0, 616.0, 638.0, 660.0, 682.0, 704.0, 726.0, 748.0, 770.0, 792.0, 814.0, 836.0, 858.0, 880.0, 902.0, 924.0, 946.0, 968.0, 990.0, 1012.0, 1034.0, 1056.0, 1078.0, 1100.0, 1122.0, 1144.0, 1166.0, 1188.0, 1210.0, 1232.0, 1254.0, 1276.0, 1298.0, 1320.0, 1342.0, 1364.0, 1386.0, 1408.0, 1430.0, 1452.0, 1474.0, 1496.0, 1518.0, 1540.0, 1562.0, 1584.0, 1606.0, 1628.0, 1650.0, 1672.0, 1694.0, 1716.0, 1738.0, 1760.0, 1782.0, 1804.0, 1826.0, 1848.0, 1870.0, 1892.0, 1914.0, 1936.0, 1958.0, 1980.0, 2002.0, 2024.0, 2046.0, 2068.0, 2090.0, 2112.0, 2134.0, 2156.0, 2178.0, 2200.0, 2222.0, 2244.0, 2266.0, 2288.0, 2310.0, 2332.0, 2354.0, 2376.0, 2398.0, 2420.0, 2442.0, 2464.0, 2486.0, 2508.0, 2530.0, 2552.0, 2574.0, 2596.0, 2618.0, 2640.0, 2662.0, 2684.0, 2706.0, 2728.0, 2750.0, 2772.0, 2794.0, 2816.0, 2838.0, 2860.0, 2882.0, 2904.0, 2926.0, 2948.0, 2970.0, 2992.0, 3014.0, 3036.0, 3058.0, 3080.0, 3102.0, 3124.0, 3146.0, 3168.0, 3190.0, 3212.0, 3234.0, 3256.0, 3278.0, 3300.0, 3322.0, 3344.0, 3366.0, 3388.0, 3410.0, 3432.0, 3454.0, 3476.0, 3498.0, 3520.0, 3542.0, 3564.0, 3586.0, 3608.0, 3630.0, 3652.0, 3674.0, 3696.0, 3718.0, 3740.0, 3762.0, 3784.0, 3806.0, 3828.0, 3850.0, 3872.0, 3894.0, 3916.0, 3938.0, 3960.0, 3982.0, 4004.0, 4026.0, 4048.0, 4070.0, 4092.0, 4114.0, 4136.0, 4158.0, 4180.0, 4202.0, 4224.0, 4246.0, 4268.0, 4290.0, 4312.0, 4334.0, 4356.0, 4378.0, 4400.0, 4422.0, 4444.0, 4466.0, 4488.0, 4510.0, 4532.0, 4554.0, 4576.0, 4598.0, 4620.0, 4642.0, 4664.0, 4686.0, 4708.0, 4730.0, 4752.0, 4774.0, 4796.0, 4818.0, 4840.0, 4862.0, 4884.0, 4906.0, 4928.0, 4950.0, 4972.0, 4994.0, 5016.0, 5038.0, 5060.0, 5082.0, 5104.0, 5126.0, 5148.0, 5170.0, 5192.0, 5214.0, 5236.0, 5258.0, 5280.0], "y": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "n_overlaps": 0}}, "n_domains": 7}};
+
+  function rng(seed){return function(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};}
+  /* ---------------- scenes: engine output, y flipped to screen space ---------------- */
+  function prep(s){
+    var n=s.x.length,pt=new Int32Array(n).fill(-1);
+    var pk=new Set();
+    s.pairs.forEach(function(p){pt[p[0]]=p[1];pt[p[1]]=p[0];if(p[2]&&p[2]!=='nested')pk.add(p[0]);});
+    var routed=(s.routed||[]).map(function(r){return r.points.map(function(q){return [q[0],-q[1]];});});
+    var seq=s.seq||null;
+    if(!seq&&n<400){var r=rng(3),arr=new Array(n).fill(''),P=[['G','C'],['C','G'],['A','U'],['U','A'],['G','U']];
+      var allPairs=s.pairs.map(function(p){return [p[0],p[1]];}).concat((s.routed||[]).map(function(q){return [q.i,q.j];}));
+      allPairs.forEach(function(p){var k=P[Math.floor(r()*P.length)];arr[p[0]]=k[0];arr[p[1]]=k[1];});
+      for(var i=0;i<n;i++)if(!arr[i])arr[i]='ACGU'[Math.floor(r()*4)];seq=arr.join('');}
+    return {n:n,x:Float64Array.from(s.x),y:Float64Array.from(s.y,function(v){return -v;}),pt:pt,pk:pk,routed:routed,seq:seq,ss:s.ss,r:s.node_r,pairs:s.pairs,name:s.name||'tRNA-Phe',nOverlaps:s.n_overlaps||0};
+  }
+  var TR=prep(SCENES.trna),BIG=prep(SCENES.big),PK=SCENES.pk?prep(SCENES.pk):null;
+  if(!PK)document.querySelector('#strip [data-state=pseudoknot]').remove();
+  var LAY_SCENE=SCENES.layouts||null,LAYOUTS={};
+  if(LAY_SCENE)Object.keys(LAY_SCENE.variants).forEach(function(k){var v=LAY_SCENE.variants[k];LAYOUTS[k]=prep({ss:LAY_SCENE.ss,x:v.x,y:v.y,pairs:LAY_SCENE.pairs,node_r:LAY_SCENE.node_r,name:LAY_SCENE.name,n_overlaps:v.n_overlaps});});
+  else document.querySelector('#strip [data-state=layouts]').remove();
+  var LAY_TEXT={line:'Top-level helices hang off a straight exterior loop. The classic shape, and the widest.',
+    arc:'The exterior loop bends over a half circle. About half the width of the line.',
+    circle:'The exterior loop closes into a ring and the helices point outward. Nearly square.',
+    ring:'Every residue sits on one circle and pairs are drawn as chords. Long-range pairs and pseudoknots read at a glance.',
+    arcplot:'Residues on a line, pairs as arches above it. The usual way to compare two structures.'};
+  var ARM={a:26,b:42};                                   // anticodon arm, residues 27–43 (1-based)
+  var JUNCTION=[6,7,8,9,24,25,26,42,43,44,45,46,47,48,64,65];
+  function centroid(S,idx){var x=0,y=0;idx.forEach(function(i){x+=S.x[i];y+=S.y[i];});return [x/idx.length,y/idx.length];}
+  var PIVOT=centroid(TR,JUNCTION);
+
+  var MODES={stylize:{nm:"Stylize",role:"colour and present"},arrange:{nm:"Arrange",role:"move and rotate"},build:{nm:"Build",role:"edit the molecule"}};
+  var BASE={A:"#5cb1ff",U:"#f3b55a",G:"#5ccb84",C:"#f27a92"};
+  var BASE_LIGHT={A:"#2d8fe6",U:"#dd9a2f",G:"#2fae5e",C:"#dd5876"};
+
+  /* ---------------- reactivity overlay (synthetic DMS profile: loops high, stems low, G/U not probed) ---------------- */
+  var REDS=[[255,245,240],[252,187,161],[251,106,74],[203,24,29],[103,0,13]];
+  function ramp(t){t=Math.max(0,Math.min(1,t));var k=t*(REDS.length-1),i=Math.min(REDS.length-2,Math.floor(k)),f=k-i,a=REDS[i],b=REDS[i+1];
+    return 'rgb('+Math.round(a[0]+(b[0]-a[0])*f)+','+Math.round(a[1]+(b[1]-a[1])*f)+','+Math.round(a[2]+(b[2]-a[2])*f)+')';}
+  var DMS=(function(){var r=rng(7),v=new Array(TR.n);for(var i=0;i<TR.n;i++){var b=TR.seq[i];if(b==='G'||b==='U'){v[i]=null;continue;}v[i]=TR.pt[i]>=0?0.03+0.17*r():0.45+0.55*r();}return v;})();
+  function dmsFill(i){var v=DMS[i];return v==null?null:ramp(v);}
+  var PAIR_SEL=[10,24];                                   // the D-stem pair used by the Pair symbol state
+
+  /* ---------------- geometry helpers ---------------- */
+  function rotated(S,i0,i1,pivot,ang){
+    var x=Float64Array.from(S.x),y=Float64Array.from(S.y),s=Math.sin(ang),c=Math.cos(ang);
+    for(var i=i0;i<=i1;i++){var dx=S.x[i]-pivot[0],dy=S.y[i]-pivot[1];x[i]=pivot[0]+dx*c-dy*s;y[i]=pivot[1]+dx*s+dy*c;}
+    return {x:x,y:y};
+  }
+  function diskOverlaps(S,x,y){                           // disk–disk witnesses, the simplest slice of the real checker
+    var bad=new Set(),d=2*S.r*0.98,n=S.n,count=0;
+    for(var i=0;i<n;i++)for(var j=i+2;j<n;j++){var dx=x[i]-x[j],dy=y[i]-y[j];if(dx*dx+dy*dy<d*d){bad.add(i);bad.add(j);count++;}}
+    return {bad:bad,count:count};
+  }
+  function pickCollision(){                                // first rotation of the arm that creates a few real overlaps
+    for(var deg=-45;deg>=-140;deg-=5){var P=rotated(TR,ARM.a,ARM.b,PIVOT,deg*Math.PI/180),o=diskOverlaps(TR,P.x,P.y);if(o.count>=2&&o.count<=9)return {deg:deg,P:P,o:o};}
+    var P2=rotated(TR,ARM.a,ARM.b,PIVOT,-80*Math.PI/180);return {deg:-80,P:P2,o:diskOverlaps(TR,P2.x,P2.y)};
+  }
+  var COLLISION=pickCollision();
+  function pickClean(){for(var deg=30;deg>=8;deg-=2){var P=rotated(TR,ARM.a,ARM.b,PIVOT,deg*Math.PI/180);if(diskOverlaps(TR,P.x,P.y).count===0)return deg;}return 10;}
+  var ROT_DEG=pickClean();
+  function outward(S,x,y,i){
+    var dx,dy;
+    if(S.pt[i]>=0){dx=x[i]-x[S.pt[i]];dy=y[i]-y[S.pt[i]];}
+    else{var sx=0,sy=0,k=0;for(var j=Math.max(0,i-2);j<=Math.min(S.n-1,i+2);j++){sx+=x[j];sy+=y[j];k++;}dx=x[i]-sx/k;dy=y[i]-sy/k;}
+    var L=Math.hypot(dx,dy);
+    if(L<1e-6){var a=Math.max(0,i-1),b=Math.min(S.n-1,i+1);dx=-(y[b]-y[a]);dy=x[b]-x[a];L=Math.hypot(dx,dy)||1;}
+    return [dx/L,dy/L];
+  }
+  function bbox(x,y){var a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;for(var i=0;i<x.length;i++){if(x[i]<a)a=x[i];if(x[i]>b)b=x[i];if(y[i]<c)c=y[i];if(y[i]>d)d=y[i];}return {minx:a,maxx:b,miny:c,maxy:d};}
+  function fitT(x,y,W,H,pad,zoom){
+    var bb=bbox(x,y),s=Math.min((W-2*pad)/(bb.maxx-bb.minx),(H-2*pad)/(bb.maxy-bb.miny))*(zoom||1);
+    return {s:s,ox:W/2-(bb.minx+bb.maxx)/2*s,oy:H/2-(bb.miny+bb.maxy)/2*s,bb:bb};
+  }
+
+  /* ---------------- the painter: one routine for the canvas, the thumbnails and the minimap ---------------- */
+  var canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+  function css(v){return getComputedStyle(app).getPropertyValue(v).trim();}
+  function dark(){return app.dataset.t!=='light';}
+  function fit(cv,self){var r=(self?cv:cv.parentNode).getBoundingClientRect(),dpr=window.devicePixelRatio||1;cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);cv.getContext('2d').setTransform(dpr,0,0,dpr,0,0);return r;}
+
+  function paint(c,S,x,y,T,o){
+    var s=T.s,n=S.n,R=S.r*s*0.84,i,j,px,py,isDark=dark();
+    var X=function(i){return x[i]*s+T.ox;},Y=function(i){return y[i]*s+T.oy;};
+    var bbCol=isDark?'#4a5450':'#a7b0ac',pairCol=isDark?'#6c7873':'#8e9995',ink=css('--ink'),faint=css('--faint'),teal=css('--teal'),red=css('--red');
+    var pal=isDark?BASE:BASE_LIGHT,style=o.style||'classic',W=o.W,H=o.H;
+    var only=o.only||null,vis=function(i){if(only&&!only.has(i))return false;return !(W)||(X(i)>-R-20&&X(i)<W+R+20&&Y(i)>-R-20&&Y(i)<H+R+20);};
+    c.lineCap='round';c.lineJoin='round';
+    /* backbone */
+    if(style==='ribbon'){
+      c.lineWidth=Math.max(1,6*s);
+      for(i=0;i<n-1;i++){if(only&&!(only.has(i)&&only.has(i+1)))continue;c.strokeStyle=S.seq?pal[S.seq[i]]:bbCol;c.beginPath();c.moveTo(X(i),Y(i));c.lineTo(X(i+1),Y(i+1));c.stroke();}
+    } else {
+      c.lineWidth=Math.max(0.6,(style==='letters'?1.2:1.9)*s);c.strokeStyle=bbCol;c.beginPath();
+      for(i=0;i<n;i++){if(only&&!only.has(i)){continue;}(i&&!(only&&!only.has(i-1)))?c.lineTo(X(i),Y(i)):c.moveTo(X(i),Y(i));}c.stroke();
+    }
+    /* pairs: a rung, GU gets a dot; in an arc plot, an arch above the line */
+    c.lineWidth=Math.max(0.6,(o.arcs?1.4:2.6)*s);c.strokeStyle=pairCol;c.beginPath();
+    if(o.arcs){for(i=0;i<n;i++){j=S.pt[i];if(j>i){var acx=(X(i)+X(j))/2,arr=(X(j)-X(i))/2;c.moveTo(X(j),Y(j));c.arc(acx,Y(i),arr,0,Math.PI,true);}}c.stroke();}
+    else{for(i=0;i<n;i++){j=S.pt[i];if(j>i&&vis(i)&&!S.pk.has(i)){c.moveTo(X(i),Y(i));c.lineTo(X(j),Y(j));}}c.stroke();}
+    /* pseudoknot pairs: the engine's routed orthogonal lines */
+    if(S.routed&&S.routed.length){c.save();c.setLineDash([5*s,4*s]);c.lineWidth=Math.max(0.8,2*s);c.strokeStyle=isDark?'#8fa7b8':'#5f7f99';
+      S.routed.forEach(function(pts){c.beginPath();pts.forEach(function(q,k){var px=q[0]*s+T.ox,py=q[1]*s+T.oy;k?c.lineTo(px,py):c.moveTo(px,py);});c.stroke();});c.restore();}
+    if(S.seq&&R>2.5&&!o.arcs){c.fillStyle=isDark?'#0d100f':'#fbfcfc';c.strokeStyle=pairCol;c.lineWidth=Math.max(0.6,1.6*s);
+      for(i=0;i<n;i++){j=S.pt[i];if(j>i){var k=S.seq[i]+S.seq[j];if((k==='GU'||k==='UG')&&vis(i)){var mx=(X(i)+X(j))/2,my=(Y(i)+Y(j))/2;c.beginPath();c.arc(mx,my,Math.max(1.2,2.4*s),0,7);c.fill();c.stroke();}}}}
+    /* halos under the selection and the offenders */
+    if(o.sel&&o.sel.size){c.fillStyle=teal;c.globalAlpha=.16;o.sel.forEach(function(i){c.beginPath();c.arc(X(i),Y(i),R+7*s,0,7);c.fill();});c.globalAlpha=1;}
+    if(o.bad&&o.bad.size){c.fillStyle=red;c.globalAlpha=.22;o.bad.forEach(function(i){c.beginPath();c.arc(X(i),Y(i),R+8*s,0,7);c.fill();});c.globalAlpha=1;}
+    /* ghost of where the slice was */
+    if(o.ghost){c.save();c.setLineDash([3,4]);c.strokeStyle=teal;c.globalAlpha=.28;c.lineWidth=1;
+      for(i=o.ghost.a;i<=o.ghost.b;i++){c.beginPath();c.arc(S.x[i]*s+T.ox,S.y[i]*s+T.oy,R,0,7);c.stroke();}c.restore();}
+    /* disks */
+    var edge=isDark?'rgba(0,0,0,.35)':'rgba(0,0,0,.22)',lod=R<1.8?0:(R<6?1:2);
+    if(style==='classic'||style==='outline'){
+      if(lod>0){
+        c.lineWidth=Math.max(0.5,(style==='outline'?1.6:1.1)*s);
+        for(i=0;i<n;i++){if(!vis(i))continue;px=X(i);py=Y(i);
+          var fo=o.fill?o.fill(i):undefined;
+          c.fillStyle=fo===null?(isDark?'#3a4440':'#d3d9d6'):fo?fo:(style==='outline'?css('--canvas'):(S.seq?pal[S.seq[i]]:(S.pt[i]>=0?(isDark?'#6f8fae':'#4f7399'):(isDark?'#b9a56a':'#b08f3c'))));
+          c.beginPath();c.arc(px,py,R,0,7);c.fill();
+          if(lod>1){c.strokeStyle=style==='outline'?ink:edge;c.stroke();}}
+      }
+    }
+    /* letters */
+    if(S.seq&&(style==='letters'?R>2.4:lod>1&&R>4.5)){
+      c.textAlign='center';c.textBaseline='middle';
+      var fs=style==='letters'?R*1.7:R*1.22;c.font='600 '+fs.toFixed(1)+'px '+css('--sans');
+      for(i=0;i<n;i++){if(!vis(i))continue;
+        c.fillStyle=style==='letters'?pal[S.seq[i]]:(style==='outline'?ink:'#0f1413');
+        if(style==='classic'&&!isDark)c.fillStyle='#ffffff';
+        if(o.fill){var fv=o.fill(i);c.fillStyle=fv===null?faint:(DMS[i]!=null&&DMS[i]>0.55?'#ffffff':'#1a1210');}
+        c.fillText(S.seq[i],X(i),Y(i)+fs*0.04);}
+    }
+    /* rings on top */
+    if(o.sel&&o.sel.size&&lod>0){c.strokeStyle=teal;c.lineWidth=Math.max(1,2*s);o.sel.forEach(function(i){c.beginPath();c.arc(X(i),Y(i),R+2.6*s,0,7);c.stroke();});}
+    if(o.bad&&o.bad.size&&lod>0){c.strokeStyle=red;c.lineWidth=Math.max(1,2.2*s);o.bad.forEach(function(i){c.beginPath();c.arc(X(i),Y(i),R+2.6*s,0,7);c.stroke();});}
+    if(o.selPair){var a=o.selPair[0],b=o.selPair[1];c.strokeStyle=teal;c.lineWidth=Math.max(1,2*s);[a,b].forEach(function(i){c.beginPath();c.arc(X(i),Y(i),R+2.6*s,0,7);c.stroke();});
+      c.lineWidth=Math.max(1,3*s);c.beginPath();c.moveTo(X(a),Y(a));c.lineTo(X(b),Y(b));c.stroke();
+      var mx=(X(a)+X(b))/2,my=(Y(a)+Y(b))/2;c.fillStyle=teal;c.beginPath();c.arc(mx,my,Math.max(2,3.2*s),0,7);c.fill();}
+    /* numbering and the chain ends */
+    if(o.numbers&&lod>1){
+      var every=o.numbers,tick=Math.max(1,1.1*s);c.strokeStyle=faint;c.fillStyle=faint;c.lineWidth=tick;
+      c.font=Math.max(9,R*0.95).toFixed(1)+'px '+css('--mono');c.textAlign='center';c.textBaseline='middle';
+      for(i=0;i<n;i++){if(!((i+1)%every===0||(i===0&&!o.ends)))continue;if(!vis(i))continue;var d=outward(S,x,y,i),ax=X(i)+d[0]*(R+2*s),ay=Y(i)+d[1]*(R+2*s);
+        c.beginPath();c.moveTo(ax,ay);c.lineTo(ax+d[0]*5*s,ay+d[1]*5*s);c.stroke();
+        c.fillText(String(i+1),ax+d[0]*(6*s+R*1.05+2),ay+d[1]*(6*s+R*1.05+2));}
+    }
+    if(o.ends&&lod>1){c.fillStyle=ink;c.font='600 '+Math.max(10,R*1.05).toFixed(1)+'px '+css('--sans');c.textAlign='center';c.textBaseline='middle';
+      [[0,"5′"],[n-1,"3′"]].forEach(function(e){var i=e[0],d=outward(S,x,y,i),ox=X(i)+d[0]*(R*2.3),oy=Y(i)+d[1]*(R*2.3);c.fillText(e[1],ox,oy);});}
+    return lod;
+  }
+
+  /* ---------------- the main canvas, per state ---------------- */
+  function drawDemo(state,mode){
+    var r=fit(canvas),W=r.width,H=r.height,t0=performance.now();ctx.clearRect(0,0,W,H);
+    var S=state==='pseudoknot'?PK:TR,x=S.x,y=S.y,sel=null,bad=null,ghost=null,ang=0,fill=null,selPair=null;
+    if(state==='data')fill=dmsFill;
+    if(state==='pair')selPair=PAIR_SEL;
+    if(state==='rotating'){ang=ROT_DEG*Math.PI/180;var P=rotated(S,ARM.a,ARM.b,PIVOT,ang);x=P.x;y=P.y;ghost=ARM;}
+    if(state==='overlaps'){x=COLLISION.P.x;y=COLLISION.P.y;bad=COLLISION.o.bad;}
+    if(S===TR&&!selPair&&(mode==='arrange'||state==='rotating'||state==='overlaps')){sel=new Set();for(var i=ARM.a;i<=ARM.b;i++)sel.add(i);}
+    var fx=S.x,fy=S.y;
+    if(S.routed.length){var ex=Array.from(S.x),ey=Array.from(S.y);S.routed.forEach(function(pts){pts.forEach(function(q){ex.push(q[0]);ey.push(q[1]);});});fx=ex;fy=ey;}
+    var T=fitT(fx,fy,W,H,S.routed.length?40:64,1);
+    paint(ctx,S,x,y,T,{style:'classic',sel:sel,bad:bad,ghost:ghost,fill:fill,selPair:selPair,numbers:10,ends:true,W:W,H:H});
+    var pop=document.getElementById('pairpop');
+    if(selPair){var mx=(x[selPair[0]]+x[selPair[1]])/2*T.s+T.ox,my=(y[selPair[0]]+y[selPair[1]])/2*T.s+T.oy;pop.style.left=Math.min(W-270,mx+30)+'px';pop.style.top=Math.max(10,my-150)+'px';
+      document.getElementById('pairnm').textContent='Pair '+S.seq[selPair[0]]+(selPair[0]+1)+'·'+S.seq[selPair[1]]+(selPair[1]+1);}
+    var ac=document.getElementById('angle');
+    if(state==='rotating'){
+      var cx=PIVOT[0]*T.s+T.ox,cy=PIVOT[1]*T.s+T.oy,tip=ARM.a+8,rr=Math.hypot(x[tip]*T.s+T.ox-cx,y[tip]*T.s+T.oy-cy),base=Math.atan2(S.y[tip]-PIVOT[1],S.x[tip]-PIVOT[0]);
+      ctx.save();ctx.setLineDash([4,6]);ctx.strokeStyle=css('--teal');ctx.lineWidth=1.2;ctx.globalAlpha=.6;
+      ctx.beginPath();ctx.arc(cx,cy,rr,base-1.05,base+1.05);ctx.stroke();ctx.restore();
+      ctx.strokeStyle=css('--teal');ctx.globalAlpha=.5;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(x[tip]*T.s+T.ox,y[tip]*T.s+T.oy);ctx.stroke();ctx.globalAlpha=1;
+      ctx.fillStyle=css('--teal');ctx.beginPath();ctx.arc(cx,cy,4.5,0,7);ctx.fill();ctx.strokeStyle=css('--canvas');ctx.lineWidth=1.5;ctx.stroke();
+      ac.style.display='block';ac.textContent='+'+ROT_DEG+'°';ac.style.left=(cx+62)+'px';ac.style.top=(cy+26)+'px';
+    } else ac.style.display='none';
+    document.getElementById('perf').textContent='draw '+(performance.now()-t0).toFixed(1)+' ms · '+S.n+' nt';
+  }
+
+  var zoomPct=100,BIG_START=260;
+  function drawBig(){
+    var r=fit(canvas),W=r.width,H=r.height,t0=performance.now();ctx.clearRect(0,0,W,H);
+    var S=BIG,T=fitT(S.x,S.y,W,H,28,zoomPct/100);
+    var lod=paint(ctx,S,S.x,S.y,T,{style:'classic',numbers:100,W:W,H:H});
+    var ms=performance.now()-t0;
+    document.getElementById('perf').textContent='draw '+ms.toFixed(1)+' ms · '+S.n.toLocaleString()+' nt · '+Math.round(zoomPct)+'% · '+(lod===0?'lines only':lod===1?'disks':'disks + numbers');
+    document.getElementById('zpct').textContent=Math.round(zoomPct)+'%';
+    /* minimap: backbone only, viewport box */
+    var mm=document.getElementById('mmc'),mr=fit(mm),mc=mm.getContext('2d');mc.clearRect(0,0,mr.width,mr.height);
+    var MT=fitT(S.x,S.y,mr.width,mr.height,6,1);
+    mc.strokeStyle=dark()?'#5a635f':'#9aa3a0';mc.lineWidth=.8;mc.beginPath();for(var i=0;i<S.n;i++){var px=S.x[i]*MT.s+MT.ox,py=S.y[i]*MT.s+MT.oy;i?mc.lineTo(px,py):mc.moveTo(px,py);}mc.stroke();
+    var box=document.getElementById('mmbox'),vw=W/T.s*MT.s,vh=H/T.s*MT.s;
+    box.style.left=(mr.width/2-vw/2)+'px';box.style.top=(mr.height/2-vh/2)+'px';box.style.width=Math.min(vw,mr.width)+'px';box.style.height=Math.min(vh,mr.height)+'px';
+  }
+
+  /* ---------------- layout options: the same structure, five shapes, fitted to the window ---------------- */
+  function layKey(){var k=app.dataset.layout;return LAYOUTS[k]?k:'circle';}
+  function drawLayouts(){
+    var r=fit(canvas),W=r.width,H=r.height,t0=performance.now();ctx.clearRect(0,0,W,H);
+    var k=layKey(),S=LAYOUTS[k],T;
+    if(k==='arcplot'){var maxc=0;for(var i=0;i<S.n;i++){var j=S.pt[i];if(j>i)maxc=Math.max(maxc,S.x[j]-S.x[i]);}
+      T=fitT(Float64Array.from([S.x[0],S.x[S.n-1]]),Float64Array.from([-maxc/2-S.r,4*S.r]),W,H,28,1);}
+    else T=fitT(S.x,S.y,W,H,28,1);
+    var lod=paint(ctx,S,S.x,S.y,T,{style:'classic',numbers:100,W:W,H:H,arcs:k==='arcplot'});
+    var ms=performance.now()-t0;
+    document.getElementById('perf').textContent='draw '+ms.toFixed(1)+' ms · '+S.n.toLocaleString()+' nt · fit · '+(lod===0?'lines only':lod===1?'disks':'disks + numbers');
+    document.getElementById('zpct').textContent='fit';
+  }
+
+  /* ---------------- look thumbnails: the anticodon arm, four treatments ---------------- */
+  function thumb(cv,style){
+    var r=fit(cv,true),c=cv.getContext('2d'),w=r.width,h=r.height;c.clearRect(0,0,w,h);
+    var idx=[];for(var i=ARM.a;i<=ARM.b;i++)idx.push(i);
+    var sx=Float64Array.from(idx.map(function(i){return TR.x[i];})),sy=Float64Array.from(idx.map(function(i){return TR.y[i];}));
+    var T=fitT(sx,sy,w,h,7,1);
+    paint(c,TR,TR.x,TR.y,T,{style:style,W:w,H:h,only:new Set(idx)});
+  }
+
+  /* ---------------- Leontis–Westhof glyphs: edge = shape (W circle, H square, S triangle), cis filled / trans open ---------------- */
+  function lwGlyph(cv,edge,cis){var r=fit(cv,true),c=cv.getContext('2d'),w=r.width,h=r.height,m=Math.min(w,h)/2-3,cx=w/2,cy=h/2;c.clearRect(0,0,w,h);
+    c.lineWidth=1.6;c.strokeStyle=css('--ink');c.fillStyle=css('--ink');c.beginPath();
+    if(edge==='W')c.arc(cx,cy,m,0,7);else if(edge==='H')c.rect(cx-m,cy-m,2*m,2*m);else{c.moveTo(cx,cy-m);c.lineTo(cx+m,cy+m);c.lineTo(cx-m,cy+m);c.closePath();}
+    cis?c.fill():c.stroke();}
+  function buildLW(){var g=document.getElementById('lwgrid');if(g.childElementCount)return;['WW','WH','WS','HH','HS','SS'].forEach(function(e){[true,false].forEach(function(cis){var d=document.createElement('div');if(e==='WW'&&cis)d.className='on';var cv=document.createElement('canvas');d.appendChild(cv);g.appendChild(d);d.dataset.e=e[0];d.dataset.c=cis?1:0;});});}
+  function paintLW(){document.querySelectorAll('#lwgrid div').forEach(function(d){lwGlyph(d.firstChild,d.dataset.e,d.dataset.c==='1');});}
+  function exportPreview(){var cv=document.getElementById('xprevc'),r=fit(cv,true),c=cv.getContext('2d');c.clearRect(0,0,r.width,r.height);
+    var T=fitT(TR.x,TR.y,r.width,r.height,10,1),wasDark=app.dataset.t;app.dataset.t='light';paint(c,TR,TR.x,TR.y,T,{style:'classic',numbers:10,ends:true,W:r.width,H:r.height});app.dataset.t=wasDark;}
+
+  /* ---------------- dock pages ---------------- */
+  function selline(sub){return '<div class="selline"><span class="d"></span><span><b>Helix 27–43</b></span><span class="s">'+sub+'</span></div>';}
+  function layer(nm,on,open,pv,body){return '<div class="layer'+(on?' on':' off')+(open?' open':'')+'"><div class="h"><span class="dot"></span><span class="nm">'+nm+'</span><span class="pv">'+pv+'</span></div><div class="fb">'+body+'</div></div>';}
+  var DOCK={
+   stylize:function(variant){
+    if(variant==='pair')return ''+
+      '<div class="selline"><span class="d"></span><span><b>Pair '+TR.seq[PAIR_SEL[0]]+(PAIR_SEL[0]+1)+'·'+TR.seq[PAIR_SEL[1]]+(PAIR_SEL[1]+1)+'</b></span><span class="s">D stem · click a rung</span></div>'+
+      '<div class="sec"><h5>Pairs</h5><p class="hint">Click any rung to style that pair. The popover on the canvas offers the quick marks and the Leontis–Westhof set. <b>Apply to</b> widens the change to the helix or to every pair of the same kind.</p></div>'+
+      '<div class="sec"><h5>Defaults for new pairs</h5><div class="ctl"><span class="k">Watson–Crick</span><span class="hint">Line</span></div><div class="ctl"><span class="k">GU wobble</span><span class="hint">Dot</span></div><div class="ctl"><span class="k">Non-canonical</span><span class="hint">Leontis–Westhof</span></div></div>'+
+      '<div class="row"><span class="btn">Export image…</span></div>';
+    var data=variant==='data';
+    return ''+
+    selline(data?'overlay on all 76 nt':'17 nt · Esc clears')+
+    '<div class="sec"><h5>Look</h5><div class="looks">'+[['classic','Classic'],['outline','Outline'],['letters','Letters'],['ribbon','Ribbon']].map(function(k,i){return '<div class="look'+(i===0?' on':'')+'"><canvas data-k="'+k[0]+'"></canvas><div class="nm">'+k[1]+'</div></div>';}).join('')+'</div></div>'+
+    '<div class="sec"><h5>Colour by</h5><div class="segs"><span class="'+(data?'':'on')+'">Base</span><span>Pairing</span><span class="'+(data?'on':'')+'">Data</span></div>'+
+    (data?'<div class="fileline"><span class="f">tRNA_DMS_profile.txt</span><span class="btn">Change…</span></div>'+
+      '<div class="maptbl"><div><b>Residue</b><code>Nucleotide</code><span class="ok">1-based</span></div><div><b>Value</b><code>HQ_profile</code><span class="hint q">76 rows</span></div><div><b>Base</b><code>Sequence</code><span class="ok">✓ matches</span></div></div>'+
+      '<div class="ctl"><span class="k">Range</span><div class="segs" style="width:150px"><span>Auto</span><span class="on">0 – 1</span><span>0 – 2</span></div></div>'+
+      '<div class="ctl"><span class="k">Skip G and U (DMS)</span><span class="tog on"></span></div>'+
+      '<p class="hint q">Columns were detected from the header. The sequence column agrees with the structure, so the numbering is trusted. Missing values stay grey, never zero.</p>':
+    '<div class="row"><span class="hint" style="flex:1">Selection</span><span class="sw" style="background:#e5484d"></span><span class="sw" style="background:#ffd23f"></span><span class="sw" style="background:#5cb1ff"></span><span class="btn" style="flex:none;padding:5px 10px">Clear</span></div>')+'</div>'+
+    '<div class="sec"><h5>Layers</h5><div class="layers">'+
+      layer('Circles',true,!data,'96%','<div class="ctl"><span class="k">Size</span><div class="slider" style="--p:84%"></div><span class="v">96%</span></div><div class="ctl"><span class="k">Edge</span><div class="slider" style="--p:40%"></div><span class="v">1.0</span></div>')+
+      layer('Letters',true,false,'Sans','<div class="ctl"><span class="k">Font</span><div class="segs" style="width:104px"><span class="on">Sans</span><span>Mono</span></div></div><div class="ctl"><span class="k">Size</span><div class="slider" style="--p:60%"></div><span class="v">1.2</span></div>')+
+      layer('Backbone',true,false,'1.9','<div class="ctl"><span class="k">Width</span><div class="slider" style="--p:35%"></div><span class="v">1.9</span></div><div class="ctl"><span class="k">Line</span><div class="segs" style="width:104px"><span class="on">Solid</span><span>Dash</span></div></div>')+
+      layer('Pairs',true,false,'Rung · GU dot','<div class="ctl"><span class="k">Mark</span><div class="segs" style="width:150px"><span class="on">Rung</span><span>LW</span><span>None</span></div></div><div class="ctl"><span class="k">Width</span><div class="slider" style="--p:50%"></div><span class="v">2.6</span></div>')+
+      layer('Numbers',true,false,'every 10','<div class="ctl"><span class="k">Every</span><div class="segs" style="width:150px"><span>5</span><span class="on">10</span><span>20</span></div></div>')+
+    '</div></div>'+
+    '<div class="row"><span class="btn">Export image…</span></div>';},
+   arrange:function(variant){
+    if(variant==='layouts'){var k=layKey(),S=LAYOUTS[k],isDraw=(k==='line'||k==='arc'||k==='circle');
+      var sg=function(opts,on,dis){return '<div class="segs"'+(dis?' style="opacity:.45"':'')+'>'+opts.map(function(o){return '<span'+(o[0]===on?' class="on"':'')+'>'+o[1]+'</span>';}).join('')+'</div>';};
+      return ''+
+      '<div class="selline"><span class="d"'+(isDraw&&S.nOverlaps?' style="background:var(--red)"':'')+'></span><span><b>All '+S.n.toLocaleString()+' nt</b></span><span class="s">'+LAY_SCENE.n_domains+' domains</span></div>'+
+      '<div class="sec"><h5>Layout</h5>'+
+      '<div><div class="lbl">Drawing</div>'+sg([['draw','Standard'],['ring','Circle plot'],['arcplot','Arc plot']],isDraw?'draw':k)+'</div>'+
+      '<div><div class="lbl">Exterior loop</div>'+sg([['line','Line'],['arc','Arc'],['circle','Circle']],isDraw?k:null,!isDraw)+'</div>'+
+      '<p class="hint">'+LAY_TEXT[k]+'</p>'+
+      '<div class="ctl"><span class="k">Node size</span><div class="slider" style="--p:50%"></div><span class="v">100%</span></div>'+
+      '<div class="ctl"><span class="k">Orientation</span><div class="segs" style="width:150px"><span class="on">Auto</span><span>Wide</span><span>Tall</span></div></div>'+
+      '<div class="row"><span class="btn pri">Re-layout</span></div></div>'+
+      '<div class="sec"><h5>Select by</h5><div class="segs"><span>Residue</span><span class="on">Helix</span><span>Motif</span></div></div>'+
+      '<div class="sec"><h5>Rotate and move</h5><p class="hint">Pick a helix to rotate it about its junction. The exterior keeps the shape you chose, and every move is overlap-checked.</p></div>';}
+    if(variant==='pseudoknot')return ''+
+      '<div class="selline"><span class="d"'+(PK.nOverlaps?' style="background:var(--red)"':'')+'></span><span><b>'+(PK.nOverlaps?PK.nOverlaps+' overlaps':'4 crossing pairs routed')+'</b></span><span class="s">pseudoknot tier</span></div>'+
+      '<div class="sec"><h5>Pseudoknot</h5><p class="hint">The nested skeleton is laid out first; the crossing pairs are routed as dashed lines around it. The checker still runs on everything, so a crossing that clips the backbone is reported, never hidden.</p>'+
+      '<div class="row"><span class="btn">Re-route</span><span class="btn">Show overlaps</span></div></div>'+
+      '<div class="sec"><h5>Select by</h5><div class="segs"><span>Residue</span><span class="on">Helix</span><span>Motif</span></div></div>'+
+      '<div class="sec"><h5>Layout</h5><div class="ctl"><span class="k">Node size</span><div class="slider" style="--p:50%"></div><span class="v">100%</span></div><div class="row"><span class="btn">Re-layout</span></div></div>';
+    return ''+
+    selline('pivot at the junction')+
+    '<div class="sec"><h5>Select by</h5><div class="segs"><span>Residue</span><span class="on">Helix</span><span>Motif</span></div></div>'+
+    '<div class="sec"><h5>Rotate and move</h5><p class="hint">Drag the helix to <b>rotate</b> it about the junction. Arrow keys <b>nudge</b> a residue. The loop re-spaces itself as you go.</p>'+
+    '<div class="row"><span class="btn dis">Flip</span><span class="btn">Reset</span></div><p class="hint q">Flip is off for an interior helix: mirroring it always crosses the backbone.</p></div>'+
+    '<div class="sec"><h5>Layout</h5><div class="ctl"><span class="k">Node size</span><div class="slider" style="--p:50%"></div><span class="v">100%</span></div>'+
+    '<div class="ctl"><span class="k">Compact layout</span><span class="tog"></span></div><div class="row"><span class="btn">Re-layout</span></div></div>'+
+    '<div class="fold"><div class="h">History <span class="c">3 versions</span></div><div class="fb"><div class="vlist"><div class="on">after rotating the anticodon arm<span class="t">14:02</span></div><div>compact layout<span class="t">13:51</span></div><div>as drawn<span class="t">13:48</span></div></div><div class="row"><span class="btn">Snapshot</span><span class="btn">Restore</span></div></div></div>';},
+   build:function(){return ''+
+    '<div class="sec"><div><div class="lbl">Sequence</div><textarea class="ss" rows="3" aria-label="Sequence">GCGGAUUUAGCUCAGUUGGGAGAGCGCCAGACUGAAGAUCUGGAGGUCCUGUGUUCGAUCCACAGAAUUCGCACCA</textarea></div>'+
+    '<div><div class="lbl">Structure</div><textarea class="ss" rows="3" aria-label="Dot-bracket">(((((((..((((........)))).((((.........)))).....(((((.......))))))))))))....</textarea></div>'+
+    '<div class="okline"><span class="ok">✓</span>76 nt · balanced · 4 helices · no pseudoknot</div>'+
+    '<div class="row"><span class="btn pri">Draw</span><span class="btn">Open file…</span></div></div>'+
+    '<div class="fold"><div class="h">Edit the molecule <span class="c">next milestone</span></div><div class="fb"><div class="row"><span class="btn dis">Add at 5′</span><span class="btn dis">Add at 3′</span></div><div class="row"><span class="btn dis">Delete region</span><span class="btn dis">Replace…</span></div><div class="row"><span class="btn dis">Add pair</span><span class="btn dis">Remove pair</span></div><p class="hint q">Changes redraw the layout, always overlap-checked. Refolding only happens when you ask.</p></div></div>';}
+  };
+
+  /* ---------------- wiring ---------------- */
+  var loadTimer=null;
+  function status(mode,state){
+    var m=MODES[mode].nm,s='<span class="m">'+m+'</span>';
+    if(state==='landing')return s+'<span>No structure open</span><span class="right">drop a file or paste a structure</span>';
+    if(state==='loading')return s+'<span>Laying out '+BIG.name+' · '+BIG.n.toLocaleString()+' nt</span><span class="right">WASM worker · puzzler</span>';
+    if(state==='large')return s+'<span>'+BIG.name+' · '+BIG.n.toLocaleString()+' nt</span><span class="ok">✓ no overlaps</span><span class="right">puzzler + post-pass · Canvas2D</span>';
+    if(state==='overlaps')return s+'<span>Helix 27–43</span><span class="bad">⚠ '+COLLISION.o.count+' overlaps</span><span class="right">never silent · 76 nt</span>';
+    if(state==='data')return s+'<span>DMS overlay · 76 nt · 44 probed</span><span class="ok">✓ no overlaps</span><span class="right">tRNA_DMS_profile.txt</span>';
+    if(state==='pair')return s+'<span>Pair '+TR.seq[PAIR_SEL[0]]+(PAIR_SEL[0]+1)+'·'+TR.seq[PAIR_SEL[1]]+(PAIR_SEL[1]+1)+'</span><span class="ok">✓ no overlaps</span><span class="right">click a rung · Esc closes</span>';
+    if(state==='export')return s+'<span>Export · SVG · vector</span><span class="right">⌘E</span>';
+    if(state==='pseudoknot')return s+'<span>H-type pseudoknot · '+PK.n+' nt</span><span class="'+(PK.nOverlaps?'bad':'ok')+'">'+(PK.nOverlaps?'⚠ '+PK.nOverlaps+' overlaps':'✓ no overlaps')+'</span><span class="right">pseudoknot tier · routed</span>';
+    if(state==='layouts'){var lk=layKey(),LS=LAYOUTS[lk],ld=(lk==='line'||lk==='arc'||lk==='circle');
+      return s+'<span>'+LS.name+' · '+LS.n.toLocaleString()+' nt</span>'+(ld?'<span class="'+(LS.nOverlaps?'bad':'ok')+'">'+(LS.nOverlaps?'⚠ '+LS.nOverlaps+' overlaps':'✓ no overlaps')+'</span>':'<span>pairs as '+(lk==='ring'?'chords':'arches')+'</span>')+'<span class="right">'+(lk==='line'?'puzzler + post-pass':ld?'exterior curled · post-pass next':'diagram, not a layout')+'</span>';}
+    if(state==='rotating')return s+'<span>Rotating helix 27–43 · +'+ROT_DEG+'°</span><span class="ok">✓ no overlaps</span><span class="right">check 0.02 ms · 76 nt</span>';
+    if(mode==='build')return s+'<span>76 nt · balanced</span><span>● unsaved</span><span class="right">refold: on request</span>';
+    return s+'<span>Helix 27–43</span><span class="ok">✓ no overlaps</span><span class="right">puzzler + post-pass · 76 nt</span>';
+  }
+  function render(){
+    var mode=app.dataset.mode,state=app.dataset.state,m=MODES[mode];
+    app.style.setProperty('--mode','var(--'+mode+')');
+    document.querySelectorAll('#switch .seg').forEach(function(s){s.classList.toggle('on',s.dataset.m===mode);});
+    document.getElementById('dnm').textContent=m.nm;document.getElementById('drole').textContent=m.role;
+    document.getElementById('dock').innerHTML=DOCK[mode](state);
+    document.querySelectorAll('#dock .look canvas').forEach(function(cv){thumb(cv,cv.dataset.k);});
+    document.querySelectorAll('#dock .fold > .h').forEach(function(h){h.addEventListener('click',function(){h.parentNode.classList.toggle('open');});});
+    document.querySelectorAll('#dock .layer > .h').forEach(function(h){h.addEventListener('click',function(){var L=h.parentNode,was=L.classList.contains('open');document.querySelectorAll('#dock .layer').forEach(function(x){x.classList.remove('open');});if(!was)L.classList.add('open');});});
+    document.getElementById('wtitle').textContent=(state==='large'||state==='loading'||state==='layouts')?BIG.name+'.rnadoc.json':(state==='landing'?'rna_draw':state==='pseudoknot'?'H-type_pseudoknot.rnadoc.json':'tRNA-Phe_yeast.rnadoc.json');
+    document.getElementById('landing').classList.toggle('show',state==='landing');
+    document.getElementById('loadcard').classList.toggle('show',state==='loading');
+    document.getElementById('loadh').textContent='Laying out '+BIG.n.toLocaleString()+' nt';
+    document.getElementById('warncard').classList.toggle('show',state==='overlaps');
+    document.getElementById('legend').style.display=state==='data'?'flex':'none';
+    document.getElementById('pairpop').classList.toggle('show',state==='pair');
+    document.getElementById('exportdlg').classList.toggle('show',state==='export');
+    document.getElementById('xwhere').textContent=app.dataset.host==='electron'?'Saves to ~/Documents/rna_draw/ · change in Settings':'Downloads through the browser';
+    if(state==='pair'){buildLW();paintLW();}
+    document.getElementById('warnh').textContent=COLLISION.o.count+' overlaps';
+    document.getElementById('warns').textContent='Residues '+Array.from(COLLISION.o.bad).sort(function(a,b){return a-b;}).slice(0,4).map(function(i){return i+1;}).join(', ')+(COLLISION.o.bad.size>4?'…':'')+' touch after this move. The drawing stays marked until you fix it or undo.';
+    document.getElementById('zs').style.display=state==='large'?'flex':'none';
+    document.getElementById('laygrp').style.display=state==='layouts'?'':'none';
+    if(state==='large'&&app.dataset.prevState!=='large'){zoomPct=BIG_START;document.getElementById('zrange').value=zoomPct;document.getElementById('zval').textContent=zoomPct+'%';}
+    app.dataset.prevState=state;
+    document.getElementById('mm').style.display=state==='large'?'block':'none';
+    canvas.style.visibility=state==='landing'?'hidden':'visible';
+    canvas.style.opacity=state==='loading'?'.22':'1';
+    clearInterval(loadTimer);
+    if(state==='large')drawBig();
+    else if(state==='layouts')drawLayouts();
+    else if(state==='loading'){drawBig();var p=38,t=0.8;loadTimer=setInterval(function(){p=Math.min(96,p+1.1);t+=0.06;document.getElementById('loadbar').style.width=p+'%';document.getElementById('loadt').textContent=t.toFixed(1)+' s';},100);}
+    else {drawDemo(state,mode);document.getElementById('zpct').textContent='100%';if(state==='export')exportPreview();}
+    document.getElementById('status').innerHTML=status(mode,state);
+    if(state==='landing')document.getElementById('perf').textContent='';
+  }
+  function setChips(attr,val){document.querySelectorAll('#strip .chip[data-'+attr+']').forEach(function(c){c.classList.toggle('on',c.dataset[attr]===val);});}
+  document.getElementById('strip').addEventListener('click',function(e){var b=e.target.closest('.chip');if(!b)return;
+    ['host','t','mode','state','layout'].forEach(function(a){if(b.dataset[a]!==undefined){app.dataset[a]=b.dataset[a];setChips(a,b.dataset[a]);}});
+    if(b.dataset.state==='rotating'||b.dataset.state==='overlaps'||b.dataset.state==='pseudoknot'||b.dataset.state==='layouts'){app.dataset.mode='arrange';setChips('mode','arrange');}
+    if(b.dataset.state==='data'||b.dataset.state==='pair'){app.dataset.mode='stylize';setChips('mode','stylize');}
+    render();});
+  document.querySelectorAll('#switch .seg').forEach(function(s){s.addEventListener('click',function(){app.dataset.mode=s.dataset.m;setChips('mode',s.dataset.m);render();});});
+  document.getElementById('themebtn').addEventListener('click',function(){app.dataset.t=app.dataset.t==='dark'?'light':'dark';setChips('t',app.dataset.t);render();});
+  document.getElementById('zrange').addEventListener('input',function(e){zoomPct=+e.target.value;document.getElementById('zval').textContent=zoomPct+'%';drawBig();});
+  document.querySelectorAll('.zb').forEach(function(b){b.addEventListener('click',function(){if(app.dataset.state!=='large')return;var z=b.dataset.z;zoomPct=z==='in'?Math.min(800,zoomPct*1.25):z==='out'?Math.max(50,zoomPct/1.25):100;document.getElementById('zrange').value=zoomPct;document.getElementById('zval').textContent=Math.round(zoomPct)+'%';drawBig();});});
+  document.getElementById('xtr').addEventListener('click',function(){this.classList.toggle('on');document.getElementById('xprev').classList.toggle('tr',this.classList.contains('on'));});
+  var ro;try{ro=new ResizeObserver(function(){render();});ro.observe(document.getElementById('cv'));}catch(e){window.addEventListener('resize',render);}
+  try{if(window.matchMedia('(prefers-color-scheme: light)').matches&&!document.documentElement.dataset.theme){app.dataset.t='light';setChips('t','light');}}catch(e){}
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(render);
+  render();
+})();
+</script>

@@ -1,8 +1,33 @@
-"""Shared test fixtures/helpers for the `rna_draw.layout` test suite."""
+"""Shared test helpers: random structures and the frozen golden fixtures."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import random
+from pathlib import Path
+
+# Frozen Python layout outputs the C++ port is tested against (Phase 2 WP0;
+# `manifest.json` holds each file's sha256).
+GOLDEN_DIR = Path(__file__).parent / "resources" / "golden_port"
+FIXTURE_FILES = (
+    "structures.json",
+    "structure_tree.json",
+    "postpass.json",
+    "pipeline.json",
+    "constructive.json",
+    "pseudoknot.json",
+)
+
+
+def load_fixture(name: str) -> list[dict]:
+    """Rows of one golden fixture file (e.g. `"postpass.json"`), in order."""
+    return json.loads((GOLDEN_DIR / name).read_text())
+
+
+def sha256_file(path: Path) -> str:
+    """Hex sha256 of a file's bytes."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def random_structure(seed: int, n: int) -> str:

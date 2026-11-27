@@ -1,12 +1,12 @@
 """The layered "never draw a silent overlap" gate for loaded/persisted layouts.
 
 Two checks, both reusing the FROZEN checker's own building blocks
-unchanged (`overlap.py`/`geometry.py`/`pseudoknot/validate.py` are never
-edited):
+unchanged (`overlap.py`/`geometry.py` are never edited):
 
 1. `overlap.check_overlaps` -- disks, backbone capsules, pair capsules.
-2. `check_routed_lines` -- every stored PK-A `RoutedLine`, tested with the
-   EXISTING `pseudoknot.validate.polyline_is_clean` (RC2): each segment
+2. `check_routed_lines` -- every stored PK-A `RoutedLine`, tested with
+   `polyline_is_clean` (RC2, below; the frozen checker's exclusion rule
+   and geometry predicates applied to polyline capsules): each segment
    against every base primitive, every other stored line, and its own
    non-adjacent siblings. A hand-rolled line-vs-disk-only check would miss
    line-vs-pair-capsule, line-vs-backbone, line-vs-line, and self-crossing
@@ -16,10 +16,9 @@ edited):
 `never_silent_gate` (RC1) re-validates at the pipeline's own SCALED
 half-widths, `params_at_node_r(OverlapParams(node_r=target_node_r),
 node_r)` -- NOT a fresh default `OverlapParams(node_r=node_r)`. The
-pipeline's adaptive search (`pipeline._largest_clean_node_r`,
-`pseudoknot/engine.py`'s `gate_params = params_at_node_r(params,
-nested_result.node_r)`) can shrink a layout's disk radius below the target
-(e.g. target 10.0 -> stored 8.0, half-widths scaling from 7.5 to 6.0); a
+layout's adaptive radius search (C++ `largest_clean_node_r`) can shrink
+its disk radius below the target (e.g. target 10.0 -> stored 8.0,
+half-widths scaling from 7.5 to 6.0); a
 gate re-checking at the default `OverlapParams(node_r=8.0)` (half-widths
 still 7.5) would see LESS clearance than the pipeline actually validated
 and drew, and would falsely raise on a perfectly clean, shrunk layout.
@@ -27,14 +26,148 @@ and drew, and would falsely raise on a perfectly clean, shrunk layout.
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+
+from rna_draw.geometry import (
+    Capsule,
+    Disk,
+    PrimitiveId,
+    capsule_capsule_overlap,
+    disk_capsule_overlap,
+)
 from rna_draw.layout.base import RoutedLine, params_at_node_r
-from rna_draw.layout.pseudoknot.validate import polyline_capsules, polyline_is_clean
 from rna_draw.overlap import (
     OverlapParams,
     OverlapReport,
+    Primitive,
     build_primitives,
     check_overlaps,
+    is_excluded,
 )
+
+Point = tuple[float, float]
+
+# Synthetic capsule "ends" ids for a polyline's interior vertices, offset
+# well clear of any real nucleotide index (the constructive tier tops out
+# at 4000 nucleotides) and namespaced per line
+# via `line_uid`, so `is_excluded`'s shared-endpoint rule (reused
+# UNCHANGED) correctly treats two consecutive segments of the SAME
+# polyline as "supposed to touch" at their shared joint -- exactly like two
+# backbone capsules sharing a nucleotide.
+_SYNTHETIC_ID_BASE = 1_000_000
+
+
+def polyline_capsules(
+    points: Sequence[Point], i: int, j: int, half_width: float, line_uid: int
+) -> list[Capsule]:
+    """Build one `Capsule` per consecutive pair of a candidate PK-A polyline.
+
+    Args:
+        points: Sampled polyline points; `points[0]` sits at nucleotide
+            `i`'s position and `points[-1]` at nucleotide `j`'s.
+        i: 5' nucleotide index this line connects.
+        j: 3' nucleotide index this line connects.
+        half_width: Capsule half-width (matches the render stroke).
+        line_uid: A value unique across every polyline validated together
+            -- only used to keep synthetic interior-vertex ids from
+            colliding across different lines.
+
+    Returns:
+        `len(points) - 1` capsules; the first carries `i` as one of its
+        `ends`, the last carries `j`, and every interior joint carries a
+        synthetic id shared by its two adjacent segments.
+    """
+    ids = [_vertex_id(k, len(points), i, j, line_uid) for k in range(len(points))]
+    return [
+        Capsule(
+            pid=PrimitiveId("pkline", line_uid * 1000 + k),
+            x0=points[k][0],
+            y0=points[k][1],
+            x1=points[k + 1][0],
+            y1=points[k + 1][1],
+            half_width=half_width,
+            ends=frozenset({ids[k], ids[k + 1]}),
+        )
+        for k in range(len(points) - 1)
+    ]
+
+
+def _vertex_id(k: int, n_points: int, i: int, j: int, line_uid: int) -> int:
+    """The real nucleotide id at a polyline's two endpoints, else synthetic."""
+    if k == 0:
+        return i
+    if k == n_points - 1:
+        return j
+    return -(_SYNTHETIC_ID_BASE + line_uid * 1000 + k)
+
+
+def polyline_is_clean(
+    segments: Sequence[Capsule],
+    base_primitives: Sequence[Primitive],
+    committed_lines: Sequence[Capsule],
+    pair_map: Sequence[int],
+    tol: float,
+) -> bool:
+    """Whether every segment of a candidate polyline clears the layout.
+
+    Tests each segment against every base primitive (disks, backbone and
+    pair capsules of the nested+PK-B layout), every already
+    committed PK-A line's segments, and its own non-adjacent sibling
+    segments (a self-crossing guard) -- via `is_excluded` +
+    `disk_capsule_overlap`/`capsule_capsule_overlap`, unchanged.
+
+    Args:
+        segments: The candidate polyline's own capsules (from
+            `polyline_capsules`).
+        base_primitives: Every disk/backbone-capsule/pair-capsule the
+            layout draws (`overlap.build_primitives`'s output).
+        committed_lines: Segments of every PK-A line already accepted.
+        pair_map: The drawn pair map; only reachable by
+            `is_excluded`'s disk-disk branch, which never fires here since
+            one side of every tested pair is always a `Capsule`, but
+            required by its signature.
+        tol: Tolerance passed to the geometry predicates.
+
+    Returns:
+        True iff no segment overlaps anything beyond `tol`.
+    """
+    others: list[Primitive] = [*base_primitives, *committed_lines]
+    for index, segment in enumerate(segments):
+        siblings = [s for pos, s in enumerate(segments) if pos != index]
+        if not _capsule_is_clean(segment, others, pair_map, tol):
+            return False
+        if not _capsule_is_clean(segment, siblings, pair_map, tol):
+            return False
+    return True
+
+
+def _capsule_is_clean(
+    segment: Capsule, candidates: Iterable[Primitive], pair_map: Sequence[int], tol: float
+) -> bool:
+    """Whether `segment` overlaps none of `candidates` (excluded pairs skipped).
+
+    Args:
+        segment: The capsule to test.
+        candidates: Primitives to test `segment` against.
+        pair_map: Passed through to `is_excluded`; see `polyline_is_clean`.
+        tol: Tolerance passed to the geometry predicates.
+
+    Returns:
+        True iff `segment` overlaps none of `candidates` beyond `tol`.
+    """
+    for other in candidates:
+        if is_excluded(segment, other, pair_map):
+            continue
+        if _overlap_depth(segment, other, tol) is not None:
+            return False
+    return True
+
+
+def _overlap_depth(segment: Capsule, other: Primitive, tol: float) -> float | None:
+    """Dispatch to the right frozen geometry predicate for `other`'s type."""
+    if isinstance(other, Disk):
+        return disk_capsule_overlap(other, segment, tol)
+    return capsule_capsule_overlap(segment, other, tol)
 
 
 class LayoutOverlapError(Exception):
@@ -55,11 +188,11 @@ def check_routed_lines(
 ) -> list[RoutedLine]:
     """Which stored PK-A routed lines fail the full layered validator (RC2).
 
-    Reuses `pseudoknot.validate.polyline_is_clean` -- the SAME validator
-    `pseudoknot/engine.py`'s own `_clean_routed_lines` backstop uses -- so a
-    stored line is tested against every disk/backbone/pair capsule the
-    layout draws, every other stored line, and its own non-adjacent
-    segments (self-crossing), not merely line-vs-disk.
+    Uses `polyline_is_clean` -- the same test the C++ pseudoknot tier's
+    routed-line backstop applies -- so a stored line is tested against
+    every disk/backbone/pair capsule the layout draws, every other stored
+    line, and its own non-adjacent segments (self-crossing), not merely
+    line-vs-disk.
 
     Args:
         x: Nucleotide x-coordinates (UNSHIFTED; translation-invariant).
@@ -134,4 +267,10 @@ def never_silent_gate(
     return report.passed and not dirty, report, dirty
 
 
-__all__ = ["LayoutOverlapError", "check_routed_lines", "never_silent_gate"]
+__all__ = [
+    "LayoutOverlapError",
+    "check_routed_lines",
+    "never_silent_gate",
+    "polyline_capsules",
+    "polyline_is_clean",
+]

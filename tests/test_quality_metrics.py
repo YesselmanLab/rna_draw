@@ -11,8 +11,7 @@ from __future__ import annotations
 from math import isclose
 
 from benchmarks.quality_metrics import compute_readability
-from rna_draw.layout.pipeline import layout_guaranteed
-from rna_draw.render_rna import get_pairmap_from_secstruct
+from rna_draw.layout import layout_guaranteed
 
 NODE_R = 10.0
 
@@ -57,8 +56,7 @@ def test_on_real_pipeline_output():
     # A small hairpin lays out cleanly; its readability index is a real ratio.
     secstruct = "((((....))))"
     result = layout_guaranteed(secstruct)
-    pair_map = get_pairmap_from_secstruct(secstruct)
-    m = compute_readability(result.x, result.y, pair_map, result.node_r)
+    m = compute_readability(result.x, result.y, result.pair_map, result.node_r)
     assert m["n"] == len(secstruct)
     assert m["min_nn_norm"] > 0
     assert m["readability_index"] is None or 0.0 < m["readability_index"] <= 2.0

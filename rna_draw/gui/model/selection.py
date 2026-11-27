@@ -11,9 +11,8 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from rna_draw.layout.structure_tree import Loop, loop_center
-
 from .constants import _NEIGHBOR_MARGIN, MAX_HELIX_ROTATION, _normalize_pi
+from .structure_tree import Loop, loop_center
 
 if TYPE_CHECKING:
     # Typing-only: lets mypy resolve `self: ModelState` on mixin methods

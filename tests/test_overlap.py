@@ -12,9 +12,7 @@ from pathlib import Path
 import pytest
 
 from rna_draw.geometry import Capsule, Disk, PrimitiveId
-from rna_draw.layout.fallback import SafeFallbackEngine
-from rna_draw.layout.pipeline import _production_available
-from rna_draw.layout.production import production_engine
+from rna_draw.layout import layout_guaranteed
 from rna_draw.overlap import (
     OverlapKind,
     OverlapParams,
@@ -30,13 +28,14 @@ from rna_draw.overlap import (
     rescale_coords,
 )
 from rna_draw.overlap import test_pair as _test_pair
+from rna_draw.overlap_native import _native_available
 from rna_draw.render_rna import RNARenderer, get_pairmap_from_secstruct
 from rna_draw.spatial_hash import SpatialHash
 
 HARD_SET_JSON = Path(__file__).parent.parent / "benchmarks" / "hard_set.json"
 WORST_SET_JSON = Path(__file__).parent.parent / "benchmarks" / "worst_set.json"
-requires_production = pytest.mark.skipif(
-    not _production_available(), reason="rna_draw._layout_core not importable"
+requires_native = pytest.mark.skipif(
+    not _native_available(), reason="rna_draw._layout_core not importable"
 )
 
 
@@ -292,56 +291,68 @@ class TestHashEqualsBruteforce:
         assert hashed.num_overlaps > 0
 
 
+def _circle_coords(struct: str) -> tuple[list[float], list[float]]:
+    """`struct`'s nucleotides on a circle (the C++ circle-plot diagram)."""
+    result = layout_guaranteed(struct, diagram="circle_plot")
+    return result.x, result.y
+
+
 class TestHashEqualsBruteforceOnRealStructures:
     """`check_overlaps` (spatial hash) must match `check_overlaps_bruteforce`
-    (the O(n^2) oracle) on real structures, including `SafeFallbackEngine`'s
-    circle layout -- the long-diagonal-chord case that exposed the spatial
-    hash's broad-phase perf bug (a base-pair capsule drawn as a diagonal
-    chord touching ~(length / cell_size) ** 2 cells via one big AABB).
+    (the O(n^2) oracle) on real structures, including a circle layout with
+    every base pair drawn as a chord -- the long-diagonal-chord case that
+    exposed the spatial hash's broad-phase perf bug (a base-pair capsule
+    drawn as a diagonal chord touching ~(length / cell_size) ** 2 cells via
+    one big AABB).
     """
 
     @pytest.mark.parametrize(
         "name", ["bpRNA_CRW_5083.dbn", "bpRNA_SRP_476.dbn", "bpRNA_RFAM_3401.dbn"]
     )
-    def test_safe_fallback_circle_matches_bruteforce(self, name: str) -> None:
+    @requires_native
+    def test_circle_with_chords_matches_bruteforce(self, name: str) -> None:
         struct = _named_structure(HARD_SET_JSON, name)
-        x, y = SafeFallbackEngine().layout(struct)
+        x, y = _circle_coords(struct)
         pair_map = get_pairmap_from_secstruct(struct)
         hashed = check_overlaps(x, y, pair_map)
         brute = check_overlaps_bruteforce(x, y, pair_map)
         assert set(hashed.witnesses) == set(brute.witnesses)
 
-    def test_safe_fallback_circle_matches_bruteforce_on_worst_set_structure(self) -> None:
+    @requires_native
+    def test_circle_with_chords_matches_bruteforce_on_worst_set_structure(self) -> None:
         struct = _named_structure(WORST_SET_JSON, "bpRNA_RFAM_35409.dbn")  # 684nt
-        x, y = SafeFallbackEngine().layout(struct)
+        x, y = _circle_coords(struct)
         pair_map = get_pairmap_from_secstruct(struct)
         hashed = check_overlaps(x, y, pair_map)
         brute = check_overlaps_bruteforce(x, y, pair_map)
         assert set(hashed.witnesses) == set(brute.witnesses)
 
-    @requires_production
-    def test_production_engine_matches_bruteforce_on_worst_set_structure(self) -> None:
+    @requires_native
+    def test_production_layout_matches_bruteforce_on_worst_set_structure(self) -> None:
         struct = _named_structure(WORST_SET_JSON, "bpRNA_RFAM_35409.dbn")  # 684nt
-        x, y = production_engine().layout(struct)
+        result = layout_guaranteed(struct, exterior="line")
+        x, y = result.x, result.y
         pair_map = get_pairmap_from_secstruct(struct)
         hashed = check_overlaps(x, y, pair_map)
         brute = check_overlaps_bruteforce(x, y, pair_map)
         assert set(hashed.witnesses) == set(brute.witnesses)
 
-    def test_1465nt_safe_fallback_circle_layout_is_fast(self) -> None:
-        # This is the exact structure/engine combination that took >115s
-        # (never finished) before the spatial-hash tiling fix: a 1465nt
-        # structure's `SafeFallbackEngine` circle has base-pair capsules
-        # drawn as long diagonal chords. 60s is a generous bound (measured
-        # ~25s after the fix) that still fails loudly on a perf regression.
+    @requires_native
+    def test_1465nt_circle_with_chords_check_is_fast(self) -> None:
+        # This structure's circle layout with base-pair capsules drawn as
+        # long diagonal chords took >115s (never finished) before the
+        # spatial-hash tiling fix (then via the deleted Python circle
+        # fallback's radius search, which ran this check). 60s is a
+        # generous bound that still fails loudly on a perf regression.
         # Correctness (hash == brute-force) at this exact scale is O(n^2)
         # expensive to re-check here; it is covered by the smaller real
         # structures above and the deterministic long-diagonal case in
         # `TestHashEqualsBruteforce`, all exercising the same
         # `insert_segment` tiling path.
         struct = _named_structure(HARD_SET_JSON, "bpRNA_RFAM_37013.dbn")
+        x, y = _circle_coords(struct)
         start = time.perf_counter()
-        SafeFallbackEngine().layout(struct)
+        check_overlaps(x, y, get_pairmap_from_secstruct(struct))
         elapsed = time.perf_counter() - start
         assert elapsed < 60.0
 

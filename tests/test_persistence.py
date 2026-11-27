@@ -23,7 +23,8 @@ from rna_draw.document_render import (
 )
 from rna_draw.document_schema import ColoringIntent, DataIntent
 from rna_draw.draw import RNADrawer
-from rna_draw.layout import RoutedLine, layout_guaranteed
+from rna_draw.layout import LayoutResult, RoutedLine, layout_guaranteed
+from rna_draw.layout.base import params_at_node_r
 from rna_draw.overlap import OverlapParams, check_overlaps
 from rna_draw.style import StylePreset, default_preset
 from rna_draw.validate import LayoutOverlapError, check_routed_lines, never_silent_gate
@@ -38,9 +39,8 @@ PK_SS = "((((....[[[[....))))....]]]]"
 # RC2 (reused `polyline_is_clean`) together on reload.
 PK_SHRINKING_SS = "..<<<...[..(..>>>.]...{...).........}"
 
-# The PK dot-brackets embedded in `test_pseudoknot_engine.py`/
-# `test_pseudoknot_pipeline.py`/`test_pseudoknot_extraction.py`/
-# `test_pseudoknot_proximity.py` -- the plan's B1 corpus.
+# The PK dot-brackets of the former Python pseudoknot unit tests -- the
+# plan's B1 corpus.
 PK_CORPUS = [
     PK_SS,
     "((([[[)))]]]",
@@ -53,28 +53,19 @@ PK_CORPUS = [
 ]
 
 
-class FakeShrinkingEngine:
-    """A `LayoutEngine` whose fixed coords force the adaptive search to
-    shrink `node_r` below the target -- mirrors
-    `test_layout_pipeline.TestAdaptiveRenderRadius`'s fixture.
-    """
-
-    name = "fake_shrink"
-
-    # nt1 sits perpendicular (never near-touches); nt0/nt2 are 18 units
-    # apart -- overlapping at the default node_r=10 (required 20 > 18) but
-    # clean at node_r=9 (required 18 == 18).
-    X = [0.0, 0.0, 18.0]
-    Y = [0.0, 200.0, 0.0]
-
-    def layout(self, secstruct: str) -> tuple[list[float], list[float]]:
-        return list(self.X), list(self.Y)
+# A layout the adaptive search would have shrunk below the 10.0 target:
+# nt1 sits perpendicular (never near-touches); nt0/nt2 are 18 units apart
+# -- overlapping at node_r=10 (required 20 > 18) but clean at node_r=9
+# (required 18 == 18).
+SHRUNK_X = [0.0, 0.0, 18.0]
+SHRUNK_Y = [0.0, 200.0, 0.0]
+SHRUNK_NODE_R = 9.0
 
 
 def _build_document(ss: str, seq: str | None = None) -> Document:
     """Build a `Document` from a real `layout_guaranteed` result."""
     seq = seq or " " * len(ss)
-    result = layout_guaranteed(ss, params=OverlapParams())
+    result = layout_guaranteed(ss)
     source = SourceInputs(ss=ss, seq=seq)
     return document_from_layout(source, result)
 
@@ -200,6 +191,21 @@ class TestNeverSilentOnLoad:
         )
         assert dirty == [line]
 
+    def test_check_routed_lines_flags_a_line_crossing_another(self) -> None:
+        # Both lines clear every disk and backbone capsule; only `second`
+        # crossing the already accepted `first` makes it dirty.
+        first = RoutedLine(
+            i=0, j=1, points=[(0.0, 0.0), (0.0, 100.0), (100.0, 100.0), (100.0, 0.0)]
+        )
+        second = RoutedLine(
+            i=2, j=3, points=[(300.0, 50.0), (50.0, 50.0), (50.0, 150.0), (300.0, 150.0)]
+        )
+        x, y = [0.0, 100.0, 300.0, 300.0], [0.0, 0.0, 50.0, 150.0]
+        params = OverlapParams()
+        assert check_routed_lines(x, y, [-1] * 4, [first], params) == []
+        assert check_routed_lines(x, y, [-1] * 4, [second], params) == []
+        assert check_routed_lines(x, y, [-1] * 4, [first, second], params) == [second]
+
     def test_advisory_cache_override_does_not_win(self, tmp_path: Path) -> None:
         doc = _build_document(NESTED_SS, NESTED_SEQ)
         assert doc.derived.layout is not None
@@ -227,8 +233,19 @@ class TestRC1ScaledParamsRoundTrip:
         assert fig is not None
 
     def test_node_r_shrinking_structure_round_trip_never_raises(self, tmp_path: Path) -> None:
-        result = layout_guaranteed("...", engine=FakeShrinkingEngine(), params=OverlapParams())
-        assert result.node_r < 10.0  # confirms the adaptive search actually shrank it
+        params = params_at_node_r(OverlapParams(), SHRUNK_NODE_R)
+        report = check_overlaps(SHRUNK_X, SHRUNK_Y, [-1, -1, -1], params)
+        assert report.passed
+        assert not check_overlaps(SHRUNK_X, SHRUNK_Y, [-1, -1, -1], OverlapParams()).passed
+        result = LayoutResult(
+            x=list(SHRUNK_X),
+            y=list(SHRUNK_Y),
+            engine_name="production",
+            report=report,
+            flagged=False,
+            node_r=SHRUNK_NODE_R,
+            pair_map=[-1, -1, -1],
+        )
 
         source = SourceInputs(ss="...", seq="AAA")
         doc = document_from_layout(source, result)
@@ -404,7 +421,7 @@ class TestB1CorpusMeasurement:
         target = default_preset().layout_defaults.node_r
         count = 0
         for ss in PK_CORPUS:
-            result = layout_guaranteed(ss, params=OverlapParams(node_r=target))
+            result = layout_guaranteed(ss, node_r=target)
             if not result.report.passed:
                 continue
             _, _, dirty = never_silent_gate(

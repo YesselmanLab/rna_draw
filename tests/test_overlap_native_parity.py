@@ -43,8 +43,8 @@ from pathlib import Path
 import pytest
 
 from benchmarks.hard_gate import CORPUS, parse_dbn
+from rna_draw.layout import layout_guaranteed
 from rna_draw.layout.base import is_pseudoknot_free
-from rna_draw.layout.fallback import SafeFallbackEngine
 from rna_draw.overlap import OverlapKind, OverlapParams, check_overlaps
 from rna_draw.overlap_native import _native_available
 from rna_draw.render_rna import RNARenderer, get_pairmap_from_secstruct
@@ -198,14 +198,12 @@ class TestProductionCorpusParity:
     """Section (a): the real `layout_guaranteed` pipeline at its own node_r."""
 
     def test_layout_guaranteed_on_corpus_sample(self) -> None:
-        from rna_draw.layout.pipeline import layout_guaranteed
-
         structures = _corpus_sample(_SAMPLE_N_PER_BUCKET)
         if not structures:
             pytest.skip("corpus directory not available in this environment")
         for i, secstruct in enumerate(structures):
             result = layout_guaranteed(secstruct)
-            pair_map = result.pair_map or get_pairmap_from_secstruct(secstruct)
+            pair_map = result.pair_map
             params = OverlapParams(
                 node_r=result.node_r,
                 backbone_half_width=0.75 * result.node_r,
@@ -273,21 +271,21 @@ class TestExistingFixturesParity:
     @pytest.mark.parametrize(
         "name", ["bpRNA_CRW_5083.dbn", "bpRNA_SRP_476.dbn", "bpRNA_RFAM_3401.dbn"]
     )
-    def test_safe_fallback_circle_named_structures(self, name: str) -> None:
+    def test_circle_with_chords_named_structures(self, name: str) -> None:
         if not HARD_SET_JSON.exists():
             pytest.skip("benchmarks/hard_set.json not available")
         struct = _named_structure(HARD_SET_JSON, name)
-        x, y = SafeFallbackEngine().layout(struct)
+        result = layout_guaranteed(struct, diagram="circle_plot")
         pair_map = get_pairmap_from_secstruct(struct)
-        assert_parity(x, y, pair_map, case_name=f"safe_fallback[{name}]")
+        assert_parity(result.x, result.y, pair_map, case_name=f"circle_chords[{name}]")
 
-    def test_safe_fallback_circle_worst_set_684nt(self) -> None:
+    def test_circle_with_chords_worst_set_684nt(self) -> None:
         if not WORST_SET_JSON.exists():
             pytest.skip("benchmarks/worst_set.json not available")
         struct = _named_structure(WORST_SET_JSON, "bpRNA_RFAM_35409.dbn")
-        x, y = SafeFallbackEngine().layout(struct)
+        result = layout_guaranteed(struct, diagram="circle_plot")
         pair_map = get_pairmap_from_secstruct(struct)
-        assert_parity(x, y, pair_map, case_name="safe_fallback_worst_684nt")
+        assert_parity(result.x, result.y, pair_map, case_name="circle_chords_worst_684nt")
 
 
 # ---------------------------------------------------------------------

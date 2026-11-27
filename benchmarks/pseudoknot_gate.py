@@ -1,24 +1,23 @@
-"""Pseudoknot layout gate (M3): the corpus-scale honesty check for
-`rna_draw.layout.pseudoknot.layout_pseudoknot`.
+"""Pseudoknot layout gate (M3): the corpus-scale honesty check for the
+shipped `rna_draw.layout.layout_guaranteed` on pseudoknotted RNA.
 
-Mirrors `benchmarks/hard_gate.py`'s process-per-structure hard-kill
-harness (`hard_gate.py:196`), but selects the PSEUDOKNOTTED corpus subset
-(the complement of `hard_gate.py`'s own `not is_pseudoknot_free` skip) and
-reports M3-specific metrics: clean %, **0 silent overlaps** (the pass/fail
-gate), the % of crossing stems' pairs placed as in-plane PK-B connectors
-vs routed PK-A lines vs left unplaced, mean PK-A polyline length, mean
-crossing-endpoint distance (`pseudoknot.proximity.bias_crossing_proximity`,
-Phase 2b, tries to shrink this pre-placement; measured on the real corpus
-it is a safe no-op -- every LCA-level whole-branch reflection it finds is
-checker-rejected, since a branch's own rung axis is typically ALIGNED with
-its incoming/outgoing exterior neighbor's layout direction, so flipping to
-the mirror side collides with them almost by construction; see
-`rna_draw/layout/pseudoknot/proximity.py`'s module docstring), and
-readability (`benchmarks.quality_metrics.compute_readability`).
+Runs `benchmarks/hard_gate.py`'s process-per-structure hard-kill harness
+(`run_killable`) over the PSEUDOKNOTTED corpus subset (the complement of
+`hard_gate.py`'s own `not is_pseudoknot_free` skip) and reports M3-specific
+metrics: clean %, **0 silent overlaps** (the pass/fail gate), the % of
+crossing stems' pairs placed as in-plane PK-B connectors vs routed PK-A
+lines vs left unplaced, mean PK-A polyline length, mean crossing-endpoint
+distance, and readability (`benchmarks.quality_metrics.compute_readability`).
+
+Each structure runs `layout_guaranteed(exterior="line")`, whose tier 3 is
+the C++ `layout_pseudoknot`; a structure that tier refuses lands on the
+circle fallback and is counted as `fallback`. `--unbounded` lifts every
+wall-clock budget (the deterministic comparison).
 
 Usage (repo root, py3 env):
     python -m benchmarks.pseudoknot_gate select [--limit 400] [--max-length 600]
     python -m benchmarks.pseudoknot_gate run [--workers 10] [--timeout 30]
+        [--unbounded] [--out PATH]
 """
 
 from __future__ import annotations
@@ -31,13 +30,16 @@ from dataclasses import asdict, dataclass
 from math import hypot
 from pathlib import Path
 
-from benchmarks.hard_gate import CORPUS, parse_dbn
+from benchmarks.hard_gate import CORPUS, parse_dbn, run_killable
+from rna_draw.layout import UNBOUNDED, layout_guaranteed
 from rna_draw.layout.base import is_pseudoknot_free
 
 PSEUDOKNOT_SET_JSON = Path(__file__).parent / "pseudoknot_set.json"
 DEFAULT_LIMIT = 400
 DEFAULT_MAX_LENGTH = 600
 PER_STRUCT_TIMEOUT_S = 30
+RESULT_JSON = Path(__file__).parent / "pseudoknot_gate_result.json"
+CLOSER_TO_OPENER = {")": "(", "]": "[", "}": "{", ">": "<"}
 
 
 def select_pseudoknot_set(limit: int, max_length: int) -> None:
@@ -46,9 +48,7 @@ def select_pseudoknot_set(limit: int, max_length: int) -> None:
     Args:
         limit: Stop once this many structures are selected.
         max_length: Skip structures longer than this (keeps a default gate
-            run fast; M3's own `ConstructiveEngine` guard already caps
-            nested-subset length at 4000nt independently, see
-            `pseudoknot.engine._layout_nested`).
+            run fast).
     """
     files = sorted(CORPUS.glob("*.dbn"), key=lambda p: p.name)
     selected: list[dict] = []
@@ -86,6 +86,8 @@ class PkResult:
     mean_crossing_endpoint_distance: float
     readability_index: float | None
     error: str
+    engine_name: str = "pseudoknot"
+    seconds: float = 0.0
 
 
 def _mean(values: list[float]) -> float:
@@ -96,106 +98,103 @@ def _polyline_length(points: list[tuple[float, float]]) -> float:
     return sum(hypot(x1 - x0, y1 - y0) for (x0, y0), (x1, y1) in zip(points, points[1:]))
 
 
-def _measure_one(name: str, struct: str) -> PkResult:
-    """Lay `struct` out via `layout_pseudoknot` and compute the gate metrics."""
+def _bracket_pair_count(struct: str) -> int:
+    """Count the base pairs `struct` writes, over every bracket type."""
+    depth = dict.fromkeys(CLOSER_TO_OPENER.values(), 0)
+    pairs = 0
+    for char in struct:
+        if char in depth:
+            depth[char] += 1
+        elif char in CLOSER_TO_OPENER and depth[CLOSER_TO_OPENER[char]] > 0:
+            depth[CLOSER_TO_OPENER[char]] -= 1
+            pairs += 1
+    return pairs
+
+
+def _measure_one(name: str, struct: str, unbounded: bool = False) -> PkResult:
+    """Lay `struct` out with the entry and compute the gate metrics.
+
+    The crossing stems' pairs are every written pair minus the retained
+    nested ones; `pair_map` holds the retained pairs plus the PK-B
+    connectors, so retained = pair_map pairs - PK-B pairs.
+    """
     from benchmarks.quality_metrics import compute_readability
-    from rna_draw.layout.pseudoknot.engine import layout_pseudoknot
-    from rna_draw.layout.pseudoknot.extraction import max_nested_subset
-    from rna_draw.layout.pseudoknot.parsing import group_stems, parse_all_pairs
-    from rna_draw.overlap import OverlapParams
 
-    n = len(struct)
-    result = layout_pseudoknot(struct, OverlapParams())
+    budgets = UNBOUNDED if unbounded else {}
+    start = time.perf_counter()
+    result = layout_guaranteed(struct, exterior="line", **budgets)
+    seconds = time.perf_counter() - start
 
-    stems = group_stems(parse_all_pairs(struct))
-    _retained, crossing = max_nested_subset(stems)
-    n_crossing_pairs = sum(stem.length for stem in crossing)
+    n_pk_b = len(result.crossing_pairs)
+    n_pair_map_pairs = sum(1 for i, j in enumerate(result.pair_map) if j > i)
+    n_crossing_pairs = _bracket_pair_count(struct) - (n_pair_map_pairs - n_pk_b)
 
-    pk_a_lengths = [_polyline_length(line.points) for line in result.crossing_lines]
+    lines = [(line.i, line.j, line.points) for line in result.crossing_lines]
+    pk_a_lengths = [_polyline_length(points) for _i, _j, points in lines]
+    endpoints = list(result.crossing_pairs) + [(i, j) for i, j, _points in lines]
     endpoint_dists = [
-        hypot(result.x[i] - result.x[j], result.y[i] - result.y[j])
-        for i, j in result.crossing_pairs
-    ] + [
-        hypot(result.x[line.i] - result.x[line.j], result.y[line.i] - result.y[line.j])
-        for line in result.crossing_lines
+        hypot(result.x[i] - result.x[j], result.y[i] - result.y[j]) for i, j in endpoints
     ]
     readability = compute_readability(result.x, result.y, result.pair_map, result.node_r)
 
     return PkResult(
         name=name,
-        length=n,
+        length=len(struct),
         flagged=result.flagged,
         checker_clean=result.report.passed,
         n_crossing_pairs=n_crossing_pairs,
-        n_pk_b=len(result.crossing_pairs),
-        n_pk_a=len(result.crossing_lines),
-        n_unplaced=n_crossing_pairs - len(result.crossing_pairs) - len(result.crossing_lines),
+        n_pk_b=n_pk_b,
+        n_pk_a=len(lines),
+        n_unplaced=n_crossing_pairs - n_pk_b - len(lines),
         mean_pk_a_length=_mean(pk_a_lengths),
         mean_crossing_endpoint_distance=_mean(endpoint_dists),
         readability_index=readability["readability_index"],
         error="",
+        engine_name=result.engine_name,
+        seconds=seconds,
     )
 
 
-def _run_one_in_proc(name: str, struct: str, q: mp.Queue) -> None:
+def _run_one_in_proc(name: str, struct: str, unbounded: bool, q: mp.Queue) -> None:
     """Child-process body: measure one structure, put the result (or an error)."""
     try:
-        q.put(asdict(_measure_one(name, struct)))
+        q.put(asdict(_measure_one(name, struct, unbounded)))
     except Exception as exc:  # never let one bad structure kill the gate
         q.put({"name": name, "length": len(struct), "error": repr(exc)})
 
 
-def run_gate(workers: int, timeout_s: int) -> None:
-    """Measure every structure in `PSEUDOKNOT_SET_JSON` with a hard per-structure kill."""
+def run_gate(
+    workers: int, timeout_s: int, unbounded: bool = False, out: Path = RESULT_JSON
+) -> None:
+    """Measure every structure in `PSEUDOKNOT_SET_JSON` with a hard per-structure kill.
+
+    Args:
+        workers: Maximum concurrent child processes.
+        timeout_s: Wall-clock seconds before a child is killed (an error row).
+        unbounded: Lift every layout wall-clock budget.
+        out: Where the per-structure results are written.
+    """
     items = json.loads(PSEUDOKNOT_SET_JSON.read_text())
-    ctx = mp.get_context("fork")
+    args_list = [(item["name"], item["structure"], unbounded) for item in items]
     results: list[dict] = []
-    active: dict = {}
-    next_i = 0
-
-    while next_i < len(items) or active:
-        while len(active) < workers and next_i < len(items):
-            q = ctx.Queue()
-            item = items[next_i]
-            proc = ctx.Process(target=_run_one_in_proc, args=(item["name"], item["structure"], q))
-            proc.start()
-            active[proc] = (item, q, time.monotonic() + timeout_s)
-            next_i += 1
-
-        for proc in list(active):
-            item, q, deadline = active[proc]
-            finished = not proc.is_alive()
-            timed_out = time.monotonic() > deadline
-            if not finished and not timed_out:
-                continue
-            if finished:
-                proc.join()
-                try:
-                    results.append(q.get_nowait())
-                except Exception:
-                    results.append(_error_result(item, "no result"))
-            else:
-                proc.terminate()
-                proc.join()
-                results.append(_error_result(item, "timeout"))
-            del active[proc]
-            if len(results) % 50 == 0:
-                print(f"  {len(results)}/{len(items)}")
-
-        if active:
-            time.sleep(0.02)
-
-    _report(results)
+    for idx, value, timed_out in run_killable(_run_one_in_proc, args_list, workers, timeout_s):
+        item = items[idx]
+        if value is None:
+            value = {
+                "name": item["name"],
+                "length": len(item["structure"]),
+                "error": "timeout" if timed_out else "no result",
+            }
+        results.append(value)
+        if len(results) % 50 == 0:
+            print(f"  {len(results)}/{len(items)}")
+    _report(results, out)
 
 
-def _error_result(item: dict, reason: str) -> dict:
-    """A placeholder result for a structure that errored/timed out."""
-    return {"name": item["name"], "length": len(item["structure"]), "error": reason}
-
-
-def _report(results: list[dict]) -> None:
+def _report(results: list[dict], out: Path = RESULT_JSON) -> None:
     errors = [r for r in results if r.get("error")]
     ok = [r for r in results if not r.get("error")]
+    fallback = sum(1 for r in ok if r["engine_name"] == "fallback")
     clean_unflagged = sum(1 for r in ok if not r["flagged"])
     silent_overlap = [r for r in ok if not r["flagged"] and not r["checker_clean"]]
 
@@ -209,6 +208,7 @@ def _report(results: list[dict]) -> None:
     clean_pct = f"{100 * clean_unflagged / len(ok):.1f}%" if ok else "n/a"
     print(f"clean (flagged=False): {clean_unflagged}/{len(ok)} ({clean_pct})")
     print(f"SILENT OVERLAPS (flagged=False, checker-dirty): {len(silent_overlap)}  <-- MUST be 0")
+    print(f"circle fallback (engine_name='fallback'): {fallback}")
     if total_pairs:
         pk_b_pct = 100 * total_pk_b / total_pairs
         pk_a_pct = 100 * total_pk_a / total_pairs
@@ -219,7 +219,6 @@ def _report(results: list[dict]) -> None:
         print(f"  unplaced:                 {total_unplaced} ({unplaced_pct:.1f}%)")
     print("=" * 60)
 
-    out = Path(__file__).parent / "pseudoknot_gate_result.json"
     out.write_text(json.dumps(results, indent=0))
     print(f"per-structure results -> {out}")
 
@@ -233,11 +232,13 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("--workers", type=int, default=10)
     r.add_argument("--timeout", type=int, default=PER_STRUCT_TIMEOUT_S)
+    r.add_argument("--unbounded", action="store_true")
+    r.add_argument("--out", type=Path, default=RESULT_JSON)
     args = ap.parse_args()
     if args.cmd == "select":
         select_pseudoknot_set(args.limit, args.max_length)
     else:
-        run_gate(args.workers, args.timeout)
+        run_gate(args.workers, args.timeout, args.unbounded, args.out)
 
 
 if __name__ == "__main__":

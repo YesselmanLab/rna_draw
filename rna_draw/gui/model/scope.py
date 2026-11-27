@@ -21,9 +21,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from rna_draw.layout.structure_tree import Loop
-
 from .selection import Selection
+from .structure_tree import Loop
 
 if TYPE_CHECKING:
     # Typing-only: lets mypy resolve `self: ModelState` on mixin methods

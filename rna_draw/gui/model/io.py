@@ -15,12 +15,9 @@ from typing import TYPE_CHECKING, Any, cast
 
 from rna_draw.document import Document
 from rna_draw.document_render import SourceInputs, document_from_layout, resolve_preset
-from rna_draw.layout import LayoutResult
+from rna_draw.layout import LayoutResult, layout_guaranteed
 from rna_draw.layout.base import empty_report
-from rna_draw.layout.pipeline import layout_guaranteed, resolve_engine
-from rna_draw.layout.structure_tree import build_structure_tree
-from rna_draw.overlap import OverlapParams, check_overlaps
-from rna_draw.render_rna import get_pairmap_from_secstruct
+from rna_draw.overlap import check_overlaps
 
 # Absolute import: the EXTERNAL `rna_draw.style` module, not the local one below.
 from rna_draw.style import StylePreset
@@ -28,6 +25,7 @@ from rna_draw.validate import never_silent_gate
 
 from .basepair import pair_key
 from .constants import _TARGET_NODE_R
+from .structure_tree import build_structure_tree
 from .style import resolved_view
 from .transform import Result
 
@@ -40,6 +38,12 @@ if TYPE_CHECKING:
     # reverse, so both imports stay TYPE_CHECKING-only (no runtime cycle).
     from ._typing import ModelState
     from .core import EditorModel
+
+#: The editor's layout options (`rna_draw.layout.layout_guaranteed`
+#: keywords): a straight exterior, so the opt-in "Compact layout" toggle
+#: (`arrange.LayoutOpsMixin.compact_layout`) is the only curl and turning it
+#: off restraightens the drawing.
+GUI_LAYOUT_OPTIONS: dict[str, str] = {"exterior": "line"}
 
 
 def _load_overlap_note(report, dirty) -> str:
@@ -66,24 +70,24 @@ class DocumentIOMixin:
 
     @classmethod
     def from_ss(
-        cls: type[ModelState], ss: str, seq: str | None = None, engine: str = "auto"
+        cls: type[ModelState],
+        ss: str,
+        seq: str | None = None,
+        layout_options: dict[str, str] | None = None,
     ) -> "EditorModel":
         """Build a model by running the guaranteed layout on a dot-bracket.
 
         Args:
             ss: Dot-bracket secondary structure.
             seq: Optional sequence for per-nt labels; must match ``len(ss)``.
-            engine: Layout-engine selection string for `resolve_engine`.
+            layout_options: `layout_guaranteed` option keywords (`exterior`,
+                `diagram`, `orientation`) overriding `GUI_LAYOUT_OPTIONS`.
 
         Returns:
             A ready-to-edit `EditorModel`.
         """
-        result = layout_guaranteed(
-            ss, engine=resolve_engine(engine), params=OverlapParams(node_r=_TARGET_NODE_R)
-        )
-        pair_map = result.pair_map
-        if pair_map is None:
-            pair_map = get_pairmap_from_secstruct(ss)
+        options = {**GUI_LAYOUT_OPTIONS, **(layout_options or {})}
+        result = layout_guaranteed(ss, node_r=_TARGET_NODE_R, **options)
 
         colors = None
         if seq is not None:
@@ -98,7 +102,7 @@ class DocumentIOMixin:
         model._x = [float(v) for v in result.x]
         model._y = [float(v) for v in result.y]
         model._node_r = float(result.node_r)
-        model._pair_map = [int(v) for v in pair_map]
+        model._pair_map = [int(v) for v in result.pair_map]
         model._ss = ss
         model._seq = seq
         model._colors = colors
@@ -144,7 +148,6 @@ class DocumentIOMixin:
             seq=seq,
             render_type=view.get("render_type", "none"),
             style_preset=self._preset.to_dict(),
-            engine="auto",
         )
         report = (
             check_overlaps(self._x, self._y, self._pair_map, self._scaled_params())
@@ -268,7 +271,11 @@ class DocumentIOMixin:
         self._set_baseline()
         return self._load_note
 
-    def relayout(self: ModelState, preset: StylePreset | None = None) -> Result:
+    def relayout(
+        self: ModelState,
+        preset: StylePreset | None = None,
+        layout_options: dict[str, str] | None = None,
+    ) -> Result:
         """Re-run the guaranteed layout at the preset's geometry, never-silent.
 
         GEOMETRY knobs (node_r) change the checker's gate radius, so a fresh
@@ -277,6 +284,11 @@ class DocumentIOMixin:
         are wholly replaced). Styling (palette/letters/connectors) carries
         over. Requires an `ss` (present for any `from_ss` model).
 
+        Args:
+            preset: Style preset to adopt first; `None` keeps the current one.
+            layout_options: `layout_guaranteed` option keywords overriding
+                `GUI_LAYOUT_OPTIONS` for this layout only.
+
         Returns:
             A `Result` mirroring the fresh layout's checker verdict.
         """
@@ -284,19 +296,13 @@ class DocumentIOMixin:
             self._preset = preset
         if self._ss is None:
             return Result(self._flagged, list(self._overlaps))
+        options = {**GUI_LAYOUT_OPTIONS, **(layout_options or {})}
         node_r = float(self._preset.layout_defaults.node_r)
-        result = layout_guaranteed(
-            self._ss,
-            engine=resolve_engine("auto"),
-            params=OverlapParams(node_r=node_r),
-        )
-        pair_map = result.pair_map
-        if pair_map is None:
-            pair_map = get_pairmap_from_secstruct(self._ss)
+        result = layout_guaranteed(self._ss, node_r=node_r, **options)
         self._x = [float(v) for v in result.x]
         self._y = [float(v) for v in result.y]
         self._node_r = float(result.node_r)
-        self._pair_map = [int(v) for v in pair_map]
+        self._pair_map = [int(v) for v in result.pair_map]
         self._crossing_pairs = list(result.crossing_pairs or [])
         self._crossing_lines = list(result.crossing_lines or [])
         self._tree = build_structure_tree(self._pair_map)

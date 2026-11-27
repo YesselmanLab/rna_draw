@@ -388,7 +388,7 @@ class RNARenderer:
                         )
 
     def draw_routed_lines(self, lines, offset_x, offset_y, color, linewidth=15):
-        """Stroke each PK-A `RoutedLine` polyline (`rna_draw.layout.pseudoknot`).
+        """Stroke each PK-A `RoutedLine` polyline (the pseudoknot tier's routed lines).
 
         Reuses the same `ConnectionPatch` path `draw()` uses for a
         straight pair, one segment per consecutive pair of `line.points`,

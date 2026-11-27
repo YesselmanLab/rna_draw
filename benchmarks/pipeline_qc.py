@@ -18,12 +18,11 @@ Usage (repo root, py3 env):
 
 from __future__ import annotations
 
-import multiprocessing as mp
 import sys
 import time
 from collections import Counter, defaultdict
 
-from benchmarks.hard_gate import CORPUS, parse_dbn
+from benchmarks.hard_gate import CORPUS, parse_dbn, run_killable
 from rna_draw.layout.base import is_pseudoknot_free
 
 _BUCKETS = (
@@ -37,16 +36,15 @@ _TIMEOUT_S = 30
 
 def _classify(secstruct: str) -> tuple[str, int, float]:
     """Child body: run the pipeline; return (tier, num_overlaps_if_leak, seconds)."""
-    from rna_draw.layout.pipeline import layout_guaranteed
+    from rna_draw.layout import layout_guaranteed
     from rna_draw.overlap import OverlapParams, check_overlaps
-    from rna_draw.render_rna import get_pairmap_from_secstruct
 
     t = time.monotonic()
     result = layout_guaranteed(secstruct)
     elapsed = time.monotonic() - t
     leak = 0
     if not result.flagged:
-        pair_map = get_pairmap_from_secstruct(secstruct)
+        pair_map = result.pair_map
         params = OverlapParams(
             node_r=result.node_r,
             backbone_half_width=0.75 * result.node_r,
@@ -91,46 +89,24 @@ def _sample(n_per_bucket: int) -> list[tuple[str, str]]:
 
 def run(n_per_bucket: int, workers: int) -> None:
     items = _sample(n_per_bucket)
-    ctx = mp.get_context("fork")
     by_bucket: dict[str, Counter] = defaultdict(Counter)
     times: dict[str, list[float]] = defaultdict(list)
     leaks = 0
-    active: dict = {}
-    nxt = done = 0
-
-    while nxt < len(items) or active:
-        while len(active) < workers and nxt < len(items):
-            q = ctx.Queue()
-            proc = ctx.Process(target=_run_one, args=(items[nxt][1], q))
-            proc.start()
-            active[proc] = (nxt, q, time.monotonic() + _TIMEOUT_S)
-            nxt += 1
-        for proc in list(active):
-            idx, q, deadline = active[proc]
-            bucket = items[idx][0]
-            if proc.is_alive() and time.monotonic() <= deadline:
-                continue
-            if proc.is_alive():
-                proc.terminate()
-                proc.join()
-                by_bucket[bucket]["timeout"] += 1
-            else:
-                proc.join()
-                try:
-                    tier, leak, secs = q.get_nowait()
-                except Exception:  # noqa: BLE001
-                    tier, leak, secs = "error", -1, 0.0
-                by_bucket[bucket][tier] += 1
-                if leak > 0:
-                    leaks += 1
-                if secs:
-                    times[bucket].append(secs)
-            del active[proc]
-            done += 1
-            if done % 200 == 0:
-                print(f"  {done}/{len(items)}")
-        if active:
-            time.sleep(0.02)
+    args = [(struct,) for _bucket, struct in items]
+    for done, (idx, result, timed_out) in enumerate(
+        run_killable(_run_one, args, workers, _TIMEOUT_S), start=1
+    ):
+        bucket = items[idx][0]
+        if timed_out:
+            by_bucket[bucket]["timeout"] += 1
+        else:
+            tier, leak, secs = result or ("error", -1, 0.0)
+            by_bucket[bucket][tier] += 1
+            leaks += leak > 0
+            if secs:
+                times[bucket].append(secs)
+        if done % 200 == 0:
+            print(f"  {done}/{len(items)}")
 
     _report(by_bucket, times, leaks, len(items))
 

@@ -1,0 +1,473 @@
+<title>Stylize — rethink: ring highlight, unified selection, calmer menu</title>
+<style>
+  :root{
+    --bg:#0d100f;--panel:#151a18;--sunk:#0f1312;--ink:#e8ecea;--muted:#9aa6a1;--faint:#6b756f;
+    --line:#232a27;--canvas:#0a0d0c;--grid:#151c19;
+    --mode:#3aa0ff;                 /* Stylize blue */
+    --teal:#2bd4c2;                 /* selection */
+    --red:#e5484d;                  /* overlap */
+    --mono:"SFMono-Regular",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  @media (prefers-color-scheme:light){
+    :root{--bg:#eef1f0;--panel:#fff;--sunk:#f4f6f5;--ink:#1a1f1d;--muted:#5c6763;--faint:#8a938f;
+      --line:#dfe4e2;--canvas:#fbfcfc;--grid:#e6eae8;--mode:#2076d6;--teal:#0f9d8f;}
+  }
+  :root[data-theme="light"]{--bg:#eef1f0;--panel:#fff;--sunk:#f4f6f5;--ink:#1a1f1d;--muted:#5c6763;--faint:#8a938f;
+    --line:#dfe4e2;--canvas:#fbfcfc;--grid:#e6eae8;--mode:#2076d6;--teal:#0f9d8f;}
+  :root[data-theme="dark"]{--bg:#0d100f;--panel:#151a18;--sunk:#0f1312;--ink:#e8ecea;--muted:#9aa6a1;--faint:#6b756f;
+    --line:#232a27;--canvas:#0a0d0c;--grid:#151c19;--mode:#3aa0ff;--teal:#2bd4c2;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;line-height:1.5}
+  .page{max-width:1120px;margin:0 auto;padding:34px 18px 80px}
+  .eyebrow{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mode);margin:0 0 9px}
+  h1{font-size:27px;margin:0 0 10px;letter-spacing:-.01em;text-wrap:balance}
+  .lede{color:var(--muted);font-size:15.5px;max-width:76ch;margin:0 0 8px}
+  .lede b{color:var(--ink)}
+  h2{font-size:12px;font-family:var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+     margin:42px 0 14px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+  code{font-family:var(--mono);font-size:.86em;background:color-mix(in srgb,var(--mode) 13%,transparent);
+       color:var(--mode);padding:1px 5px;border-radius:5px}
+
+  /* demo controls */
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:20px 0 14px}
+  .seg{display:inline-flex;gap:2px;padding:3px;background:var(--sunk);border:1px solid var(--line);border-radius:9px}
+  .seg button{padding:6px 13px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--muted);
+    border:1.5px solid transparent;background:none;cursor:pointer;font-family:var(--sans)}
+  .seg button.on{color:var(--mode);border-color:color-mix(in srgb,var(--mode) 55%,transparent);
+    background:color-mix(in srgb,var(--mode) 12%,transparent)}
+  .seg.tealseg button.on{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 55%,transparent);
+    background:color-mix(in srgb,var(--teal) 12%,transparent)}
+  .barlab{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint)}
+
+  /* app */
+  .app{border:1px solid var(--line);border-radius:13px;overflow:hidden;background:var(--panel);
+    box-shadow:0 20px 50px -26px rgba(0,0,0,.6);display:grid;grid-template-columns:262px 1fr}
+  .side{border-right:1px solid var(--line);background:var(--panel);max-height:560px;overflow:auto}
+  .shead{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line);
+    position:sticky;top:0;background:var(--panel);z-index:3}
+  .shead .dot{width:9px;height:9px;border-radius:50%;background:var(--mode)}
+  .shead .nm{font-size:13.5px;font-weight:700}
+  .shead .role{font-family:var(--mono);font-size:10px;color:var(--faint);margin-left:auto}
+  .sbody{padding:11px 13px}
+
+  /* pinned + collapsed groups */
+  .grp{margin-bottom:13px}
+  .grp h5{margin:0 0 7px;font-size:9.5px;font-family:var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--faint)}
+  .pin{border:1px solid var(--line);border-radius:10px;padding:10px 11px;margin-bottom:10px;background:var(--sunk)}
+  .pin h5{margin:0 0 8px}
+  .fold{border-top:1px solid var(--line);padding:9px 2px;font-size:12px;color:var(--muted);cursor:pointer;
+    display:flex;align-items:center;gap:7px}
+  .fold::before{content:"▸";color:var(--faint);font-size:10px}
+  .fold:hover{color:var(--ink)}
+  .adv{margin-top:8px;border-top:1px solid var(--line);padding-top:9px;font-size:11px;color:var(--faint)}
+  .adv::before{content:"▸ ";color:var(--mode)}
+
+  .row{display:flex;align-items:center;gap:7px;margin-top:6px}
+  .row .lab{font-size:11.5px;color:var(--muted);flex:1}
+  .mini{display:flex;gap:3px;width:100%}
+  .mini span{flex:1;text-align:center;font-size:11px;color:var(--muted);border:1px solid var(--line);
+    border-radius:6px;padding:5px 0;cursor:pointer}
+  .mini span.on{color:var(--ink);border-color:var(--mode);background:color-mix(in srgb,var(--mode) 15%,transparent)}
+  .tog{width:31px;height:17px;border-radius:99px;background:var(--line);position:relative;flex:none;cursor:pointer}
+  .tog.on{background:var(--mode)}
+  .tog::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff}
+  .tog.on::after{left:auto;right:2px}
+  .sw{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);flex:none}
+  .btn{flex:1;text-align:center;font-size:11.5px;color:var(--ink);border:1px solid var(--line);
+    border-radius:6px;padding:6px 0;cursor:pointer}
+  .btn:hover{border-color:var(--mode)}
+
+  /* contextual selection card */
+  .selcard{border:1.5px solid color-mix(in srgb,var(--teal) 55%,transparent);
+    background:color-mix(in srgb,var(--teal) 9%,transparent);border-radius:10px;padding:10px 11px;margin-bottom:11px}
+  .selcard h5{color:var(--teal);margin:0 0 7px}
+  .crumb{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:9px}
+  .crumb .c{font-size:10.5px;padding:3px 7px;border-radius:6px;border:1px solid var(--line);
+    color:var(--muted);cursor:pointer;background:var(--panel)}
+  .crumb .c.on{color:var(--teal);border-color:color-mix(in srgb,var(--teal) 60%,transparent);
+    background:color-mix(in srgb,var(--teal) 14%,transparent);font-weight:600}
+  .crumb .sep{color:var(--faint);font-size:10px}
+  .empty{font-size:11.5px;color:var(--faint);line-height:1.45}
+
+  /* canvas */
+  .cwrap{padding:12px;background:var(--panel)}
+  .canvas{position:relative;height:536px;border-radius:10px;border:1px solid var(--line);
+    background:radial-gradient(circle at 1px 1px,var(--grid) 1px,transparent 0) var(--canvas);
+    background-size:17px 17px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .canvas svg{max-height:512px;max-width:100%}
+  .chip{position:absolute;top:12px;left:14px;font-family:var(--mono);font-size:10px;letter-spacing:.05em;
+    text-transform:uppercase;color:var(--mode)}
+  .status{position:absolute;bottom:10px;left:14px;right:14px;font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  .nt{cursor:pointer}
+  .rung{cursor:pointer}
+
+  /* before / after */
+  .ba{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px}
+  .col{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .col h4{margin:0 0 4px;font-size:14.5px}
+  .col .tag{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:9px}
+  .col.now .tag{color:var(--red)} .col.new .tag{color:var(--teal)}
+  .col ol{margin:0;padding-left:17px;color:var(--muted);font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+  .col ol li::marker{color:var(--faint)}
+  .col ul{margin:0;padding-left:0;list-style:none;color:var(--muted);font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+  .col ul li b{color:var(--ink)}
+  .pinned{color:var(--teal);font-weight:600}
+
+  .q{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--mode);
+    border-radius:10px;padding:13px 15px;margin-top:11px}
+  .q h4{margin:0 0 4px;font-size:14px}
+  .q p{margin:0;color:var(--muted);font-size:13px}
+  .q .rec{color:var(--mode);font-weight:600}
+  footer{margin-top:44px;color:var(--faint);font-size:11.5px;font-family:var(--mono);
+    border-top:1px solid var(--line);padding-top:14px}
+  @media(max-width:900px){.app{grid-template-columns:1fr}.ba{grid-template-columns:1fr}}
+</style>
+
+<div class="page">
+  <p class="eyebrow">rna_draw · stylize · redesign proposal</p>
+  <h1>Click it, then decide what you meant</h1>
+  <p class="lede">Three changes: a <b>ring highlight</b> so you can still see what you're editing; <b>one unified
+  selection</b> (no more pre-declaring Residue/Helix/Motif) with the scope adjusted <i>after</i> the click; and a
+  <b>calmer menu</b> — the few things you always touch pinned at the top, everything else folded away.</p>
+
+  <div class="bar">
+    <span class="barlab">Render</span>
+    <div class="seg" id="renderSeg">
+      <button data-r="spheres" class="on">Spheres</button>
+      <button data-r="letters">Letters</button>
+    </div>
+    <span class="barlab" style="margin-left:10px">Highlight</span>
+    <div class="seg tealseg" id="hlSeg">
+      <button data-h="ring" class="on">Ring (new)</button>
+      <button data-h="fill">Fill (today)</button>
+    </div>
+    <span class="barlab" style="margin-left:10px">Multi-select</span>
+    <div class="seg tealseg" id="addSeg">
+      <button data-a="0" class="on">Shift-click</button>
+      <button data-a="1">Every click adds</button>
+    </div>
+  </div>
+  <p style="margin:0 0 14px;color:var(--faint);font-size:12.5px">
+    <b style="color:var(--muted)">Try multi-select:</b> hold <b>Shift</b> and click several bases — they all
+    ring up, and the card offers only the verbs that apply to all of them. Shift-click a selected one to drop it
+    out. Or flip the toggle to <b>“Every click adds”</b> to feel the version where you never hold a modifier.
+  </p>
+
+  <div class="app">
+    <div class="side">
+      <div class="shead"><span class="dot"></span><span class="nm">Stylize</span><span class="role">STYLE &amp; PRESENT</span></div>
+      <div class="sbody" id="panel"></div>
+    </div>
+    <div class="cwrap">
+      <div class="canvas">
+        <div class="chip">Stylize</div>
+        <svg id="rna" viewBox="0 0 321 253" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="status" id="status"></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>The menu, before and after</h2>
+  <div class="ba">
+    <div class="col now">
+      <div class="tag">today — 10 flat accordions</div>
+      <h4>Everything, all at once</h4>
+      <ol>
+        <li>Render style</li><li>Nucleotides</li><li>Letters</li><li>Color scheme</li>
+        <li>Base-pair style</li><li>Backbone</li><li>Canvas</li><li>Selection styling</li>
+        <li>Numbering</li><li>Data / SHAPE overlay</li>
+      </ol>
+      <p style="margin:10px 0 0;color:var(--muted);font-size:12.5px">Plus a <b>“Click selects:”</b> dropdown that
+      silently changes what your next click means.</p>
+    </div>
+    <div class="col new">
+      <div class="tag">proposed — 3 pinned + 4 folded</div>
+      <h4>The few things you always touch</h4>
+      <ul>
+        <li><span class="pinned">▪ Selection</span> — appears only when something is selected</li>
+        <li><span class="pinned">▪ Render</span> — Spheres / Letters + show toggles</li>
+        <li><span class="pinned">▪ Color by</span> — None / Base / Paired / Data</li>
+        <li style="margin-top:6px">▸ Nucleotides</li>
+        <li>▸ Base pairs</li>
+        <li>▸ Backbone &amp; numbering</li>
+        <li>▸ Canvas</li>
+        <li>▸ Advanced <span style="color:var(--faint)">(export, clamps, ignore G/U, presets)</span></li>
+      </ul>
+      <p style="margin:10px 0 0;color:var(--muted);font-size:12.5px">“Selection styling” <b>disappears as a section</b> —
+      it becomes the contextual card. The scope dropdown is <b>deleted</b>.</p>
+    </div>
+  </div>
+
+  <h2>What I need you to decide</h2>
+
+  <div class="q">
+    <h4>1. Multi-select — Shift-click, or does every click add? <span style="color:var(--teal)">(both are live above — go try them)</span></h4>
+    <p>Multi-select is real now: hold <b>Shift</b> and click several bases, and they all ring up. Shift-click a
+    selected one to drop it out. <span class="rec">My proposal:</span> a plain click <b>replaces</b>, Shift-click
+    <b>adds</b>, and clicking the same thing again <b>widens</b> (residue → helix → all).</p>
+    <p style="margin-top:7px">Flip the toggle to <b>“Every click adds”</b> to feel your literal version. The cost is
+    real but easy to miss until you hit it: once every click accumulates, the most common correction — <i>“no, I meant
+    that other one”</i> — needs a trip to empty space first, and a stray click on the drawing silently grows your
+    selection instead of moving it. Widening also has nowhere to live, because a second click on the same base means
+    “remove” instead of “widen”. That's why I'd keep plain-click = replace. But it's your tool — try both.</p>
+  </div>
+
+  <div class="q">
+    <h4>2. Contextual card in the panel, or floating by the selection?</h4>
+    <p><span class="rec">My proposal:</span> in the panel, pinned at the top — it's always in the same place, it never
+    covers the drawing, and it has room to grow. The floating popover you liked stays, but shrinks to <b>3 quick chips</b>
+    (color · highlight · clear) right at the selection. Full controls in the panel, fast ones under your cursor.</p>
+  </div>
+
+  <div class="q">
+    <h4>3. A selected pair gets a <i>symbol</i>, not a re-pairing.</h4>
+    <p>Your instinct was right to doubt “change the pairing”. Making or breaking a pair changes the <b>molecule</b> —
+    that's Build. Changing its <b>symbol</b> (<code>−</code> <code>=</code> <code>○</code> / LW) is pure presentation —
+    that's Stylize. So clicking a rung gives you the symbol picker, and nothing else.</p>
+  </div>
+
+  <div class="q">
+    <h4>4. Letters mode needs its own highlight.</h4>
+    <p>With no disk, there's nothing to ring. <span class="rec">My proposal:</span> ring the letter's circular footprint
+    anyway (same geometry, no fill) so the letter's own color still reads. Flip to <b>Letters + Ring</b> above to see it.
+    Overlap becomes an <b>outer red halo</b> rather than a fill, so a residue that is both selected and overlapping shows
+    <i>both</i> — today one hides the other.</p>
+  </div>
+
+  <footer>rna_draw · stylize redesign · click the drawing · nothing here is built yet</footer>
+</div>
+
+<script>
+(function(){
+  var BB="146.7,222.8 146.7,202.8 146.7,182.8 146.7,162.8 128.9,153.8 115.7,138.8 109.3,119.8 110.4,99.9 93.1,89.9 75.8,79.9 58.4,69.9 38.7,66.9 30.0,48.8 40.0,31.5 59.9,30.0 72.4,45.6 89.8,55.6 107.1,65.6 124.4,75.6 141.1,64.6 160.7,60.8 180.4,64.6 197.1,75.6 214.4,65.6 231.7,55.6 249.1,45.6 261.5,30.0 281.5,31.5 291.5,48.8 282.8,66.9 263.1,69.9 245.7,79.9 228.4,89.9 211.1,99.9 212.2,119.8 205.8,138.8 192.6,153.8 174.7,162.8 174.7,182.8 174.7,202.8 174.7,222.8";
+  var PTS=BB.split(" ").map(function(s){var a=s.split(",");return[parseFloat(a[0]),parseFloat(a[1])];});
+  var PAIRS=[[0,40],[1,39],[2,38],[3,37],[7,18],[8,17],[9,16],[10,15],[22,33],[23,32],[24,31],[25,30]];
+  var N=PTS.length;
+
+  // elements
+  var HELIX={A:[0,1,2,3,37,38,39,40], B:[7,8,9,10,15,16,17,18], C:[22,23,24,25,30,31,32,33]};
+  var LOOP ={"L1":[11,12,13,14], "L2":[26,27,28,29], "J":[4,5,6,19,20,21,34,35,36]};
+  var LOOPNAME={L1:"Hairpin L1", L2:"Hairpin L2", J:"Junction"};
+  var PARTNER={}; PAIRS.forEach(function(p){PARTNER[p[0]]=p[1];PARTNER[p[1]]=p[0];});
+  var OVERLAP={19:1,20:1}; // pretend these two clash, to show ring+halo composing
+
+  var SEQ=(function(){
+    var s=new Array(N).fill("A");
+    var set={0:"G",40:"C",1:"G",39:"C",2:"C",38:"G",3:"A",37:"U",
+             7:"G",18:"C",8:"C",17:"G",9:"G",16:"C",10:"A",15:"U",
+             22:"C",33:"G",23:"G",32:"C",24:"A",31:"U",25:"G",30:"C"};
+    for(var k in set) s[k]=set[k];
+    [4,5,6,11,12,13,14,19,20,21,26,27,28,29,34,35,36].forEach(function(i,n){s[i]="AUCG"[n%4];});
+    return s;
+  })();
+
+  function helixOf(i){for(var h in HELIX){if(HELIX[h].indexOf(i)>=0)return h;}return null;}
+  function loopOf(i){for(var l in LOOP){if(LOOP[l].indexOf(i)>=0)return l;}return null;}
+
+  var S={render:"spheres", hl:"ring", add:false, sel:null}; // sel={kind,indices,anchor,label}
+
+  function selResidue(i){S.sel={kind:"residue",indices:[i],anchor:i,label:"Residue "+(i+1)};}
+  function selPair(i,j){S.sel={kind:"pair",indices:[i,j],anchor:i,label:"Pair "+(i+1)+"·"+(j+1)};}
+  function selHelix(h){S.sel={kind:"helix",indices:HELIX[h].slice(),anchor:HELIX[h][0],label:"Helix "+h};}
+  function selLoop(l){S.sel={kind:"loop",indices:LOOP[l].slice(),anchor:LOOP[l][0],label:LOOPNAME[l]};}
+  function selAll(){S.sel={kind:"all",indices:Array.from({length:N},function(_,i){return i;}),anchor:0,label:"Whole structure"};}
+
+  // MULTI-SELECT: shift-click (or the sticky "Add" button) toggles membership.
+  function addToSel(i){
+    var s=S.sel;
+    if(!s){ selResidue(i); draw(); return; }
+    var ix=s.indices.indexOf(i), idx=s.indices.slice();
+    if(ix>=0){ idx.splice(ix,1); } else { idx.push(i); }   // click again to REMOVE
+    if(idx.length===0){ S.sel=null; draw(); return; }
+    if(idx.length===1){ selResidue(idx[0]); draw(); return; }
+    S.sel={kind:"multi", indices:idx, anchor:idx[0], label:idx.length+" residues"};
+    draw();
+  }
+
+  // plain click: first click = residue; click the SAME thing again = widen the scope
+  function clickNt(i, shift){
+    if(shift || S.add){ addToSel(i); return; }
+    var s=S.sel;
+    if(s && s.kind!=="multi" && s.indices.indexOf(i)>=0){
+      if(s.kind==="residue"||s.kind==="pair"){
+        var h=helixOf(i); if(h){selHelix(h);} else {selLoop(loopOf(i));}
+      } else if(s.kind==="helix"||s.kind==="loop"){ selAll(); }
+      else { S.sel=null; }
+    } else { selResidue(i); }
+    draw();
+  }
+
+  function crumbs(){
+    var s=S.sel; if(!s) return [];
+    if(s.kind==="multi") return [];   // a hand-picked set has no single scope path
+    var a=s.anchor, out=[];
+    out.push({k:"residue", t:"Residue "+(a+1), on:s.kind==="residue"});
+    if(PARTNER[a]!==undefined) out.push({k:"pair", t:"Pair", on:s.kind==="pair"});
+    var h=helixOf(a), l=loopOf(a);
+    if(h) out.push({k:"helix:"+h, t:"Helix "+h, on:s.kind==="helix"});
+    if(l) out.push({k:"loop:"+l, t:LOOPNAME[l], on:s.kind==="loop"});
+    out.push({k:"all", t:"All", on:s.kind==="all"});
+    return out;
+  }
+  function goCrumb(k){
+    var a=S.sel.anchor;
+    if(k==="residue") selResidue(a);
+    else if(k==="pair") selPair(a,PARTNER[a]);
+    else if(k==="all") selAll();
+    else if(k.indexOf("helix:")===0) selHelix(k.split(":")[1]);
+    else if(k.indexOf("loop:")===0) selLoop(k.split(":")[1]);
+    draw();
+  }
+
+  // contextual verbs by what's selected
+  function verbs(kind){
+    if(kind==="multi") return ["<div class='row'><span class='sw' style='background:#e5484d'></span><span class='btn'>Fill all</span></div>"+
+      "<div class='row'><span class='sw' style='background:#ffd23f'></span><span class='btn'>Highlight all</span></div>"+
+      "<p class='empty' style='margin:8px 0 0'>A hand-picked set: only the verbs that apply to <b>every</b> member are "+
+      "offered. Shift-click a selected base to drop it back out.</p>"];
+    if(kind==="pair") return ["<div class='grp'><h5>Pair symbol</h5><div class='mini'>"+
+      "<span class='on'>Large</span><span>&minus;&thinsp;=</span><span>&#9711;</span><span>LW…</span></div></div>"+
+      "<div class='row'><span class='sw' style='background:#5b6068'></span><span class='lab'>Rung color</span></div>"+
+      "<div class='row'><span class='lab'>Width</span><span class='btn'>1.6</span></div>"];
+    if(kind==="helix") return ["<div class='row'><span class='sw' style='background:#e5484d'></span><span class='btn'>Color all 8</span></div>"+
+      "<div class='grp' style='margin-top:8px'><h5>Symbol for all its pairs</h5><div class='mini'>"+
+      "<span class='on'>Large</span><span>&minus;&thinsp;=</span><span>&#9711;</span><span>LW…</span></div></div>"+
+      "<div class='row'><span class='sw' style='background:#ffd23f'></span><span class='btn'>Highlight</span></div>"];
+    if(kind==="loop"||kind==="all") return ["<div class='row'><span class='sw' style='background:#e5484d'></span><span class='btn'>Color</span></div>"+
+      "<div class='row'><span class='sw' style='background:#ffd23f'></span><span class='btn'>Highlight</span></div>"];
+    return ["<div class='row'><span class='sw' style='background:#e5484d'></span><span class='btn'>Fill</span></div>"+
+      "<div class='row'><span class='sw' style='background:#ffd23f'></span><span class='btn'>Highlight</span></div>"+
+      "<div class='row'><span class='lab'>Show letter</span><span class='tog on'></span></div>"+
+      "<div class='row'><span class='lab'>Number it</span><span class='tog'></span></div>"];
+  }
+
+  function panel(){
+    var h="";
+    if(S.sel){
+      var cs=crumbs().map(function(c,i){
+        return (i?"<span class='sep'>›</span>":"")+"<span class='c"+(c.on?" on":"")+"' data-c='"+c.k+"'>"+c.t+"</span>";
+      }).join("");
+      h+="<div class='selcard'><h5>Selection · "+S.sel.label+"</h5><div class='crumb'>"+cs+"</div>"+verbs(S.sel.kind)+"</div>";
+    } else {
+      h+="<div class='selcard' style='border-style:dashed;background:none'><h5>Selection</h5>"+
+         "<p class='empty'>Nothing selected. Click a base — or a pair rung — on the drawing. "+
+         "The controls that appear depend on what you picked.</p></div>";
+    }
+    h+="<div class='pin'><h5>Render</h5><div class='mini' id='rmini'>"+
+       "<span class='"+(S.render==="spheres"?"on":"")+"' data-r='spheres'>Spheres</span>"+
+       "<span class='"+(S.render==="letters"?"on":"")+"' data-r='letters'>Letters</span></div>"+
+       "<div class='row'><span class='lab'>Show spheres</span><span class='tog "+(S.render==="spheres"?"on":"")+"'></span></div>"+
+       "<div class='row'><span class='lab'>Show letters</span><span class='tog on'></span></div></div>";
+    h+="<div class='pin'><h5>Color by</h5><div class='mini'>"+
+       "<span>None</span><span class='on'>Base</span><span>Paired</span><span>Data</span></div>"+
+       "<p class='empty' style='margin:7px 0 0'>Pick <b>Data</b> and the SHAPE/DMS loader unfolds right here.</p></div>";
+    ["Nucleotides","Base pairs","Backbone &amp; numbering","Canvas"].forEach(function(t){
+      h+="<div class='fold'>"+t+"</div>";
+    });
+    h+="<div class='adv'>Advanced — export DPI / scale, data clamp, ignore G/U, presets</div>";
+    document.getElementById("panel").innerHTML=h;
+    document.querySelectorAll("#panel .c").forEach(function(e){
+      e.addEventListener("click",function(){goCrumb(e.dataset.c);});
+    });
+    document.querySelectorAll("#rmini span").forEach(function(e){
+      e.addEventListener("click",function(){S.render=e.dataset.r;syncSegs();draw();});
+    });
+  }
+
+  function el(n,a){var e=document.createElementNS("http://www.w3.org/2000/svg",n);
+    for(var k in a)e.setAttribute(k,a[k]);return e;}
+
+  function draw(){
+    var svg=document.getElementById("rna"); svg.innerHTML="";
+    var sel=S.sel?S.sel.indices:[];
+    var selPairSet=(S.sel&&S.sel.kind==="pair")?S.sel.indices:null;
+
+    // backbone
+    if(S.render==="spheres"){
+      svg.appendChild(el("polyline",{points:BB,fill:"none",stroke:"#3a423f","stroke-width":3.2,
+        "stroke-linecap":"round","stroke-linejoin":"round"}));
+    } else {
+      for(var i=0;i<N-1;i++){ // gapped backbone between letters
+        var a=PTS[i],b=PTS[i+1],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy),g=7/L;
+        svg.appendChild(el("line",{x1:a[0]+dx*g,y1:a[1]+dy*g,x2:b[0]-dx*g,y2:b[1]-dy*g,
+          stroke:"#3a423f","stroke-width":1.6,"stroke-linecap":"round"}));
+      }
+    }
+    // rungs (clickable)
+    PAIRS.forEach(function(p){
+      var a=PTS[p[0]],b=PTS[p[1]];
+      var isSel=selPairSet && ((selPairSet[0]===p[0]&&selPairSet[1]===p[1])||(selPairSet[0]===p[1]&&selPairSet[1]===p[0]));
+      var g=el("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],
+        stroke:isSel?"var(--teal)":"#4a524e","stroke-width":isSel?7:6,"stroke-linecap":"round",class:"rung"});
+      g.addEventListener("click",function(ev){ev.stopPropagation();selPair(p[0],p[1]);draw();});
+      svg.appendChild(g);
+    });
+
+    // nucleotides
+    PTS.forEach(function(pt,i){
+      var isSel=sel.indexOf(i)>=0, isOv=!!OVERLAP[i];
+      var fill = SEQ[i]==="A"?"#4ea1ff":SEQ[i]==="U"?"#f0a94c":SEQ[i]==="G"?"#57c079":"#e0637a";
+      var g=el("g",{class:"nt"});
+
+      if(isOv){ // overlap = OUTER red halo (composes with the teal ring)
+        g.appendChild(el("circle",{cx:pt[0],cy:pt[1],r:14.5,fill:"none",
+          stroke:"var(--red)","stroke-width":2.4,opacity:.55}));
+      }
+      if(S.render==="spheres"){
+        var body=el("circle",{cx:pt[0],cy:pt[1],r:10,
+          fill:(isSel&&S.hl==="fill")?"var(--teal)":fill, stroke:"#20261f","stroke-width":1.2});
+        g.appendChild(body);
+        if(isSel&&S.hl==="ring"){
+          g.appendChild(el("circle",{cx:pt[0],cy:pt[1],r:11.9,fill:"none",
+            stroke:"var(--teal)","stroke-width":2.6}));
+        }
+        var t=el("text",{x:pt[0],y:pt[1]+3.6,"text-anchor":"middle","font-size":9.5,
+          "font-family":"var(--sans)","font-weight":700,
+          fill:(isSel&&S.hl==="fill")?"#0a0d0c":"#101418"});
+        t.textContent=SEQ[i]; g.appendChild(t);
+      } else {
+        if(isSel&&S.hl==="ring"){
+          g.appendChild(el("circle",{cx:pt[0],cy:pt[1],r:10.5,fill:"none",
+            stroke:"var(--teal)","stroke-width":2.4}));
+        }
+        var t2=el("text",{x:pt[0],y:pt[1]+4.4,"text-anchor":"middle","font-size":12.5,
+          "font-family":"var(--sans)","font-weight":700,
+          fill:(isSel&&S.hl==="fill")?"var(--teal)":fill});
+        t2.textContent=SEQ[i]; g.appendChild(t2);
+      }
+      g.addEventListener("click",function(ev){ev.stopPropagation();clickNt(i, ev.shiftKey);});
+      svg.appendChild(g);
+    });
+
+    var st=document.getElementById("status");
+    var how = S.add ? "every click ADDS · click empty to clear"
+                    : "click replaces · SHIFT-click adds · click again to widen";
+    st.textContent = S.sel
+      ? S.sel.label+" — "+S.sel.indices.length+" nt · "+how+" · "+
+        (S.hl==="ring"?"ring keeps the fill visible":"fill hides the color you're editing")
+      : "Nothing selected · "+how+" · click a rung for a pair · 2 overlaps flagged (red halo)";
+    panel();
+  }
+
+  document.querySelector(".canvas").addEventListener("click",function(){S.sel=null;draw();});
+
+  function syncSegs(){
+    document.querySelectorAll("#renderSeg button").forEach(function(b){
+      b.classList.toggle("on", b.dataset.r===S.render);});
+    document.querySelectorAll("#hlSeg button").forEach(function(b){
+      b.classList.toggle("on", b.dataset.h===S.hl);});
+    document.querySelectorAll("#addSeg button").forEach(function(b){
+      b.classList.toggle("on", (b.dataset.a==="1")===S.add);});
+  }
+  document.querySelectorAll("#renderSeg button").forEach(function(b){
+    b.addEventListener("click",function(){S.render=b.dataset.r;syncSegs();draw();});});
+  document.querySelectorAll("#hlSeg button").forEach(function(b){
+    b.addEventListener("click",function(){S.hl=b.dataset.h;syncSegs();draw();});});
+  document.querySelectorAll("#addSeg button").forEach(function(b){
+    b.addEventListener("click",function(){S.add=(b.dataset.a==="1");S.sel=null;syncSegs();draw();});});
+
+  selResidue(19); // open on an overlapping residue so ring+halo compose on load
+  draw();
+})();
+</script>

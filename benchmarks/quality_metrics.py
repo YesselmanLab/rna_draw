@@ -21,8 +21,8 @@ size-stratified corpus sample and records, PER STRUCTURE:
     captures "sprawl makes big rRNA visually unusable", and the yardstick an
     owned engine must beat and a resolver edit must move.
 
-Same process-per-structure + hard-per-structure-kill pattern as `pipeline_qc.py`
-(the circle fallback can be very slow on the largest structures), so a slow
+Same process-per-structure hard kill as `pipeline_qc.py`
+(`hard_gate.run_killable`; the largest structures can be slow), so a slow
 structure is a bounded timeout, not a stall. Reuses `pipeline_qc._sample` /
 `_BUCKETS` for the deterministic size-stratified corpus sample.
 
@@ -33,7 +33,6 @@ Usage (repo root, py3 env):
 from __future__ import annotations
 
 import json
-import multiprocessing as mp
 import sys
 import time
 from collections import Counter, defaultdict
@@ -43,6 +42,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial import cKDTree
 
+from benchmarks.hard_gate import run_killable
 from benchmarks.pipeline_qc import _BUCKETS, _sample
 
 _TIMEOUT_S = 30
@@ -110,8 +110,7 @@ def compute_readability(
 
 def _measure(secstruct: str) -> tuple[str, bool, dict, float]:
     """Child body: run the pipeline and measure readability of the result."""
-    from rna_draw.layout.pipeline import layout_guaranteed
-    from rna_draw.render_rna import get_pairmap_from_secstruct
+    from rna_draw.layout import layout_guaranteed
 
     t = time.monotonic()
     result = layout_guaranteed(secstruct)
@@ -124,8 +123,7 @@ def _measure(secstruct: str) -> tuple[str, bool, dict, float]:
     else:
         tier = "circle"
 
-    pair_map = get_pairmap_from_secstruct(secstruct)
-    metrics = compute_readability(result.x, result.y, pair_map, result.node_r)
+    metrics = compute_readability(result.x, result.y, result.pair_map, result.node_r)
     return tier, result.report.passed, metrics, elapsed
 
 
@@ -146,7 +144,6 @@ def _percentile(values: list[float], q: float) -> float:
 def run(n_per_bucket: int, workers: int) -> None:
     """Measure a size-stratified corpus sample with a hard per-structure kill."""
     items = _sample(n_per_bucket)  # [(bucket_name, structure), ...]
-    ctx = mp.get_context("fork")
     tiers: dict[str, Counter] = defaultdict(Counter)
     metric_vals: dict[str, dict[str, list[float]]] = defaultdict(
         lambda: {k: [] for k in _METRIC_KEYS}
@@ -154,50 +151,27 @@ def run(n_per_bucket: int, workers: int) -> None:
     times: dict[str, list[float]] = defaultdict(list)
     dirty = 0
     per_struct: list[dict] = []
-    active: dict = {}
-    nxt = done = 0
-
-    while nxt < len(items) or active:
-        while len(active) < workers and nxt < len(items):
-            q = ctx.Queue()
-            proc = ctx.Process(target=_run_one, args=(items[nxt][1], q))
-            proc.start()
-            active[proc] = (nxt, q, time.monotonic() + _TIMEOUT_S)
-            nxt += 1
-        for proc in list(active):
-            idx, q, deadline = active[proc]
-            bucket = items[idx][0]
-            if proc.is_alive() and time.monotonic() <= deadline:
-                continue
-            if proc.is_alive():
-                proc.terminate()
-                proc.join()
-                tiers[bucket]["timeout"] += 1
-                per_struct.append({"bucket": bucket, "tier": "timeout", "passed": False})
-            else:
-                proc.join()
-                try:
-                    tier, passed, metrics, secs = q.get_nowait()
-                except Exception:  # noqa: BLE001
-                    tier, passed, metrics, secs = "error", False, {}, 0.0
-                tiers[bucket][tier] += 1
-                if tier not in ("error", "timeout"):
-                    if not passed:
-                        dirty += 1
-                    for k in _METRIC_KEYS:
-                        v = metrics.get(k)
-                        if v is not None and isfinite(v):
-                            metric_vals[bucket][k].append(v)
-                    times[bucket].append(secs)
-                    per_struct.append({"bucket": bucket, "tier": tier, "passed": passed, **metrics})
-                else:
-                    per_struct.append({"bucket": bucket, "tier": tier, "passed": False})
-            del active[proc]
-            done += 1
-            if done % 200 == 0:
-                print(f"  {done}/{len(items)}")
-        if active:
-            time.sleep(0.02)
+    args = [(struct,) for _bucket, struct in items]
+    finished = run_killable(_run_one, args, workers, _TIMEOUT_S)
+    for done, (idx, value, timed_out) in enumerate(finished, start=1):
+        bucket = items[idx][0]
+        if timed_out:
+            tier, passed, metrics, secs = "timeout", False, {}, 0.0
+        else:
+            tier, passed, metrics, secs = value or ("error", False, {}, 0.0)
+        tiers[bucket][tier] += 1
+        if tier in ("error", "timeout"):
+            per_struct.append({"bucket": bucket, "tier": tier, "passed": False})
+        else:
+            dirty += not passed
+            for k in _METRIC_KEYS:
+                v = metrics.get(k)
+                if v is not None and isfinite(v):
+                    metric_vals[bucket][k].append(v)
+            times[bucket].append(secs)
+            per_struct.append({"bucket": bucket, "tier": tier, "passed": passed, **metrics})
+        if done % 200 == 0:
+            print(f"  {done}/{len(items)}")
 
     _report(tiers, metric_vals, times, dirty, len(items))
     out = Path(__file__).parent / "quality_result.json"

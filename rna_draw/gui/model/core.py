@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import math
 
-from rna_draw.layout.structure_tree import Loop
 from rna_draw.scene import build_scene
 
 # Absolute import: the EXTERNAL `rna_draw.style` module, not the local one below.
@@ -35,6 +34,7 @@ from .pairs import PairStyleMixin, decorate_pairs
 from .reactivity import ReactivityMixin
 from .scope import ScopeMixin
 from .selection import Selection, SelectionMixin
+from .structure_tree import Loop
 from .style import DEFAULT_VIEW, RENDER_TYPES, StyleMixin, resolved_view, view_style
 from .transform import Result, TransformMixin
 

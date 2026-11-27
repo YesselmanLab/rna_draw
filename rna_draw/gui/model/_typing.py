@@ -14,8 +14,9 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from rna_draw.layout.structure_tree import Loop
 from rna_draw.style import StylePreset
+
+from .structure_tree import Loop
 
 
 class ModelState(Protocol):  # pragma: no cover
@@ -119,5 +120,9 @@ class ModelState(Protocol):  # pragma: no cover
     def _overlay_data(self) -> Any: ...
     def _valid_reactivity(self) -> list[float | None] | None: ...
 
+    def relayout(self, preset: Any = None, layout_options: dict[str, str] | None = None) -> Any: ...
+
     @classmethod
-    def from_ss(cls, ss: str, seq: str | None = None, engine: str = "auto") -> "ModelState": ...
+    def from_ss(
+        cls, ss: str, seq: str | None = None, layout_options: dict[str, str] | None = None
+    ) -> "ModelState": ...

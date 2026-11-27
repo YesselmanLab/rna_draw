@@ -12,9 +12,9 @@
  * SCOPE (Milestone A step 9, COMPLETE): `layout_turtle` and the full
  * resolver-backed `layout_puzzler` (SIBLING + ANCESTOR + OPTIMIZE, gated
  * independently) are both wired up; `plot_coords_puzzler_full` is the
- * FULL production-config entry point (see its own doc comment). This
- * module is still parity-only -- `rna_draw.layout.pipeline.resolve_engine`
- * /`default_engine` are not touched here (Milestone A step 10).
+ * FULL production-config entry point (see its own doc comment).
+ * `layout_guaranteed_native` is the shipped layout entry behind
+ * `rna_draw.layout.layout_guaranteed` (Phase 2 WP8).
  *
  * `dump_tree` (Milestone A step 4) is PARITY-ONLY instrumentation: it runs
  * the turtle pass + config-tree build + `update_bounding_boxes` and returns
@@ -26,7 +26,9 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <array>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -35,13 +37,20 @@
 
 #include "rna_layout/batch.hpp"
 #include "rna_layout/config_tree.hpp"
+#include "rna_layout/constructive_engine.hpp"
 #include "rna_layout/debug_dump.hpp"
 #include "rna_layout/intersect_tree.hpp"
+#include "rna_layout/layout_options.hpp"
 #include "rna_layout/overlap_batch.hpp"
 #include "rna_layout/overlap_check.hpp"
 #include "rna_layout/pair_table.hpp"
+#include "rna_layout/pipeline.hpp"
+#include "rna_layout/postpass.hpp"
+#include "rna_layout/pseudoknot_engine.hpp"
+#include "rna_layout/pseudoknot_proximity.hpp"
 #include "rna_layout/puzzler.hpp"
 #include "rna_layout/resolve.hpp"
+#include "rna_layout/structure_tree.hpp"
 #include "rna_layout/turtle.hpp"
 
 namespace py = pybind11;
@@ -355,9 +364,24 @@ py::list dump_change_trace_binding(const std::string& structure, double paired, 
   return result;
 }
 
-/// `(kind_a_str, idx_a, kind_b_str, idx_b)` witness-identity tuple element,
-/// used by `check_overlaps_report_binding`'s return shape.
+/// `(kind, kind_a, idx_a, kind_b, idx_b, separation, overlap_depth)`, all
+/// string fields matching `rna_draw.overlap`'s own `OverlapKind.value` /
+/// `PrimitiveId.kind` strings exactly (`kind_str`, `overlap_check.hpp`).
 using WitnessTuple = std::tuple<std::string, std::string, int, std::string, int, double, double>;
+
+/// One `WitnessTuple` per witness, in checker order.
+std::vector<WitnessTuple> witnesses_to_tuples(
+    const std::vector<rna_layout::overlap::Witness>& witnesses) {
+  std::vector<WitnessTuple> out;
+  out.reserve(witnesses.size());
+  for (const rna_layout::overlap::Witness& witness : witnesses) {
+    out.emplace_back(rna_layout::overlap::kind_str(witness.kind),
+                     rna_layout::overlap::kind_str(witness.id_a.kind), witness.id_a.index,
+                     rna_layout::overlap::kind_str(witness.id_b.kind), witness.id_b.index,
+                     witness.separation, witness.overlap_depth);
+  }
+  return out;
+}
 
 /// Fast-path overlap-count entry point for the C++ overlap-checker twin
 /// (`.claude/plans/current-plan-checker.md`): builds an `OverlapParams`
@@ -378,10 +402,7 @@ int check_overlaps_count_binding(const std::vector<double>& x, const std::vector
 /// Full witness-report entry point: every field the differential harness
 /// needs to build its witness-key set and compare separation/depth within
 /// `WITNESS_TOL` (`tests/test_overlap_native_parity.py`). Returns one
-/// `(kind, kind_a, idx_a, kind_b, idx_b, separation, overlap_depth)` tuple
-/// per witness, all string fields matching `rna_draw.overlap`'s own
-/// `OverlapKind.value`/`PrimitiveId.kind` strings exactly (`kind_str`,
-/// `overlap_check.hpp`).
+/// `WitnessTuple` per witness.
 std::vector<WitnessTuple> check_overlaps_report_binding(const std::vector<double>& x,
                                                         const std::vector<double>& y,
                                                         const std::vector<int>& pair_map,
@@ -389,18 +410,7 @@ std::vector<WitnessTuple> check_overlaps_report_binding(const std::vector<double
                                                         double pair_half_width, double tol) {
   const rna_layout::overlap::OverlapParams params{node_r, backbone_half_width, pair_half_width,
                                                   tol};
-  const rna_layout::overlap::OverlapResult result =
-      rna_layout::overlap::check_overlaps(x, y, pair_map, params);
-
-  std::vector<WitnessTuple> out;
-  out.reserve(result.witnesses.size());
-  for (const rna_layout::overlap::Witness& witness : result.witnesses) {
-    out.emplace_back(rna_layout::overlap::kind_str(witness.kind),
-                     rna_layout::overlap::kind_str(witness.id_a.kind), witness.id_a.index,
-                     rna_layout::overlap::kind_str(witness.id_b.kind), witness.id_b.index,
-                     witness.separation, witness.overlap_depth);
-  }
-  return out;
+  return witnesses_to_tuples(rna_layout::overlap::check_overlaps(x, y, pair_map, params).witnesses);
 }
 
 /// Parallel batch counterpart, GIL released around the parallel region
@@ -419,6 +429,378 @@ std::vector<int> check_overlaps_batch_binding(const std::vector<std::vector<doub
   py::gil_scoped_release release_gil;
   return rna_layout::overlap::check_overlaps_batch(xs, ys, pair_maps, node_rs, half_width_factor,
                                                    tol, num_threads);
+}
+
+/*===========================================================================
+ *  structure_tree (Phase 2 WP2): dicts shaped like the golden fixture
+ *  `tests/resources/golden_port/structure_tree.json`, so
+ *  `tests/test_structure_tree_parity.py` compares them with `==`.
+ *==========================================================================*/
+
+namespace st = rna_layout::structure_tree;
+
+py::object pair_to_python(const std::optional<st::Pair>& pair) {
+  if (!pair) {
+    return py::none();
+  }
+  return py::cast(std::vector<int>{pair->first, pair->second});
+}
+
+py::object branch_to_python(const std::optional<st::Branch>& branch) {
+  if (!branch) {
+    return py::none();
+  }
+  py::dict out;
+  out["closing_pair"] = pair_to_python(branch->closing_pair);
+  out["start"] = branch->start;
+  out["end"] = branch->end;
+  return out;
+}
+
+py::dict loop_to_python(const st::Loop& loop) {
+  py::list children;
+  for (const st::Branch& branch : loop.children) {
+    children.append(branch_to_python(branch));
+  }
+  py::dict out;
+  out["closing_pair"] = pair_to_python(loop.closing_pair);
+  out["members"] = loop.members;
+  out["children"] = children;
+  return out;
+}
+
+/// `{"loops": [...], "enclosing_pairs": [...]}` for one structure.
+py::dict structure_tree_summary_binding(const std::string& structure) {
+  const st::StructureTree tree = st::build_structure_tree(rna_layout::make_pair_map(structure));
+  py::list loops;
+  for (const st::Loop& loop : tree.loops) {
+    loops.append(loop_to_python(loop));
+  }
+  py::list enclosing;
+  for (const std::vector<st::Pair>& stack : tree.enclosing_pairs) {
+    py::list pairs;
+    for (const st::Pair& pair : stack) {
+      pairs.append(pair_to_python(pair));
+    }
+    enclosing.append(pairs);
+  }
+  py::dict out;
+  out["loops"] = loops;
+  out["enclosing_pairs"] = enclosing;
+  return out;
+}
+
+/// One `lca` fixture row: `{ka, kb, loop, branch_a, branch_b}`.
+py::dict lca_binding(const std::string& structure, int ka, int kb) {
+  const st::StructureTree tree = st::build_structure_tree(rna_layout::make_pair_map(structure));
+  const st::LcaResult lca = st::lca_loop_and_branches(tree, ka, kb);
+  py::dict out;
+  out["ka"] = ka;
+  out["kb"] = kb;
+  out["loop"] = pair_to_python(lca.loop->closing_pair);
+  out["branch_a"] = branch_to_python(lca.branch_a);
+  out["branch_b"] = branch_to_python(lca.branch_b);
+  return out;
+}
+
+/// `(depth, loop_dict)` for the stem opening at `(i, j)`.
+std::pair<int, py::dict> collapse_stem_binding(const std::string& structure, int i, int j) {
+  const st::StructureTree tree = st::build_structure_tree(rna_layout::make_pair_map(structure));
+  const auto [depth, bottom] = st::collapse_stem(tree, st::Pair{i, j});
+  return {depth, loop_to_python(*bottom)};
+}
+
+/// `remove_overlaps` (Phase 2 WP3): flat checker scalars in, a dict out
+/// shaped for `tests/test_postpass_parity.py`. GIL released: pure C++.
+py::dict remove_overlaps_binding(const std::vector<double>& x, const std::vector<double>& y,
+                                 const std::vector<int>& pair_map, double node_r,
+                                 double backbone_half_width, double pair_half_width, double tol,
+                                 int max_moves, std::optional<double> time_budget_s) {
+  rna_layout::postpass::PostPassConfig config;
+  config.params = {node_r, backbone_half_width, pair_half_width, tol};
+  config.max_moves = max_moves;
+  config.time_budget_s = time_budget_s;
+  rna_layout::postpass::PostPassResult result;
+  {
+    py::gil_scoped_release release_gil;
+    result = rna_layout::postpass::remove_overlaps(rna_layout::Coords{x, y}, pair_map, config);
+  }
+  py::dict out;
+  out["x"] = result.coords.x;
+  out["y"] = result.coords.y;
+  out["before"] = result.overlaps_before;
+  out["after"] = result.overlaps_after;
+  out["moves"] = result.moves_applied;
+  out["trace"] = result.trace;
+  return out;
+}
+
+/// One option name -> enum table; the index is the enumerator's value.
+template <typename Enum, std::size_t N>
+Enum option_from_name(const std::string& name, const std::array<const char*, N>& names,
+                      const char* option) {
+  for (std::size_t index = 0; index < N; ++index) {
+    if (name == names[index]) {
+      return static_cast<Enum>(index);
+    }
+  }
+  throw std::invalid_argument(std::string("unknown ") + option + ": " + name);
+}
+
+constexpr std::array<const char*, 4> exterior_names{"auto", "line", "arc", "circle"};
+constexpr std::array<const char*, 3> diagram_names{"standard", "circle_plot", "arc_plot"};
+constexpr std::array<const char*, 3> orientation_names{"auto", "wide", "tall"};
+
+/// The string options `layout_guaranteed_native` takes, as enums.
+struct LayoutOptionNames {
+  std::string exterior;
+  std::string diagram;
+  std::string orientation;
+};
+
+/// The wall-clock budgets `layout_guaranteed_native` takes; `None` = unbounded.
+struct BudgetArgs {
+  std::optional<double> postpass_s;
+  std::optional<double> total_s;
+  std::optional<double> compaction_s;
+  std::optional<double> area_min_s;
+  std::optional<double> pseudoknot_s;
+};
+
+/// Python-side constructive budgets (`None` = unbounded) as the engine's
+/// `<= 0` convention.
+rna_layout::constructive::ConstructiveBudgets constructive_budgets(
+    std::optional<double> compaction_s, std::optional<double> area_min_s) {
+  return {compaction_s.value_or(0.0), area_min_s.value_or(0.0)};
+}
+
+/// `[(i, j, points), ...]` with `points = [(x, y), ...]` (Python's `RoutedLine`).
+py::list routed_lines_to_py(const std::vector<rna_layout::RoutedLine>& lines) {
+  py::list out;
+  for (const rna_layout::RoutedLine& line : lines) {
+    py::list points;
+    for (const rna_layout::Vec2& point : line.points) {
+      points.append(py::make_tuple(point.x, point.y));
+    }
+    out.append(py::make_tuple(line.i, line.j, points));
+  }
+  return out;
+}
+
+/// `[(i, j, length), ...]` (Python's `Stem`).
+py::list stems_to_py(const std::vector<rna_layout::pseudoknot::Stem>& stems) {
+  py::list out;
+  for (const rna_layout::pseudoknot::Stem& stem : stems) {
+    out.append(py::make_tuple(stem.i, stem.j, stem.length));
+  }
+  return out;
+}
+
+std::vector<rna_layout::pseudoknot::Stem> stems_from_py(
+    const std::vector<std::tuple<int, int, int>>& stems) {
+  std::vector<rna_layout::pseudoknot::Stem> out;
+  for (const auto& [i, j, length] : stems) {
+    out.push_back({i, j, length});
+  }
+  return out;
+}
+
+/// The `LayoutOptions` of the `layout_guaranteed_native` arguments: target
+/// geometry = the default `OverlapParams` rescaled to @p node_r (half widths
+/// keep their 0.75 ratio); a budget of `None` is unbounded.
+rna_layout::LayoutOptions options_from_args(double node_r, const BudgetArgs& budgets) {
+  rna_layout::LayoutOptions options;
+  options.target = rna_layout::params_at_node_r(rna_layout::overlap::OverlapParams{}, node_r);
+  options.postpass_budget_s = budgets.postpass_s;
+  options.total_budget_s = budgets.total_s;
+  options.constructive_budgets = constructive_budgets(budgets.compaction_s, budgets.area_min_s);
+  options.pseudoknot_budget_s = budgets.pseudoknot_s.value_or(0.0);
+  return options;
+}
+
+/// `layout_guaranteed` (Phase 2 WP4-WP7). Returns the dict
+/// `rna_draw.layout.layout_guaranteed` converts to its `LayoutResult`.
+py::dict layout_guaranteed_binding(const std::string& structure, double node_r,
+                                   const BudgetArgs& budgets, const LayoutOptionNames& names) {
+  rna_layout::LayoutOptions options = options_from_args(node_r, budgets);
+  options.exterior =
+      option_from_name<rna_layout::Exterior>(names.exterior, exterior_names, "exterior");
+  options.diagram = option_from_name<rna_layout::Diagram>(names.diagram, diagram_names, "diagram");
+  options.orientation = option_from_name<rna_layout::Orientation>(names.orientation,
+                                                                  orientation_names, "orientation");
+  rna_layout::LayoutResult result;
+  {
+    py::gil_scoped_release release_gil;
+    result = rna_layout::layout_guaranteed(structure, options);
+  }
+  py::dict out;
+  out["x"] = result.coords.x;
+  out["y"] = result.coords.y;
+  out["node_r"] = result.node_r;
+  out["flagged"] = result.flagged;
+  out["engine_name"] = result.engine_name;
+  out["num_overlaps"] = result.num_overlaps;
+  out["witnesses"] = witnesses_to_tuples(result.witnesses);
+  out["pair_map"] = result.pair_map;
+  out["exterior_used"] = exterior_names[static_cast<std::size_t>(result.exterior_used)];
+  out["diagram"] = diagram_names[static_cast<std::size_t>(result.diagram)];
+  out["aspect"] = result.aspect;
+  out["crossing_pairs"] = result.crossing_pairs;
+  out["crossing_lines"] = routed_lines_to_py(result.crossing_lines);
+  return out;
+}
+
+/// `layout_pseudoknot` with every stage (`PseudoknotTrace`): the parsed
+/// pairs and stems, the nested split, the nested layout, the biased
+/// coordinates, the placement and the assembled result.
+py::dict pseudoknot_stages_binding(const std::string& structure, double node_r,
+                                   const BudgetArgs& budgets) {
+  const rna_layout::LayoutOptions options = options_from_args(node_r, budgets);
+  rna_layout::pseudoknot::PseudoknotTrace trace;
+  rna_layout::LayoutResult result;
+  {
+    py::gil_scoped_release release_gil;
+    result = rna_layout::pseudoknot::layout_pseudoknot(structure, options, &trace);
+  }
+  py::dict out;
+  out["pairs"] = trace.pairs;
+  out["stems"] = stems_to_py(trace.stems);
+  out["retained"] = stems_to_py(trace.retained);
+  out["crossing"] = stems_to_py(trace.crossing);
+  out["nested"] = trace.nested;
+  out["nested_engine_name"] = trace.nested_result.engine_name;
+  out["nested_x"] = trace.nested_result.coords.x;
+  out["nested_y"] = trace.nested_result.coords.y;
+  out["nested_node_r"] = trace.nested_result.node_r;
+  out["nested_flagged"] = trace.nested_result.flagged;
+  out["biased_x"] = trace.biased.x;
+  out["biased_y"] = trace.biased.y;
+  out["pk_b_pairs"] = trace.placement.pk_b_pairs;
+  out["pk_a_lines"] = routed_lines_to_py(trace.placement.pk_a_lines);
+  out["unplaced"] = stems_to_py(trace.placement.unplaced);
+  out["x"] = result.coords.x;
+  out["y"] = result.coords.y;
+  out["node_r"] = result.node_r;
+  out["flagged"] = result.flagged;
+  out["num_overlaps"] = result.num_overlaps;
+  out["pair_map"] = result.pair_map;
+  out["crossing_pairs"] = result.crossing_pairs;
+  out["crossing_lines"] = routed_lines_to_py(result.crossing_lines);
+  return out;
+}
+
+/// `curl_exterior_onto_arc` with explicit geometry (parity: Python's
+/// `arc_compact.curl_exterior_onto_arc` with `_BASE_STEP = base_step`).
+CoordVectors curl_exterior_binding(std::vector<double> x, std::vector<double> y,
+                                   const std::vector<int>& pair_map,
+                                   const rna_layout::CurlParams& params) {
+  if (x.size() != y.size() || x.size() != pair_map.size()) {
+    throw std::invalid_argument("curl_exterior_onto_arc: x, y and pair_map lengths differ");
+  }
+  rna_layout::Coords curled = rna_layout::curl_exterior_onto_arc(
+      rna_layout::Coords{std::move(x), std::move(y)}, pair_map, params);
+  return {std::move(curled.x), std::move(curled.y)};
+}
+
+/// `orient_coords` by name (parity: `EditorModel.orient_layout`).
+CoordVectors orient_binding(std::vector<double> x, std::vector<double> y,
+                            const std::string& orientation) {
+  if (x.size() != y.size()) {
+    throw std::invalid_argument("orient_coords: x and y lengths differ");
+  }
+  rna_layout::Coords oriented = rna_layout::orient_coords(
+      rna_layout::Coords{std::move(x), std::move(y)},
+      option_from_name<rna_layout::Orientation>(orientation, orientation_names, "orientation"));
+  return {std::move(oriented.x), std::move(oriented.y)};
+}
+
+/// `EscalatingClearanceEngine(levels).layout` (the post-pass fixture's input).
+CoordVectors escalating_layout_binding(const std::string& structure,
+                                       const std::vector<double>& levels) {
+  rna_layout::Coords coords;
+  {
+    py::gil_scoped_release release_gil;
+    coords = rna_layout::escalating_layout(structure, levels);
+  }
+  return {std::move(coords.x), std::move(coords.y)};
+}
+
+/*---------------------------------------------------------------------------
+ *  Constructive engine dumps (WP6, tests/test_constructive_parity.py)
+ *--------------------------------------------------------------------------*/
+
+namespace cn = rna_layout::constructive;
+
+py::tuple py_pair(st::Pair pair) { return py::make_tuple(pair.first, pair.second); }
+
+py::tuple py_coords(const rna_layout::Coords& coords) { return py::make_tuple(coords.x, coords.y); }
+
+py::list py_steps(const std::vector<cn::PassStep>& steps) {
+  py::list out;
+  for (const cn::PassStep& step : steps) {
+    out.append(py::make_tuple(step.opener, step.value, step.accepted));
+  }
+  return out;
+}
+
+/// Every cache of one envelope pass, keyed by `(i, j)` like `ReachCache`
+/// (C++ fills more lateral/degree-2 entries than Python's lazy calls: the
+/// parity test compares on Python's keys).
+py::dict envelope_binding(const std::string& structure, double margin_scale) {
+  const std::vector<int> pair_map = rna_layout::make_pair_map(structure);
+  const st::StructureTree tree = st::build_structure_tree(pair_map);
+  const cn::Envelope envelope(tree, cn::DrawSpacing{}, margin_scale);
+  py::dict branch_reach;
+  py::dict lateral_reach;
+  py::dict loop_packing;
+  py::dict degree2_pinned;
+  for (int i = 0; i < static_cast<int>(pair_map.size()); ++i) {
+    if (pair_map[i] <= i) {
+      continue;
+    }
+    const st::Pair pair{i, pair_map[i]};
+    if (envelope.has_branch_reach(pair)) {
+      branch_reach[py_pair(pair)] = envelope.branch_reach(pair);
+    }
+    try {
+      lateral_reach[py_pair(pair)] = envelope.lateral_reach(pair);
+    } catch (const std::out_of_range&) {
+      // Not a branch the envelope ever asked about.
+    }
+    if (const cn::LoopPacking* packing = envelope.loop_packing(pair)) {
+      loop_packing[py_pair(pair)] = py::make_tuple(packing->radius, packing->angles);
+    }
+    if (envelope.has_degree2_entry(pair)) {
+      degree2_pinned[py_pair(pair)] = envelope.degree2_pinned(pair);
+    }
+  }
+  py::dict out;
+  out["branch_reach"] = branch_reach;
+  out["lateral_reach"] = lateral_reach;
+  out["loop_packing"] = loop_packing;
+  out["degree2_pinned"] = degree2_pinned;
+  return out;
+}
+
+/// `_build_verified` then `_compact_or_keep` with every intermediate.
+py::dict constructive_stages_binding(const std::string& structure,
+                                     const cn::ConstructiveBudgets& budgets) {
+  const std::vector<int> pair_map = rna_layout::make_pair_map(structure);
+  const st::StructureTree tree = st::build_structure_tree(pair_map);
+  const cn::SoundLayout sound = cn::build_verified(tree, pair_map, structure);
+  cn::ShrinkTrace trace;
+  const rna_layout::Coords chosen = cn::compact_or_keep(sound, pair_map, budgets, &trace);
+  py::dict out;
+  out["margin_scale"] = sound.envelope.margin_scale();
+  out["sound"] = py_coords(sound.coords);
+  out["area_min_steps"] = py_steps(trace.area_min);
+  out["rotated"] = py_coords(trace.rotated);
+  out["rotated_compaction_steps"] = py_steps(trace.rotated_compaction);
+  out["rotated_compacted"] = py_coords(trace.rotated_compacted);
+  out["plain_compaction_steps"] = py_steps(trace.plain_compaction);
+  out["plain_compacted"] = py_coords(trace.plain_compacted);
+  out["chosen"] = py_coords(chosen);
+  return out;
 }
 
 }  // namespace
@@ -539,4 +921,183 @@ PYBIND11_MODULE(_layout_core, m) {
         "0.75 * node_r convention, fanned out over a std::thread pool with "
         "the GIL released. A malformed structure yields -1 for that "
         "element only, never raises out of the batch.");
+
+  m.def("structure_tree_summary", &structure_tree_summary_binding, py::arg("structure"),
+        "C++ port of rna_draw.layout.structure_tree.build_structure_tree: "
+        "{'loops': [{closing_pair, members, children}], 'enclosing_pairs': "
+        "[[pair, ...] per nucleotide]}, loops in Python creation order "
+        "(exterior last). Pairs are [i, j] lists, the exterior's closing_pair "
+        "is None. Raises ValueError on a malformed or pseudoknotted structure.");
+
+  m.def("lca_loop_and_branches", &lca_binding, py::arg("structure"), py::arg("ka"), py::arg("kb"),
+        "C++ port of structure_tree.lca_loop_and_branches: {ka, kb, loop "
+        "(closing pair or None), branch_a, branch_b (dict or None)}.");
+
+  m.def("collapse_stem", &collapse_stem_binding, py::arg("structure"), py::arg("i"), py::arg("j"),
+        "C++ port of structure_tree.collapse_stem from the stem opening at "
+        "(i, j): (depth, loop dict). Raises IndexError if (i, j) closes no loop.");
+
+  m.def("remove_overlaps", &remove_overlaps_binding, py::arg("x"), py::arg("y"),
+        py::arg("pair_map"), py::arg("node_r") = 8.0, py::arg("backbone_half_width") = 6.0,
+        py::arg("pair_half_width") = 6.0, py::arg("tol") = 1e-6, py::arg("max_moves") = 40,
+        py::arg("time_budget_s") = py::none(),
+        "C++ port of rna_draw.layout.postpass.remove_overlaps (defaults = "
+        "PostPassConfig()): dict(x, y, before, after, moves, trace), trace "
+        "identical to PostPassResult.trace. Raises ValueError on malformed "
+        "input (length mismatch, non-nested pair_map).");
+
+  m.def(
+      "layout_guaranteed_native",
+      [](const std::string& structure, double node_r, std::optional<double> postpass_budget_s,
+         std::optional<double> total_budget_s, const std::string& exterior,
+         const std::string& diagram, const std::string& orientation,
+         std::optional<double> compaction_budget_s, std::optional<double> area_min_budget_s,
+         std::optional<double> pseudoknot_budget_s) {
+        return layout_guaranteed_binding(structure, node_r,
+                                         {postpass_budget_s, total_budget_s, compaction_budget_s,
+                                          area_min_budget_s, pseudoknot_budget_s},
+                                         {exterior, diagram, orientation});
+      },
+      py::arg("structure"), py::arg("node_r") = 10.0, py::arg("postpass_budget_s") = 2.0,
+      py::arg("total_budget_s") = 6.0, py::arg("exterior") = "auto",
+      py::arg("diagram") = "standard", py::arg("orientation") = "auto",
+      py::arg("compaction_budget_s") = cn::compaction_time_budget_s,
+      py::arg("area_min_budget_s") = cn::area_min_time_budget_s,
+      py::arg("pseudoknot_budget_s") = 2.0,
+      "layout_guaranteed (production, constructive, pseudoknot and "
+      "circle-fallback tiers) with the WP5 "
+      "layout options: exterior='auto'|'line'|'arc'|'circle', "
+      "diagram='standard'|'circle_plot'|'arc_plot', orientation='auto'|'wide'|"
+      "'tall'. Returns dict(x, y, node_r, flagged, engine_name, num_overlaps, "
+      "witnesses=[(kind, kind_a, idx_a, kind_b, idx_b, separation, "
+      "overlap_depth)], pair_map, exterior_used, diagram, aspect, crossing_pairs, "
+      "crossing_lines=[(i, j, [(x, y), ...])]). A budget of None is "
+      "unbounded (deterministic); total_budget_s bounds Auto's curl attempts; "
+      "compaction/area_min budgets are the constructive tier's passes; "
+      "pseudoknot_budget_s bounds the crossing placement.");
+
+  m.def(
+      "pseudoknot_stages",
+      [](const std::string& structure, double node_r, std::optional<double> postpass_budget_s,
+         std::optional<double> compaction_budget_s, std::optional<double> area_min_budget_s,
+         std::optional<double> pseudoknot_budget_s) {
+        return pseudoknot_stages_binding(structure, node_r,
+                                         {postpass_budget_s, std::nullopt, compaction_budget_s,
+                                          area_min_budget_s, pseudoknot_budget_s});
+      },
+      py::arg("structure"), py::arg("node_r") = 10.0, py::arg("postpass_budget_s") = py::none(),
+      py::arg("compaction_budget_s") = py::none(), py::arg("area_min_budget_s") = py::none(),
+      py::arg("pseudoknot_budget_s") = py::none(),
+      "C++ port of pseudoknot.engine.layout_pseudoknot with every stage: dict("
+      "pairs, stems, retained, crossing (stems as (i, j, length)), nested, "
+      "nested_engine_name, nested_x/y, nested_node_r, nested_flagged, "
+      "biased_x/y, pk_b_pairs, pk_a_lines, unplaced, x, y, node_r, flagged, "
+      "num_overlaps, pair_map, crossing_pairs, crossing_lines). Budgets "
+      "default to unbounded. Raises ValueError on an unsupported character.");
+
+  m.def(
+      "pseudoknot_bias",
+      [](std::vector<double> x, std::vector<double> y, const std::vector<int>& base_pair_map,
+         const std::vector<std::tuple<int, int, int>>& crossing_stems, double node_r) {
+        const rna_layout::Coords biased = rna_layout::pseudoknot::bias_crossing_proximity(
+            rna_layout::Coords{std::move(x), std::move(y)}, base_pair_map,
+            stems_from_py(crossing_stems),
+            rna_layout::params_at_node_r(rna_layout::overlap::OverlapParams{}, node_r));
+        return CoordVectors{biased.x, biased.y};
+      },
+      py::arg("x"), py::arg("y"), py::arg("base_pair_map"), py::arg("crossing_stems"),
+      py::arg("node_r") = 10.0,
+      "C++ port of pseudoknot.proximity.bias_crossing_proximity: (x, y).");
+
+  m.def(
+      "pseudoknot_place_crossings",
+      [](std::vector<double> x, std::vector<double> y, const std::vector<int>& base_pair_map,
+         const std::vector<std::tuple<int, int, int>>& crossing_stems, double node_r) {
+        const rna_layout::Coords coords{std::move(x), std::move(y)};
+        const rna_layout::pseudoknot::PlacementResult placement =
+            rna_layout::pseudoknot::place_crossings(
+                {&coords, &base_pair_map,
+                 rna_layout::params_at_node_r(rna_layout::overlap::OverlapParams{}, node_r)},
+                stems_from_py(crossing_stems));
+        py::dict out;
+        out["pk_b_pairs"] = placement.pk_b_pairs;
+        out["pk_a_lines"] = routed_lines_to_py(placement.pk_a_lines);
+        out["unplaced"] = stems_to_py(placement.unplaced);
+        return out;
+      },
+      py::arg("x"), py::arg("y"), py::arg("base_pair_map"), py::arg("crossing_stems"),
+      py::arg("node_r") = 10.0,
+      "C++ port of pseudoknot.placement.place_crossings (no deadline): dict("
+      "pk_b_pairs, pk_a_lines, unplaced).");
+
+  m.def(
+      "constructive_layout",
+      [](const std::string& structure, std::optional<double> compaction_budget_s,
+         std::optional<double> area_min_budget_s) {
+        rna_layout::Coords coords;
+        {
+          py::gil_scoped_release release_gil;
+          coords =
+              cn::layout(structure, constructive_budgets(compaction_budget_s, area_min_budget_s));
+        }
+        return CoordVectors{std::move(coords.x), std::move(coords.y)};
+      },
+      py::arg("structure"), py::arg("compaction_budget_s") = cn::compaction_time_budget_s,
+      py::arg("area_min_budget_s") = cn::area_min_time_budget_s,
+      "C++ port of ConstructiveEngine().layout: (x, y). Raises RuntimeError "
+      "(EngineError) with Python's message wherever Python raises. A budget "
+      "of None is unbounded (deterministic).");
+
+  m.def("constructive_envelope", &envelope_binding, py::arg("structure"),
+        py::arg("margin_scale") = 1.0,
+        "The constructive envelope's caches for one margin scale: dict("
+        "branch_reach, lateral_reach, loop_packing={(i, j): (radius, angles)}, "
+        "degree2_pinned), keyed by (i, j). Raises RuntimeError if a packer gives up.");
+
+  m.def(
+      "constructive_stages",
+      [](const std::string& structure, std::optional<double> compaction_budget_s,
+         std::optional<double> area_min_budget_s) {
+        return constructive_stages_binding(
+            structure, constructive_budgets(compaction_budget_s, area_min_budget_s));
+      },
+      py::arg("structure"), py::arg("compaction_budget_s") = py::none(),
+      py::arg("area_min_budget_s") = py::none(),
+      "_build_verified + _compact_or_keep with every intermediate: dict("
+      "margin_scale, sound, area_min_steps, rotated, rotated_compaction_steps, "
+      "rotated_compacted, plain_compaction_steps, plain_compacted, chosen); "
+      "coordinates are (x, y), steps (opener, value, accepted). Unscaled.");
+
+  m.def(
+      "curl_exterior_onto_arc",
+      [](std::vector<double> x, std::vector<double> y, const std::vector<int>& pair_map,
+         double psi_total, double domain_spread, double base_step) {
+        return curl_exterior_binding(std::move(x), std::move(y), pair_map,
+                                     {psi_total, domain_spread, base_step});
+      },
+      py::arg("x"), py::arg("y"), py::arg("pair_map"),
+      py::arg("psi_total") = rna_layout::arc_psi_total, py::arg("domain_spread") = 2.4,
+      py::arg("base_step") = 24.0,
+      "C++ port of arc_compact.curl_exterior_onto_arc with the lone-base step "
+      "as an argument: (x, y).");
+
+  m.def("orient_coords", &orient_binding, py::arg("x"), py::arg("y"), py::arg("orientation"),
+        "Rotate the drawing about its centroid so its principal axis is "
+        "horizontal ('wide') or vertical ('tall'); 'auto' is a no-op: (x, y).");
+
+  m.def(
+      "choose_exterior",
+      [](int n_domains, double line_aspect, bool arc_clean, bool circle_clean) {
+        const rna_layout::Exterior shape =
+            rna_layout::choose_exterior(n_domains, line_aspect, arc_clean, circle_clean);
+        return std::string(exterior_names[static_cast<std::size_t>(shape)]);
+      },
+      py::arg("n_domains"), py::arg("line_aspect"), py::arg("arc_clean"), py::arg("circle_clean"),
+      "The WP1 Auto exterior rule: 'line', 'arc' or 'circle'.");
+
+  m.def("escalating_layout", &escalating_layout_binding, py::arg("structure"),
+        py::arg("levels") = rna_layout::production_clearance_ladder,
+        "C++ port of EscalatingClearanceEngine(levels).layout (default "
+        "PRODUCTION_CLEARANCE_LADDER): (x, y). Raises RuntimeError "
+        "(EngineError) on a pseudoknot, an empty loop, or a failed puzzler call.");
 }

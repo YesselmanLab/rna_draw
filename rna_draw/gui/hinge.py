@@ -35,7 +35,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 
-from rna_draw.layout.structure_tree import Loop
+from rna_draw.gui.model.structure_tree import Loop
 
 
 def _normalize_pi(angle: float) -> float:

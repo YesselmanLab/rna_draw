@@ -45,9 +45,9 @@ from rna_draw.draw import (
     _set_bounds_and_size,
     _shift_routed_lines,
 )
-from rna_draw.layout import LayoutResult, layout_guaranteed, resolve_engine
+from rna_draw.layout import LayoutResult, layout_guaranteed
 from rna_draw.layout.base import empty_report
-from rna_draw.overlap import OverlapParams, OverlapReport
+from rna_draw.overlap import OverlapReport
 from rna_draw.render_rna import RNARenderer, get_pairmap_from_secstruct
 from rna_draw.style import StylePreset, default_preset
 from rna_draw.validate import LayoutOverlapError, never_silent_gate
@@ -72,7 +72,6 @@ class SourceInputs:
         style_preset: A registry name, a path, or an inline preset mapping.
         style_overrides: Doc-level overrides (`default_color`,
             `render_in_letters`).
-        engine: Layout-engine selection string.
     """
 
     ss: str
@@ -83,7 +82,6 @@ class SourceInputs:
     data: DataIntent | None = None
     style_preset: str | dict[str, Any] = "default"
     style_overrides: dict[str, Any] = field(default_factory=dict)
-    engine: str = "auto"
 
 
 def resolve_preset(preset: StylePreset | str | dict[str, Any] | None) -> StylePreset:
@@ -205,7 +203,6 @@ def _source_band(source: SourceInputs) -> SourceBand:
         ),
         style_preset=source.style_preset,
         style_overrides=source.style_overrides,
-        engine=source.engine,
     )
 
 
@@ -260,9 +257,7 @@ def relayout(doc: Document, preset: StylePreset | str | dict[str, Any] | None = 
     """
     resolved_preset = resolve_preset(preset)
     structure = doc.source.structure
-    engine = resolve_engine(doc.source.engine)
-    params = OverlapParams(node_r=resolved_preset.layout_defaults.node_r)
-    result = layout_guaranteed(structure.ss, engine=engine, params=params)
+    result = layout_guaranteed(structure.ss, node_r=resolved_preset.layout_defaults.node_r)
     coloring = doc.source.coloring
     source = SourceInputs(
         ss=structure.ss,
@@ -273,7 +268,6 @@ def relayout(doc: Document, preset: StylePreset | str | dict[str, Any] | None = 
         data=coloring.data,
         style_preset=doc.source.style_preset,
         style_overrides=doc.source.style_overrides,
-        engine=doc.source.engine,
     )
     return document_from_layout(source, result)
 

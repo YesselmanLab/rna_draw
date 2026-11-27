@@ -149,7 +149,7 @@ def test_redistribute_noop_without_unpaired_members():
     # Selecting a stacked inner pair gives a stack-continuation parent loop
     # with no unpaired members; redistribution must be a pure no-op there, so
     # the rotation stays exactly rigid.
-    from rna_draw.layout.postpass import rotate_range
+    from rna_draw.gui.model.geometry import rotate_range
 
     m = EditorModel.from_ss(_SS)
     start, end, pivot = m.select(8)  # inner stacked pair -> degenerate parent

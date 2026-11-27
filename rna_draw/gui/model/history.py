@@ -11,8 +11,9 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any
 
-from rna_draw.layout.structure_tree import build_structure_tree
 from rna_draw.overlap_native import check_overlaps_native
+
+from .structure_tree import build_structure_tree
 
 if TYPE_CHECKING:
     # Typing-only: lets mypy resolve `self: ModelState` on mixin methods

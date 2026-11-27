@@ -1,7 +1,7 @@
 from importlib.metadata import PackageNotFoundError, version
 
 from .draw import rna_draw
-from .layout import LayoutEngine, LayoutResult, layout_guaranteed
+from .layout import LayoutResult, layout_guaranteed
 from .overlap import OverlapKind, OverlapParams, OverlapReport, Witness, check_overlaps
 
 try:
@@ -19,5 +19,4 @@ __all__ = [
     "OverlapKind",
     "layout_guaranteed",
     "LayoutResult",
-    "LayoutEngine",
 ]

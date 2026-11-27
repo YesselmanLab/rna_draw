@@ -10,8 +10,7 @@ intent + resolved layout coords).
     "coloring": {"render_type": "res_type", "color_str": null,
                  "default_color": "e", "data": null},
     "style_preset": "default",
-    "style_overrides": {},
-    "engine": "auto"
+    "style_overrides": {}
   },
   "derived": {
     "layout": {

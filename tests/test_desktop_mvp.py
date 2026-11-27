@@ -13,7 +13,7 @@ import os
 import pytest
 
 from rna_draw.gui.model import DEMO_SS, EditorModel, Result
-from rna_draw.layout.postpass import rotate_range
+from rna_draw.gui.model.geometry import rotate_range
 
 # The three-way junction used across these tests; helix [8,17] is the second
 # stem, its junction pivot is the central multiloop center.

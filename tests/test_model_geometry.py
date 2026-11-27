@@ -1,15 +1,59 @@
 """Pure-math tests for `rna_draw.gui.model.geometry`.
 
-`reflect_indices`/`translate_indices`/`principal_angle` are plain functions
-over coordinate lists -- no Qt, no `EditorModel` -- so they are tested here
-in complete isolation from the model/GUI layers.
+`rotate_range`/`reflect_indices`/`translate_indices`/`principal_angle`/
+`witness_nucleotides` are plain functions over coordinate lists -- no Qt, no
+`EditorModel` -- so they are tested here in complete isolation from the
+model/GUI layers.
 """
 
 from __future__ import annotations
 
 import math
 
-from rna_draw.gui.model.geometry import principal_angle, reflect_indices, translate_indices
+from rna_draw.geometry import PrimitiveId
+from rna_draw.gui.model.geometry import (
+    principal_angle,
+    reflect_indices,
+    rotate_range,
+    translate_indices,
+    witness_nucleotides,
+)
+from rna_draw.overlap import OverlapKind, Witness
+
+RIGID_X = [0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0, 24.0, 27.0]
+RIGID_Y = [0.0, -2.0, 4.0, 1.0, -5.0, 6.0, 2.0, -1.0, 3.0, 0.0]
+
+
+def test_rotate_range_preserves_internal_pairwise_distances():
+    nx, ny = rotate_range(RIGID_X, RIGID_Y, 3, 7, cx=10.0, cy=-1.5, angle_rad=0.83)
+    for i in range(3, 8):
+        for j in range(3, 8):
+            before = math.hypot(RIGID_X[i] - RIGID_X[j], RIGID_Y[i] - RIGID_Y[j])
+            after = math.hypot(nx[i] - nx[j], ny[i] - ny[j])
+            assert math.isclose(after, before, abs_tol=1e-9)
+
+
+def test_rotate_range_leaves_outside_slice_untouched():
+    nx, ny = rotate_range(RIGID_X, RIGID_Y, 3, 7, cx=10.0, cy=-1.5, angle_rad=0.83)
+    assert nx[:3] == RIGID_X[:3] and ny[:3] == RIGID_Y[:3]
+    assert nx[8:] == RIGID_X[8:] and ny[8:] == RIGID_Y[8:]
+
+
+def _witness(a: PrimitiveId, b: PrimitiveId) -> Witness:
+    """A `Witness` with placeholder geometry (only the ids matter here)."""
+    return Witness(OverlapKind.DISK_DISK, a, b, separation=1.0, overlap_depth=1.0)
+
+
+def test_witness_nucleotides_uses_the_lower_index_of_each_side():
+    pair_map = [-1] * 12
+    pair_map[5], pair_map[10] = 10, 5
+    pair_map[6], pair_map[9] = 9, 6
+    disks = _witness(PrimitiveId("nt", 2), PrimitiveId("nt", 7))
+    assert witness_nucleotides(disks, pair_map) == (2, 7)
+    backbones = _witness(PrimitiveId("bb", 4), PrimitiveId("bb", 9))
+    assert witness_nucleotides(backbones, pair_map) == (4, 9)
+    pairs = _witness(PrimitiveId("pair", 10), PrimitiveId("pair", 6))
+    assert witness_nucleotides(pairs, pair_map) == (5, 6)
 
 
 def test_reflect_is_an_involution():

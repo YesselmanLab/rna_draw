@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 
 namespace rna_layout {
@@ -154,6 +155,28 @@ struct PuzzlerOptions {
   bool allow_flipping = false;
   int max_config_changes = 25000;
   double clearance = 1.0;
+};
+
+/**
+ * A layout engine cannot lay out a structure (pseudoknot, empty loop, or a
+ * failed puzzler call). Mirrors `rna_draw.layout.base.EngineError`: the
+ * pipeline catches it and tries the next tier.
+ */
+class EngineError : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
+/**
+ * A routed connector between two crossing-paired nucleotides (PK-A), drawn
+ * as a polyline instead of a straight pair capsule. Mirrors
+ * `rna_draw.layout.base.RoutedLine`; produced only by the pseudoknot tier
+ * (`pseudoknot_placement.hpp`).
+ */
+struct RoutedLine {
+  int i = 0;  ///< 5' nucleotide; `points.front()` sits on it.
+  int j = 0;  ///< 3' nucleotide; `points.back()` sits on it.
+  std::vector<Vec2> points;
 };
 
 }  // namespace rna_layout

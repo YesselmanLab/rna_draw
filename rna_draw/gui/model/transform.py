@@ -18,12 +18,11 @@ from typing import TYPE_CHECKING
 
 from rna_draw.gui.hinge import redistribute_loop
 from rna_draw.layout.base import params_at_node_r
-from rna_draw.layout.postpass import rotate_range, translate_range, witness_nucleotides
 from rna_draw.overlap import OverlapParams, check_overlaps
 from rna_draw.overlap_native import check_overlaps_native
 
 from .constants import _TARGET_NODE_R, NUDGE_FRACTION, _normalize_pi
-from .geometry import reflect_indices, translate_indices
+from .geometry import reflect_indices, rotate_range, translate_indices, witness_nucleotides
 
 if TYPE_CHECKING:
     # Typing-only: lets mypy resolve `self: ModelState` on mixin methods
@@ -110,7 +109,8 @@ class TransformMixin:
         """
         if self._sel_start is None:
             return Result(self._flagged, list(self._overlaps))
-        nx, ny = translate_range(self._x, self._y, self._sel_start, self._sel_end, dx, dy)
+        span = range(self._sel_start, self._sel_end + 1)
+        nx, ny = translate_indices(self._x, self._y, span, dx, dy)
         return self._commit(nx, ny)
 
     def _clamp_rotation(self: ModelState, angle: float) -> float:

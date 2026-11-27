@@ -11,11 +11,10 @@ remains the definitional arbiter everywhere (`benchmarks/pipeline_qc.py`'s
 the fast BATCH-QC path (`benchmarks/qc_throughput.py`), used nowhere in
 the shipped rendering pipeline.
 
-Mirrors `rna_draw.layout.native`'s import-guard shape: a plain
-`try/except ImportError`, so callers on a build without `_layout_core`
-(should not happen for the default build, but mirrors the existing
-precedent) get a clear `RuntimeError` instead of an `AttributeError` deep
-inside a pybind11 call.
+The import is guarded by a plain `try/except ImportError`, so callers on a
+build without `_layout_core` (should not happen for the default build) get
+a clear `RuntimeError` instead of an `AttributeError` deep inside a
+pybind11 call.
 """
 
 from __future__ import annotations

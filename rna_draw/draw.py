@@ -6,7 +6,7 @@ from collections.abc import Callable
 from rna_draw import render_rna, parameters, colorer
 from rna_draw.colorer import *
 from rna_draw.data import Data
-from rna_draw.layout import LayoutResult, RoutedLine, layout_guaranteed, resolve_engine
+from rna_draw.layout import LayoutResult, RoutedLine, layout_guaranteed
 from rna_draw.layout.base import params_at_node_r
 from rna_draw.overlap import OverlapParams
 from rna_draw.reactivity import ColumnSpec, align_to_structure, load_reactivity
@@ -22,7 +22,7 @@ _FIGSIZE_A = 10.834742003709371
 _FIGSIZE_B = -15161.400300804866
 _FIGSIZE_C = 0.08504100128169866
 
-# Pseudoknot crossing-connector colors (rna_draw.layout.pseudoknot, M3):
+# Pseudoknot crossing-connector colors (the layout's pseudoknot tier, M3):
 # PK-B in-plane connectors and PK-A routed lines are drawn in distinct,
 # already-defined swatches (reuse before add) so they read apart from the
 # ordinary gray ("e") nested pairs at a glance.
@@ -94,13 +94,25 @@ def get_parser():
         required=False,
     )
     parser.add_argument(
-        "-engine",
+        "-exterior",
+        "--exterior",
+        choices=["auto", "line", "arc", "circle"],
         default="auto",
-        help=(
-            "layout engine: auto|legacy|puzzler|production|constructive|"
-            "native_puzzler|native_turtle"
-        ),
-        required=False,
+        help="exterior-loop shape (auto picks the most compact clean one)",
+    )
+    parser.add_argument(
+        "-diagram",
+        "--diagram",
+        choices=["standard", "circle_plot", "arc_plot"],
+        default="standard",
+        help="diagram type",
+    )
+    parser.add_argument(
+        "-orientation",
+        "--orientation",
+        choices=["auto", "wide", "tall"],
+        default="auto",
+        help="drawing orientation",
     )
     parser.add_argument(
         "-doc",
@@ -141,12 +153,15 @@ class RNADrawer(object):
         default_color=None,
         data=None,
         draw_params=None,
-        engine="auto",
+        layout_options=None,
         on_layout=None,
     ):
         """Draw `ss`/`seq` to `filename`.png.
 
         Args:
+            layout_options: Optional `rna_draw.layout.layout_guaranteed`
+                option keywords (`exterior`, `diagram`, `orientation`);
+                omitted ones keep the entry's defaults.
             on_layout: Optional callback invoked with the raw
                 `LayoutResult` right after layout, before any coordinate
                 mutation (`RNARenderer.set_coords` shifts coords in
@@ -164,18 +179,18 @@ class RNADrawer(object):
         )
 
         return self.__render(
-            seq, ss, final_color_rbgs, filename, self.__draw_params, engine, on_layout
+            seq, ss, final_color_rbgs, filename, self.__draw_params, layout_options, on_layout
         )
 
     def __setup(self, draw_params):
         if draw_params is not None:
             self.__draw_params = draw_params
 
-    def __render(self, seq, ss, colors, filename, params, engine="auto", on_layout=None):
+    def __render(self, seq, ss, colors, filename, params, layout_options=None, on_layout=None):
         r = render_rna.RNARenderer()
 
-        gate = OverlapParams(node_r=params.NODE_R)  # target radius; adaptive search may shrink it
-        result = layout_guaranteed(ss, engine=resolve_engine(engine), params=gate)
+        # NODE_R is the target radius; the adaptive search may shrink it.
+        result = layout_guaranteed(ss, node_r=params.NODE_R, **(layout_options or {}))
         _warn_if_flagged(result, params.NODE_R)
         if on_layout is not None:
             on_layout(result)
@@ -211,7 +226,7 @@ def _warn_if_flagged(result: LayoutResult, target_node_r: float) -> None:
     see `LayoutResult`'s docstring); only the document-LOAD path
     (`document_render.draw_document`) raises on an unclean layout. This
     also runs the RC2 layered routed-line test (`validate.check_routed_lines`,
-    reusing `pseudoknot.validate.polyline_is_clean`) at the RC1 SCALED
+    reusing `validate.polyline_is_clean`) at the RC1 SCALED
     params (`params_at_node_r(OverlapParams(node_r=target_node_r),
     result.node_r)`) so the pre-existing PK-A blind spot (a routed line
     crossing a disk/backbone/pair capsule) is visible in the ordinary
@@ -458,6 +473,11 @@ def _capture_layout(sink: dict) -> Callable[[LayoutResult], None]:
     return _capture
 
 
+def _layout_options_from_args(args) -> dict[str, str]:
+    """The `layout_guaranteed` option keywords the CLI flags select."""
+    return {"exterior": args.exterior, "diagram": args.diagram, "orientation": args.orientation}
+
+
 def _write_save_doc(args, result: LayoutResult) -> None:
     """Write a `.rnadoc.json` snapshot of a just-drawn `-save_doc` layout."""
     from rna_draw.document_render import SourceInputs, document_from_layout
@@ -468,7 +488,6 @@ def _write_save_doc(args, result: LayoutResult) -> None:
         render_type=args.render_type,
         color_str=args.color_str,
         default_color=args.default_color,
-        engine=args.engine,
     )
     document_from_layout(source, result).save(args.save_doc)
 
@@ -506,7 +525,7 @@ def __rna_draw_from_args(args):
         render_type,
         default_color,
         data,
-        engine=args.engine,
+        layout_options=_layout_options_from_args(args),
         on_layout=on_layout,
     )
     if args.save_doc:

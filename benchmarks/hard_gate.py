@@ -8,11 +8,11 @@ counts the total residual overlap witnesses across the set at the best
 radius in the adaptive range. That single total is the optimization target:
 lower is better, 0 is the goal.
 
-The engine is pluggable (`--engine`) so the shipped engines (`production`,
-`constructive`, `legacy`, ...) and the production pipeline's internal
-clearance/post-pass levers are all measured against the *same* frozen
-structure set and the *same* frozen M2 checker (`check_overlaps`), so the
-number is comparable across iterations. See `benchmarks/engines.py`.
+The engine (`--engine native_pipeline[:EXTERIOR]`, the shipped
+`layout_guaranteed`'s production tier with a chosen exterior shape) is
+measured against the *same* frozen structure set and the *same* frozen M2
+checker (`check_overlaps`), so the number is comparable across iterations.
+See `benchmarks/engines.py`.
 
 PARALLELISM: the gate runs one process per structure (never threads). This
 bounds any per-call memory growth via worker recycling and lets a layout
@@ -20,7 +20,7 @@ that enters a long native loop be hard-killed on timeout.
 
 Usage:
     python -m benchmarks.hard_gate select      # build the frozen hard set (once)
-    python -m benchmarks.hard_gate run --engine production [--workers 10]
+    python -m benchmarks.hard_gate run --engine native_pipeline:line [--workers 10]
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ import argparse
 import json
 import multiprocessing as mp
 import time
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,7 +50,7 @@ BUCKETS: tuple[tuple[str, int, int, int], ...] = (
     ("1200-4000", 1200, 4000, 100),
 )
 
-# Adaptive radius search, mirroring pipeline._largest_clean_node_r: render at
+# Adaptive radius search, mirroring the C++ largest_clean_node_r: render at
 # the largest radius that is clean, but for the metric we take the *minimum*
 # witness count over the range (best achievable in-conventional-look before
 # any fallback), so a structure that never goes clean still contributes its
@@ -78,6 +79,60 @@ def parse_dbn(path: Path) -> tuple[str, str] | None:
         if set(line) <= set(".()[]{}<>anAB"):
             return seq, line
     return None
+
+
+def run_killable(
+    target: Callable[..., None],
+    args_list: Sequence[tuple],
+    workers: int,
+    timeout_s: float,
+) -> Iterator[tuple[int, object | None, bool]]:
+    """Run `target(*args, queue)` in one forked process per item, with a hard kill.
+
+    A native layout can loop for minutes where no Python signal reaches it,
+    so each item gets its own process and is `terminate()`d after
+    `timeout_s`. At most `workers` run at once.
+
+    Args:
+        target: Child body; must `queue.put(result)` exactly once.
+        args_list: Positional arguments for each item (the queue is appended).
+        workers: Maximum concurrent processes.
+        timeout_s: Wall-clock seconds before a child is killed.
+
+    Yields:
+        `(index, result, timed_out)` in completion order; `result` is None
+        when the child timed out or died without putting a value.
+    """
+    ctx = mp.get_context("fork")
+    active: dict = {}  # proc -> (index, queue, deadline)
+    next_i = 0
+    while next_i < len(args_list) or active:
+        while len(active) < workers and next_i < len(args_list):
+            q = ctx.Queue()
+            proc = ctx.Process(target=target, args=(*args_list[next_i], q))
+            proc.start()
+            active[proc] = (next_i, q, time.monotonic() + timeout_s)
+            next_i += 1
+        for proc in list(active):
+            idx, q, deadline = active[proc]
+            timed_out = proc.is_alive() and time.monotonic() > deadline
+            if proc.is_alive() and not timed_out:
+                continue
+            if timed_out:
+                proc.terminate()
+            proc.join()
+            del active[proc]
+            yield idx, None if timed_out else _get_or_none(q), timed_out
+        if active:
+            time.sleep(0.02)
+
+
+def _get_or_none(q) -> object | None:
+    """The child's queued result, or None if it died without one."""
+    try:
+        return q.get(timeout=1.0)
+    except Exception:  # noqa: BLE001 -- queue.Empty or a broken pipe from a crashed child
+        return None
 
 
 def _bucket_of(length: int) -> str | None:
@@ -159,11 +214,9 @@ def _min_witnesses(x, y, pair_map) -> tuple[int, float]:
 def _run_one_in_proc(engine_name: str, struct: str, q) -> None:
     """Child-process body: lay out one structure, put (witnesses, radius).
 
-    Runs in its own process so the parent can HARD-KILL it on timeout --
-    puzzler's C resolver can enter a long loop that a Python SIGALRM cannot
-    interrupt (the signal only fires between C calls), so the previous
-    in-worker alarm approach let one structure stall the whole run. Here a
-    stuck child is `terminate()`d by the parent and recorded as an error.
+    Runs in its own process so the parent can HARD-KILL it on timeout (a
+    long native loop is not interruptible by a Python signal); a stuck
+    child is `terminate()`d by the parent and recorded as an error.
     """
     from benchmarks.engines import build_engine
 
@@ -196,58 +249,27 @@ def build_worst_set(from_result: Path, n: int) -> None:
 def run_gate(engine_name: str, workers: int, set_path: Path) -> None:
     """Measure every structure in `set_path` with a HARD per-structure kill.
 
-    One process per structure, at most `workers` concurrent. A child still
-    running after `PER_STRUCT_TIMEOUT_S` is terminated and recorded as an
-    error -- the only way to bound puzzler's uninterruptible C hangs at high
-    clearance. Process-based (never threads) also caps turtle's known
-    upstream per-call memory leak via worker recycling.
+    One process per structure (`run_killable`), at most `workers`
+    concurrent. A child still running after `PER_STRUCT_TIMEOUT_S` is
+    terminated and recorded as an error.
     """
     items = json.loads(set_path.read_text())
-    ctx = mp.get_context("fork")
+    args_list = [(engine_name, item["structure"]) for item in items]
     results: list[StructResult | None] = [None] * len(items)
-    active: dict = {}  # proc -> (index, queue, deadline)
-    next_i = 0
-    done = 0
-
-    while next_i < len(items) or active:
-        while len(active) < workers and next_i < len(items):
-            q = ctx.Queue()
-            proc = ctx.Process(
-                target=_run_one_in_proc, args=(engine_name, items[next_i]["structure"], q)
-            )
-            proc.start()
-            active[proc] = (next_i, q, time.monotonic() + PER_STRUCT_TIMEOUT_S)
-            next_i += 1
-
-        for proc in list(active):
-            idx, q, deadline = active[proc]
-            item = items[idx]
-            n = len(item["structure"])
-            finished = not proc.is_alive()
-            timed_out = time.monotonic() > deadline
-            if not finished and not timed_out:
-                continue
-            if finished:
-                proc.join()
-                try:
-                    witnesses, best_radius = q.get_nowait()
-                except Exception:
-                    witnesses, best_radius = -1, 0.0
-            else:  # hard-kill the stuck child
-                proc.terminate()
-                proc.join()
-                witnesses, best_radius = -1, 0.0
-            results[idx] = StructResult(
-                item["name"], item["bucket"], n, witnesses, best_radius, engine_name
-            )
-            del active[proc]
-            done += 1
-            if done % 50 == 0:
-                print(f"  {done}/{len(items)}")
-
-        if active:
-            time.sleep(0.02)
-
+    finished = run_killable(_run_one_in_proc, args_list, workers, PER_STRUCT_TIMEOUT_S)
+    for done, (idx, value, _timed_out) in enumerate(finished, start=1):
+        witnesses, best_radius = value if value is not None else (-1, 0.0)
+        item = items[idx]
+        results[idx] = StructResult(
+            name=item["name"],
+            bucket=item["bucket"],
+            length=len(item["structure"]),
+            witnesses=witnesses,
+            best_radius=best_radius,
+            engine=engine_name,
+        )
+        if done % 50 == 0:
+            print(f"  {done}/{len(items)}")
     _report(engine_name, [r for r in results if r is not None])
 
 
@@ -291,10 +313,12 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("select")
     w = sub.add_parser("worst")
-    w.add_argument("--from", dest="from_result", default="benchmarks/gate_result_puzzler.json")
+    w.add_argument(
+        "--from", dest="from_result", default="benchmarks/gate_result_native_pipeline_line.json"
+    )
     w.add_argument("--n", type=int, default=40)
     r = sub.add_parser("run")
-    r.add_argument("--engine", default="puzzler")
+    r.add_argument("--engine", default="native_pipeline:line")
     r.add_argument("--workers", type=int, default=10)
     r.add_argument("--set", dest="set_name", choices=["hard", "worst"], default="hard")
     args = ap.parse_args()

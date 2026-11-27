@@ -764,9 +764,10 @@ class MainWindow(QtWidgets.QMainWindow):
     def _on_compact_toggled(self, checked: bool) -> None:
         """Apply/undo the Build panel's opt-in "Compact layout" toggle.
 
-        ON pushes ONE undo entry and curls the CURRENT model's exterior loop
-        onto an arc (`EditorModel.compact_layout`) -- a flagged result is
-        never silently reported clean, per the model op's own contract. OFF
+        ON pushes ONE undo entry and re-lays the structure out with its
+        exterior loop on an arc (`EditorModel.compact_layout`) -- a flagged
+        result is never silently reported clean, per the model op's own
+        contract. OFF
         simply re-runs a fresh straight layout from the Structure/Sequence
         fields (`_draw_from_edit`), the simplest honest way back to the
         un-curled geometry.

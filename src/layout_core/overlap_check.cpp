@@ -30,6 +30,10 @@ std::string kind_str(PrimKind kind) {
       return "nt";
     case PrimKind::pair:
       return "pair";
+    case PrimKind::pkbrung:
+      return "pkbrung";
+    case PrimKind::pkline:
+      return "pkline";
   }
   return "";  // unreachable; silences -Wreturn-type on some compilers
 }

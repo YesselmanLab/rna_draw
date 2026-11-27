@@ -3,8 +3,8 @@ native C++ batch overlap-checker twin.
 
 Measures the actual throughput win the C++ overlap-checker twin
 (`.claude/plans/current-plan-checker.md`) delivers at batch-QC scale: lay
-out a size-stratified corpus sample once with the native puzzler engine's
-parallel batch API (`NativePuzzlerEngine.layout_batch`), then time (i) a
+out a size-stratified corpus sample once with the native puzzler's
+parallel batch API (`_layout_core.plot_coords_puzzler_batch`), then time (i) a
 plain Python loop of `rna_draw.overlap.check_overlaps(...).num_overlaps`
 against (ii) one `check_overlaps_batch_native` call (GIL released,
 `num_threads=0` -> `hardware_concurrency()`). Asserts per-structure counts
@@ -26,12 +26,13 @@ import sys
 import time
 
 from benchmarks.pipeline_qc import _sample
-from rna_draw.layout.native import NativePuzzlerEngine
-from rna_draw.overlap import OverlapParams, check_overlaps
+from rna_draw.layout.base import is_pseudoknot_free
+from rna_draw.overlap import OverlapParams, check_overlaps, rescale_coords
 from rna_draw.overlap_native import _native_available, check_overlaps_batch_native
 from rna_draw.render_rna import get_pairmap_from_secstruct
 
 NODE_R = 10.0
+PRIMARY_SPACE = 20.0  # DrawParameters().PRIMARY_SPACE, the renderer's backbone spacing
 HALF_WIDTH_FACTOR = 0.75  # mirrors pipeline_qc.py's 0.75 * node_r convention
 
 CoordsAndPairMap = tuple[list[float], list[float], list[int]]
@@ -44,18 +45,20 @@ def _lay_out_and_pair(structures: list[str]) -> list[CoordsAndPairMap]:
         structures: Dot-bracket secondary structures.
 
     Returns:
-        `(x, y, pair_map)` for every structure the native engine laid out
-        successfully (a pseudoknot or engine failure drops that structure
-        -- this benchmark measures the checker, not the layout engine).
+        `(x, y, pair_map)` for every structure the native puzzler laid out
+        successfully (a pseudoknot, a structure under 2 nt or a puzzler
+        failure drops that structure -- this benchmark measures the
+        checker, not the layout engine).
     """
-    layouts = NativePuzzlerEngine().layout_batch(structures, num_threads=0)
-    result: list[CoordsAndPairMap] = []
-    for secstruct, layout in zip(structures, layouts):
-        if layout is None:
-            continue
-        x, y = layout
-        result.append((x, y, get_pairmap_from_secstruct(secstruct)))
-    return result
+    from rna_draw import _layout_core
+
+    batch = [s for s in structures if len(s) >= 2 and is_pseudoknot_free(s)]
+    raw = _layout_core.plot_coords_puzzler_batch(batch, False, 0, 1.0, 0)
+    return [
+        (*rescale_coords(x, y, PRIMARY_SPACE), get_pairmap_from_secstruct(secstruct))
+        for secstruct, (x, y, ok) in zip(batch, raw, strict=True)
+        if ok
+    ]
 
 
 def _python_loop_counts(cases: list[CoordsAndPairMap]) -> tuple[list[int], float]:

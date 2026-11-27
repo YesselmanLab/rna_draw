@@ -19,7 +19,7 @@ from rna_draw.schema_utils import merge_extra, split_known
 _STRUCTURE_FIELDS = {"ss", "seq"}
 _DATA_INTENT_FIELDS = {"values", "palette", "vmin", "vmax", "ignore_restype"}
 _COLORING_FIELDS = {"render_type", "color_str", "default_color", "data"}
-_SOURCE_FIELDS = {"structure", "coloring", "style_preset", "style_overrides", "engine"}
+_SOURCE_FIELDS = {"structure", "coloring", "style_preset", "style_overrides"}
 _LAYOUT_FIELDS = {
     "node_r",
     "coords",
@@ -162,7 +162,6 @@ class SourceBand:
         style_overrides: Doc-level overrides for the non-geometry knobs P1
             understands (`default_color`, `render_in_letters`); see
             `document_render.resolve_style`.
-        engine: Layout-engine selection string (`"auto"`, `"legacy"`, ...).
         extra: Unrecognized fields carried through.
     """
 
@@ -170,7 +169,6 @@ class SourceBand:
     coloring: ColoringIntent = field(default_factory=ColoringIntent)
     style_preset: str | dict[str, Any] = "default"
     style_overrides: dict[str, Any] = field(default_factory=dict)
-    engine: str = "auto"
     extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -180,7 +178,6 @@ class SourceBand:
             "coloring": self.coloring.to_dict(),
             "style_preset": self.style_preset,
             "style_overrides": self.style_overrides,
-            "engine": self.engine,
         }
         return merge_extra(base, self.extra)
 
@@ -192,7 +189,6 @@ class SourceBand:
             coloring=ColoringIntent.from_dict(data.get("coloring", {})),
             style_preset=data.get("style_preset", "default"),
             style_overrides=data.get("style_overrides", {}),
-            engine=data.get("engine", "auto"),
             extra=split_known(data, _SOURCE_FIELDS),
         )
 

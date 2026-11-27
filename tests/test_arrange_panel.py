@@ -249,7 +249,7 @@ def test_relayout_applies_the_staged_geometry_and_is_checked(win):
 
     The rendered `node_r` may adaptively shrink BELOW the staged ceiling (the
     guaranteed-layout pipeline searches downward for the largest checker-clean
-    radius -- see `iter_adaptive_params`), so this asserts the ceiling was
+    radius), so this asserts the ceiling was
     actually applied, not that the render matches it exactly.
     """
     win._arrange_panel.node_r_sp.setValue(14.0)

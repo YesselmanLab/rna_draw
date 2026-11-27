@@ -13,8 +13,10 @@ import math
 
 import pytest
 
+import rna_draw.gui.model.io
 from rna_draw.gui.model import DEMO_SS, EditorModel, Result
 from rna_draw.gui.model.geometry import principal_angle
+from rna_draw.layout import LayoutResult
 
 _SS = DEMO_SS  # a three-way junction; helix [8,17] is interior, [0,40] terminal
 _TERMINAL_SS = "((((....))))........"  # a single terminal helix + a tail
@@ -404,23 +406,40 @@ def test_compact_layout_stays_clean_on_the_clean_wide_synthetic():
     assert model.flagged is False
 
 
-def test_compact_layout_flags_overlaps_when_the_curl_creates_them(monkeypatch):
-    # Never-silent contract: a curl geometry that DOES overlap must be
-    # reported flagged, never silently accepted -- rig `curl_exterior_onto_arc`
-    # (the geometry `compact_layout` calls) to collapse every nucleotide onto
-    # a single point, which is certainly overlapping.
+def test_compact_layout_flags_overlaps_when_the_layout_has_them(monkeypatch):
+    # Never-silent contract: an arc layout that DOES overlap must be
+    # reported flagged, never silently accepted -- rig the layout entry
+    # `compact_layout` re-runs to collapse every nucleotide onto a single
+    # point (certainly overlapping) while claiming an unflagged result.
     model = EditorModel.from_ss(_WIDE_SS)
+    real = rna_draw.gui.model.io.layout_guaranteed
 
-    def _collapse_onto_a_point(
-        x: list[float], y: list[float], pair_map: list[int]
-    ) -> tuple[list[float], list[float]]:
-        return [0.0] * len(x), [0.0] * len(y)
+    def _collapse_onto_a_point(ss: str, **options: object) -> LayoutResult:
+        result = real(ss, **options)
+        result.x = [0.0] * len(result.x)
+        result.y = [0.0] * len(result.y)
+        result.flagged = False
+        return result
 
-    monkeypatch.setattr("rna_draw.gui.model.arrange.curl_exterior_onto_arc", _collapse_onto_a_point)
+    monkeypatch.setattr("rna_draw.gui.model.io.layout_guaranteed", _collapse_onto_a_point)
     result = model.compact_layout()
     assert result.flagged is True
     assert result.overlaps
     assert model.scene()["flagged"] is True  # never presented as silently clean
+
+
+def test_compact_layout_relayouts_with_an_arc_exterior(monkeypatch):
+    model = EditorModel.from_ss(_WIDE_SS)
+    real = rna_draw.gui.model.io.layout_guaranteed
+    seen: list[dict] = []
+
+    def _record(ss: str, **options: object) -> LayoutResult:
+        seen.append(options)
+        return real(ss, **options)
+
+    monkeypatch.setattr("rna_draw.gui.model.io.layout_guaranteed", _record)
+    model.compact_layout()
+    assert [options["exterior"] for options in seen] == ["arc"]
 
 
 def test_compact_layout_is_a_noop_below_the_domain_floor():

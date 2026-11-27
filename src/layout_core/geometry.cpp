@@ -5,9 +5,82 @@
 
 #include "rna_layout/geometry.hpp"
 
+#include <array>
+#include <cfloat>
 #include <cmath>
 
 namespace rna_layout::geom {
+
+namespace {
+
+/// CPython's `DoubleLength`: an unevaluated sum `hi + lo`.
+struct DoubleLength {
+  double hi;
+  double lo;
+};
+
+/// `dl_mul`: the exact product of @p x and @p y (Dekker / Veltkamp split).
+DoubleLength dl_mul(double x, double y) {
+  constexpr double split = 134217729.0;  // 2**27 + 1
+  double xx = x * split;
+  xx = xx - (xx - x);
+  double yy = y * split;
+  yy = yy - (yy - y);
+  const double p = x * y;
+  const double xl = x - xx;
+  const double yl = y - yy;
+  const double q = ((xx * yy - p) + xx * yl + xl * yy) + xl * yl;
+  return {p, q};
+}
+
+/// `dl_fast_sum`: the exact sum of @p a and @p b, `|a| >= |b|`.
+DoubleLength dl_fast_sum(double a, double b) {
+  const double x = a + b;
+  const double z = x - a;
+  return {x, b - z};
+}
+
+}  // namespace
+
+double python_hypot(double a, double b) {
+  std::array<double, 2> vec{std::fabs(a), std::fabs(b)};
+  const double max = vec[1] > vec[0] ? vec[1] : vec[0];
+  if (std::isinf(max)) {
+    return max;
+  }
+  if (std::isnan(vec[0]) || std::isnan(vec[1])) {
+    return NAN;
+  }
+  if (max == 0.0) {
+    return max;
+  }
+  int max_e = 0;
+  (void)std::frexp(max, &max_e);
+  if (max_e < -1023) {
+    return DBL_MIN * python_hypot(vec[0] / DBL_MIN, vec[1] / DBL_MIN);  // subnormals
+  }
+  const double scale = std::ldexp(1.0, -max_e);
+  double csum = 1.0;
+  double frac1 = 0.0;
+  double frac2 = 0.0;
+  for (const double value : vec) {
+    const double x = value * scale;  // lossless scaling
+    const DoubleLength pr = dl_mul(x, x);
+    const DoubleLength sm = dl_fast_sum(csum, pr.hi);
+    csum = sm.hi;
+    frac1 += pr.lo;
+    frac2 += sm.lo;
+  }
+  double h = std::sqrt(csum - 1.0 + (frac1 + frac2));
+  const DoubleLength pr = dl_mul(-h, h);
+  const DoubleLength sm = dl_fast_sum(csum, pr.hi);
+  csum = sm.hi;
+  frac1 += pr.lo;
+  frac2 += sm.lo;
+  const double x = csum - 1.0 + (frac1 + frac2);
+  h += x / (2.0 * h);  // differential correction
+  return h / scale;
+}
 
 double length(Vec2 v) { return std::sqrt(v.x * v.x + v.y * v.y); }
 
