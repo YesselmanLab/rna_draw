@@ -50,6 +50,7 @@
 #include "rna_layout/pseudoknot_proximity.hpp"
 #include "rna_layout/puzzler.hpp"
 #include "rna_layout/reactivity_io.hpp"
+#include "rna_layout/render_svg.hpp"
 #include "rna_layout/resolve.hpp"
 #include "rna_layout/structure_io.hpp"
 #include "rna_layout/structure_tree.hpp"
@@ -660,6 +661,54 @@ py::dict layout_guaranteed_binding(const std::string& structure, double node_r,
 /// `layout_pseudoknot` with every stage (`PseudoknotTrace`): the parsed
 /// pairs and stems, the nested split, the nested layout, the biased
 /// coordinates, the placement and the assembled result.
+constexpr std::array<const char*, 7> color_names{"base",     "paired", "element", "position",
+                                                "data",     "strand", "plain"};
+constexpr std::array<const char*, 4> style_names{"disks", "rings", "letters", "trace"};
+
+/// What `render_figure` draws, as Python passes it.
+struct FigureArgs {
+  std::string structure;  ///< Dot-bracket; `+` or `&` separates strands.
+  std::string sequence;
+  std::string color;
+  std::string style;
+  std::vector<double> values;
+  bool dark = false;
+  std::string background;
+  int number_every = rna_layout::render::number_by_length;
+  int number_start = 1;
+};
+
+/// Lay out and draw one figure: `(svg, flagged, engine_name, num_overlaps)`.
+py::tuple render_figure_binding(const FigureArgs& args, const LayoutOptionNames& names) {
+  namespace render = rna_layout::render;
+  const rna_layout::io::Strands strands =
+      rna_layout::io::split_strands(args.structure, args.sequence);
+  rna_layout::LayoutOptions layout_options;
+  layout_options.exterior =
+      option_from_name<rna_layout::Exterior>(names.exterior, exterior_names, "exterior");
+  layout_options.diagram =
+      option_from_name<rna_layout::Diagram>(names.diagram, diagram_names, "diagram");
+  layout_options.orientation = option_from_name<rna_layout::Orientation>(
+      names.orientation, orientation_names, "orientation");
+  render::FigureOptions figure;
+  figure.color = option_from_name<render::ColorMode>(args.color, color_names, "color");
+  figure.style = option_from_name<render::NucleotideStyle>(args.style, style_names, "style");
+  figure.dark = args.dark;
+  figure.background = args.background;
+  figure.values = args.values;
+  figure.strand_ends = strands.strand_ends;
+  figure.number_every = args.number_every;
+  figure.number_start = args.number_start;
+  rna_layout::LayoutResult layout;
+  std::string svg;
+  {
+    py::gil_scoped_release release_gil;
+    layout = rna_layout::layout_guaranteed(strands.structure, layout_options);
+    svg = render::render_svg(layout, strands.sequence, figure);
+  }
+  return py::make_tuple(svg, layout.flagged, layout.engine_name, layout.num_overlaps);
+}
+
 py::dict pseudoknot_stages_binding(const std::string& structure, double node_r,
                                    const BudgetArgs& budgets) {
   const rna_layout::LayoutOptions options = options_from_args(node_r, budgets);
@@ -1118,6 +1167,30 @@ PYBIND11_MODULE(_layout_core, m) {
         "C++ port of EscalatingClearanceEngine(levels).layout (default "
         "PRODUCTION_CLEARANCE_LADDER): (x, y). Raises RuntimeError "
         "(EngineError) on a pseudoknot, an empty loop, or a failed puzzler call.");
+
+  m.def(
+      "render_figure",
+      [](const std::string& structure, const std::string& sequence, const std::string& color,
+         const std::string& style, const std::vector<double>& values, bool dark,
+         const std::string& background, int number_every, int number_start,
+         const std::string& exterior, const std::string& diagram,
+         const std::string& orientation) {
+        return render_figure_binding({structure, sequence, color, style, values, dark,
+                                      background, number_every, number_start},
+                                     {exterior, diagram, orientation});
+      },
+      py::arg("structure"), py::arg("sequence") = "", py::arg("color") = "base",
+      py::arg("style") = "disks", py::arg("values") = std::vector<double>{},
+      py::arg("dark") = false, py::arg("background") = "",
+      py::arg("number_every") = rna_layout::render::number_by_length,
+      py::arg("number_start") = 1, py::arg("exterior") = "auto",
+      py::arg("diagram") = "standard", py::arg("orientation") = "auto",
+      "Lay out a structure and draw it as SVG: (svg, flagged, engine_name, "
+      "num_overlaps). '+' or '&' in the structure separates strands. "
+      "color='base'|'paired'|'element'|'position'|'data'|'strand'|'plain', "
+      "style='disks'|'rings'|'letters'|'trace'; values are per nucleotide "
+      "(NaN = missing); number_every=-1 picks the interval from the length, 0 "
+      "draws no numbers. Raises ValueError on input that cannot be drawn.");
 
   m.def(
       "parse_structure_file",

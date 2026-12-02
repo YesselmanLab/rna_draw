@@ -17,7 +17,8 @@ jobs:
       - run: ruff check .
       - name: C++ unit tests
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          pip install pybind11
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
           cmake --build build
           ctest --test-dir build --output-on-failure
       - run: pytest -q -n auto

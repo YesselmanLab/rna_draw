@@ -23,6 +23,7 @@ namespace {
 constexpr std::string_view openers = "([{<ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 constexpr std::string_view closers = ")]}>abcdefghijklmnopqrstuvwxyz";
 constexpr std::string_view unpaired_marks = ".,:-_~";
+constexpr std::string_view strand_separators = "+&";
 constexpr std::string_view nucleotide_letters = "ACGUTNRYKMSWBDHVacgutnrykmswbdhv";
 /// The families a table's pairs are written in, in order of preference.
 constexpr std::array<std::string_view, 4> table_families{"()", "[]", "{}", "<>"};
@@ -238,6 +239,41 @@ std::string pairs_to_dot_bracket(int length, std::vector<std::pair<int, int>> pa
     structure[static_cast<std::size_t>(pair.second)] = marks[1];
   }
   return structure;
+}
+
+namespace {
+
+/// @p text without strand separators, and the last position before each one.
+std::pair<std::string, std::vector<int>> without_separators(const std::string& text) {
+  std::string chain;
+  std::vector<int> ends;
+  for (const char symbol : text) {
+    if (!is_any_of(symbol, strand_separators)) {
+      chain += symbol;
+      continue;
+    }
+    const int end = static_cast<int>(chain.size()) - 1;
+    if (end < 0 || (!ends.empty() && ends.back() == end)) {
+      throw std::invalid_argument("A strand separator must have nucleotides on both sides");
+    }
+    ends.push_back(end);
+  }
+  if (!ends.empty() && ends.back() + 1 == static_cast<int>(chain.size())) {
+    throw std::invalid_argument("A strand separator must have nucleotides on both sides");
+  }
+  return {chain, ends};
+}
+
+}  // namespace
+
+Strands split_strands(const std::string& structure, const std::string& sequence) {
+  auto [chain, strand_ends] = without_separators(structure);
+  auto [letters, sequence_ends] = without_separators(sequence);
+  if (!sequence_ends.empty() && sequence_ends != strand_ends) {
+    throw std::invalid_argument(
+        "The sequence's strands do not end where the structure's strands do");
+  }
+  return {std::move(chain), std::move(letters), std::move(strand_ends)};
 }
 
 StructureInput parse_structure_text(const std::string& text) {

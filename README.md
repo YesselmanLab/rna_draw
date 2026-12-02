@@ -91,21 +91,43 @@ required.
 python -m pip install git+https://github.com/YesselmanLab/rna_draw.git
 ```
 
-Each call below has the same form on the command line and in Python, and writes a PNG.
+### In a notebook
 
-```shell
-rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -render_type res_type -out hairpin
-```
+`rna_draw.figure` lays out a structure and draws it as SVG in C++. A Jupyter cell that ends in a
+figure shows it inline.
 
 ```python
 import rna_draw as rd
 
-rd.rna_draw(ss="(((((....)))))", seq="GGGACUUCGGUCCC", render_type="res_type", out="hairpin")
+rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
 ```
 
-| `render_type="res_type"` | `render_type="paired"` | `data_str=...` |
-|:---:|:---:|:---:|
-| ![tRNA colored by base](docs/images/python-base.png) | ![tRNA colored by pairing](docs/images/python-paired.png) | ![tRNA colored by reactivity](docs/images/python-data.png) |
+| Argument | Purpose |
+|---|---|
+| `color` | `base`, `paired`, `element`, `position`, `data`, `strand` or `plain`. |
+| `style` | `disks`, `rings`, `letters` or `trace`. |
+| `data` | One value per nucleotide, for example reactivity. `None` marks a missing value. |
+| `numbers` | `False` for no position numbers, or the interval between them. |
+| `dark`, `background` | Colors for a dark page, and a fill behind the drawing. |
+| `exterior`, `diagram`, `orientation` | Layout options, as in the table below. |
+
+```python
+drawn = rd.figure(structure, sequence, data=reactivity, style="rings")
+drawn.flagged             # False: the layout passed the overlap check
+drawn.save("figure.svg")
+```
+
+A `+` or `&` separates strands. Each strand gets its own 5′ and 3′ labels, the backbone stops at the
+break, and `color="strand"` colors each strand.
+
+```python
+rd.figure("((((((....+....))))))", "GGCAGCAAAA+AAAAGCUGCC", color="strand")
+```
+
+### PNG figures from the command line
+
+The original renderer draws PNG files with matplotlib. Each call has the same form on the command
+line and in Python.
 
 ### Options
 

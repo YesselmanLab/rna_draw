@@ -41,6 +41,24 @@ struct StructureInput {
  */
 [[nodiscard]] std::string pairs_to_dot_bracket(int length, std::vector<std::pair<int, int>> pairs);
 
+/// A structure of one or more strands, written as one chain.
+struct Strands {
+  std::string structure;  ///< Without the strand separators.
+  std::string sequence;   ///< Without them too; empty when none was given.
+  /// Last nucleotide of every strand but the final one (0-based, ascending).
+  std::vector<int> strand_ends;
+};
+
+/**
+ * Split dot-parens-plus notation: a `+` or `&` in @p structure separates two
+ * strands and is not a nucleotide. @p sequence may carry the same separators
+ * or none.
+ *
+ * @throws std::invalid_argument On an empty strand, or a sequence whose
+ *     separators are not where the structure's are.
+ */
+[[nodiscard]] Strands split_strands(const std::string& structure, const std::string& sequence = "");
+
 /**
  * Read `.dbn` / FASTA-like text: an optional `>name` line, sequence lines and
  * dot-bracket lines in any order (wrapped lines are joined). Text after the

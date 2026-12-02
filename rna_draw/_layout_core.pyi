@@ -88,3 +88,17 @@ def parse_reactivity(text: str, columns: ReactivityColumns, source: str) -> Reac
 def align_reactivity(
     table: ReactivityTable, length: int, sequence: str
 ) -> tuple[list[float], list[str]]: ...
+def render_figure(
+    structure: str,
+    sequence: str = "",
+    color: str = "base",
+    style: str = "disks",
+    values: list[float] = ...,
+    dark: bool = False,
+    background: str = "",
+    number_every: int = -1,
+    number_start: int = 1,
+    exterior: str = "auto",
+    diagram: str = "standard",
+    orientation: str = "auto",
+) -> tuple[str, bool, str, int]: ...

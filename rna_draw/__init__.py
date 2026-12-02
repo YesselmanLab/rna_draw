@@ -1,6 +1,7 @@
 from importlib.metadata import PackageNotFoundError, version
 
 from .draw import rna_draw
+from .figure import Figure, figure
 from .layout import LayoutResult, layout_guaranteed
 from .overlap import OverlapKind, OverlapParams, OverlapReport, Witness, check_overlaps
 
@@ -11,6 +12,8 @@ except PackageNotFoundError:  # source tree without install
 
 __all__ = [
     "rna_draw",
+    "figure",
+    "Figure",
     "__version__",
     "check_overlaps",
     "OverlapReport",

@@ -81,6 +81,7 @@ set(RNA_LAYOUT_CORE_SOURCES
   src/layout_core/edit.cpp
   src/layout_core/structure_io.cpp
   src/layout_core/reactivity_io.cpp
+  src/layout_core/render_svg.cpp
   src/layout_core/fallback.cpp
   src/layout_core/pipeline.cpp
   src/layout_core/exterior_shape.cpp
@@ -151,7 +152,7 @@ else()
                                optimize_test broad_phase_test overlap_geometry_test
                                spatial_hash_test overlap_check_test overlap_batch_test
                                structure_tree_test postpass_test edit_test structure_io_test
-                               reactivity_io_test
+                               reactivity_io_test render_svg_test
                                fallback_test pipeline_test exterior_shape_test
                                diagrams_test orient_test constructive_geometry_test
                                constructive_envelope_test constructive_compaction_test
