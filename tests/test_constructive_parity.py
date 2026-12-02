@@ -14,6 +14,7 @@ constructive layout C++ returns is checker-clean.
 from __future__ import annotations
 
 import math
+
 import pytest
 from conftest import load_fixture, random_structure
 
