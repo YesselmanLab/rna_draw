@@ -25,6 +25,7 @@
  * primitive types (which additionally carry identity + exclusion `ends`).
  */
 
+#include <cmath>
 #include <optional>
 #include <utility>
 

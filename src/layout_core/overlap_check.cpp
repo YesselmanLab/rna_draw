@@ -9,6 +9,7 @@
 #include "rna_layout/overlap_check.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <stdexcept>
 #include <string>
