@@ -34,10 +34,9 @@ requires_native = pytest.mark.skipif(
     not _native_available(), reason="rna_draw._layout_core not importable"
 )
 
-COORD_TOL = 1e-9
-# libm drift over thousands of trig calls (electron-migration-plan.md Phase 1).
-LARGE_ID = "edge/large_3995"
-LARGE_COORD_TOL = 1e-6
+# The goldens were frozen on macOS; another platform's libm drifts by up to
+# ~2e-7 over thousands of trig calls (electron-migration-plan.md Phase 1).
+COORD_TOL = 1e-6
 PORTED_TIERS = {"production", "pseudoknot", "fallback", "empty"}
 # pipeline.json constructive rows whose coordinates Python's wall-clock
 # compaction / area-min budgets truncated (they differ from every
@@ -83,10 +82,6 @@ def _max_abs_diff(a: list[float], b: list[float]) -> float:
     return max((abs(p - q) for p, q in zip(a, b, strict=True)), default=0.0)
 
 
-def _coord_tol(row_id: str) -> float:
-    return LARGE_COORD_TOL if row_id == LARGE_ID else COORD_TOL
-
-
 @requires_native
 @pytest.mark.parametrize("row", PORTED_ROWS, ids=[row["id"] for row in PORTED_ROWS])
 def test_ported_tiers_match_golden(row: dict) -> None:
@@ -95,8 +90,8 @@ def test_ported_tiers_match_golden(row: dict) -> None:
     assert cpp["node_r"] == row["node_r"]
     assert cpp["flagged"] == row["flagged"]
     assert cpp["num_overlaps"] == row["num_overlaps"]
-    assert _max_abs_diff(cpp["x"], row["x"]) <= _coord_tol(row["id"])
-    assert _max_abs_diff(cpp["y"], row["y"]) <= _coord_tol(row["id"])
+    assert _max_abs_diff(cpp["x"], row["x"]) <= COORD_TOL
+    assert _max_abs_diff(cpp["y"], row["y"]) <= COORD_TOL
 
 
 @requires_native
@@ -123,5 +118,5 @@ def test_escalating_layout_matches_postpass_inputs(row: dict) -> None:
     from rna_draw import _layout_core
 
     x, y = _layout_core.escalating_layout(STRUCTURES[row["id"]])
-    assert _max_abs_diff(x, row["x"]) <= _coord_tol(row["id"])
-    assert _max_abs_diff(y, row["y"]) <= _coord_tol(row["id"])
+    assert _max_abs_diff(x, row["x"]) <= COORD_TOL
+    assert _max_abs_diff(y, row["y"]) <= COORD_TOL

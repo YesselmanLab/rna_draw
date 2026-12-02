@@ -24,7 +24,8 @@ requires_native = pytest.mark.skipif(
     not _native_available(), reason="rna_draw._layout_core not importable"
 )
 
-COORD_TOL = 1e-9
+# Loose enough for libm differences between platforms (goldens are from macOS).
+COORD_TOL = 1e-6
 
 STRUCTURES = {row["id"]: row["structure"] for row in load_fixture("structures.json")}
 CONSTRUCTIVE_ROWS = load_fixture("constructive.json")
