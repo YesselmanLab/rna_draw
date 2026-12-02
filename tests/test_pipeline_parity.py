@@ -55,6 +55,9 @@ TIME_TRUNCATED_IDS = {
     "edge/large_3995",
 }
 
+# Python skipped the post-pass above this many witnesses; the C++ default repairs them all.
+PYTHON_POSTPASS_MAX_WITNESSES = 20
+
 STRUCTURES = {row["id"]: row["structure"] for row in load_fixture("structures.json")}
 PIPELINE_ROWS = load_fixture("pipeline.json")
 PORTED_ROWS = [row for row in PIPELINE_ROWS if row["engine_name"] in PORTED_TIERS]
@@ -67,7 +70,13 @@ def _cpp_layout(row: dict) -> dict:
     from rna_draw import _layout_core
 
     structure = STRUCTURES[row["id"]]
-    return _layout_core.layout_guaranteed_native(structure, exterior="line", **UNBOUNDED)
+    return _layout_core.layout_guaranteed_native(
+        structure,
+        exterior="line",
+        postpass_max_witnesses=PYTHON_POSTPASS_MAX_WITNESSES,
+        tighten_loops=False,
+        **UNBOUNDED,
+    )
 
 
 def _max_abs_diff(a: list[float], b: list[float]) -> float:

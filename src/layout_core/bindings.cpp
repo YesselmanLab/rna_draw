@@ -49,7 +49,9 @@
 #include "rna_layout/pseudoknot_engine.hpp"
 #include "rna_layout/pseudoknot_proximity.hpp"
 #include "rna_layout/puzzler.hpp"
+#include "rna_layout/reactivity_io.hpp"
 #include "rna_layout/resolve.hpp"
+#include "rna_layout/structure_io.hpp"
 #include "rna_layout/structure_tree.hpp"
 #include "rna_layout/turtle.hpp"
 
@@ -565,6 +567,9 @@ struct BudgetArgs {
   std::optional<double> compaction_s;
   std::optional<double> area_min_s;
   std::optional<double> pseudoknot_s;
+  /// Not time budgets: `LayoutOptions::postpass_max_witnesses`, `::tighten_loops`.
+  std::optional<int> postpass_max_witnesses;
+  bool tighten_loops = true;
 };
 
 /// Python-side constructive budgets (`None` = unbounded) as the engine's
@@ -612,6 +617,8 @@ rna_layout::LayoutOptions options_from_args(double node_r, const BudgetArgs& bud
   rna_layout::LayoutOptions options;
   options.target = rna_layout::params_at_node_r(rna_layout::overlap::OverlapParams{}, node_r);
   options.postpass_budget_s = budgets.postpass_s;
+  options.postpass_max_witnesses = budgets.postpass_max_witnesses;
+  options.tighten_loops = budgets.tighten_loops;
   options.total_budget_s = budgets.total_s;
   options.constructive_budgets = constructive_budgets(budgets.compaction_s, budgets.area_min_s);
   options.pseudoknot_budget_s = budgets.pseudoknot_s.value_or(0.0);
@@ -952,18 +959,21 @@ PYBIND11_MODULE(_layout_core, m) {
          std::optional<double> total_budget_s, const std::string& exterior,
          const std::string& diagram, const std::string& orientation,
          std::optional<double> compaction_budget_s, std::optional<double> area_min_budget_s,
-         std::optional<double> pseudoknot_budget_s) {
-        return layout_guaranteed_binding(structure, node_r,
-                                         {postpass_budget_s, total_budget_s, compaction_budget_s,
-                                          area_min_budget_s, pseudoknot_budget_s},
-                                         {exterior, diagram, orientation});
+         std::optional<double> pseudoknot_budget_s, std::optional<int> postpass_max_witnesses,
+         bool tighten_loops) {
+        return layout_guaranteed_binding(
+            structure, node_r,
+            {postpass_budget_s, total_budget_s, compaction_budget_s, area_min_budget_s,
+             pseudoknot_budget_s, postpass_max_witnesses, tighten_loops},
+            {exterior, diagram, orientation});
       },
       py::arg("structure"), py::arg("node_r") = 10.0, py::arg("postpass_budget_s") = 2.0,
       py::arg("total_budget_s") = 6.0, py::arg("exterior") = "auto",
       py::arg("diagram") = "standard", py::arg("orientation") = "auto",
       py::arg("compaction_budget_s") = cn::compaction_time_budget_s,
       py::arg("area_min_budget_s") = cn::area_min_time_budget_s,
-      py::arg("pseudoknot_budget_s") = 2.0,
+      py::arg("pseudoknot_budget_s") = 2.0, py::arg("postpass_max_witnesses") = py::none(),
+      py::arg("tighten_loops") = true,
       "layout_guaranteed (production, constructive, pseudoknot and "
       "circle-fallback tiers) with the WP5 "
       "layout options: exterior='auto'|'line'|'arc'|'circle', "
@@ -974,16 +984,20 @@ PYBIND11_MODULE(_layout_core, m) {
       "crossing_lines=[(i, j, [(x, y), ...])]). A budget of None is "
       "unbounded (deterministic); total_budget_s bounds Auto's curl attempts; "
       "compaction/area_min budgets are the constructive tier's passes; "
-      "pseudoknot_budget_s bounds the crossing placement.");
+      "pseudoknot_budget_s bounds the crossing placement; "
+      "postpass_max_witnesses skips the Line post-pass on dirtier layouts "
+      "(None = always repair; Python's value was 20); tighten_loops=False "
+      "skips pulling stretched loops back in (Python did not).");
 
   m.def(
       "pseudoknot_stages",
       [](const std::string& structure, double node_r, std::optional<double> postpass_budget_s,
          std::optional<double> compaction_budget_s, std::optional<double> area_min_budget_s,
          std::optional<double> pseudoknot_budget_s) {
-        return pseudoknot_stages_binding(structure, node_r,
-                                         {postpass_budget_s, std::nullopt, compaction_budget_s,
-                                          area_min_budget_s, pseudoknot_budget_s});
+        return pseudoknot_stages_binding(
+            structure, node_r,
+            {postpass_budget_s, std::nullopt, compaction_budget_s, area_min_budget_s,
+             pseudoknot_budget_s, std::nullopt, /*tighten_loops=*/false});
       },
       py::arg("structure"), py::arg("node_r") = 10.0, py::arg("postpass_budget_s") = py::none(),
       py::arg("compaction_budget_s") = py::none(), py::arg("area_min_budget_s") = py::none(),
@@ -993,7 +1007,8 @@ PYBIND11_MODULE(_layout_core, m) {
       "nested_engine_name, nested_x/y, nested_node_r, nested_flagged, "
       "biased_x/y, pk_b_pairs, pk_a_lines, unplaced, x, y, node_r, flagged, "
       "num_overlaps, pair_map, crossing_pairs, crossing_lines). Budgets "
-      "default to unbounded. Raises ValueError on an unsupported character.");
+      "default to unbounded; loops are not tightened (as in Python). Raises ValueError on an "
+      "unsupported character.");
 
   m.def(
       "pseudoknot_bias",
@@ -1072,8 +1087,11 @@ PYBIND11_MODULE(_layout_core, m) {
       "curl_exterior_onto_arc",
       [](std::vector<double> x, std::vector<double> y, const std::vector<int>& pair_map,
          double psi_total, double domain_spread, double base_step) {
-        return curl_exterior_binding(std::move(x), std::move(y), pair_map,
-                                     {psi_total, domain_spread, base_step});
+        rna_layout::CurlParams params;
+        params.psi_total = psi_total;
+        params.domain_spread = domain_spread;
+        params.base_step = base_step;
+        return curl_exterior_binding(std::move(x), std::move(y), pair_map, params);
       },
       py::arg("x"), py::arg("y"), py::arg("pair_map"),
       py::arg("psi_total") = rna_layout::arc_psi_total, py::arg("domain_spread") = 2.4,
@@ -1100,4 +1118,57 @@ PYBIND11_MODULE(_layout_core, m) {
         "C++ port of EscalatingClearanceEngine(levels).layout (default "
         "PRODUCTION_CLEARANCE_LADDER): (x, y). Raises RuntimeError "
         "(EngineError) on a pseudoknot, an empty loop, or a failed puzzler call.");
+
+  m.def(
+      "parse_structure_file",
+      [](const std::string& text, const std::string& filename) {
+        const rna_layout::io::StructureInput input =
+            rna_layout::io::parse_structure_file(text, filename);
+        return std::make_tuple(input.structure, input.sequence, input.name);
+      },
+      py::arg("text"), py::arg("filename"),
+      "Read dot-bracket / FASTA, .ct or .bpseq text, picked by the filename's "
+      "extension: (structure, sequence, name), the last two empty when absent. "
+      "Raises ValueError when the text is none of these.");
+
+  using rna_layout::io::ColumnSpec;
+  using rna_layout::io::ReactivityData;
+  py::class_<ColumnSpec>(m, "ReactivityColumns",
+                         "Column roles and reading choices of a reactivity file; a field left "
+                         "None (or an empty delimiter) is sniffed. Columns are 0-based "
+                         "positions or header names.")
+      .def(py::init<>())
+      .def_readwrite("index", &ColumnSpec::index)
+      .def_readwrite("value", &ColumnSpec::value)
+      .def_readwrite("error", &ColumnSpec::error)
+      .def_readwrite("sequence", &ColumnSpec::sequence)
+      .def_readwrite("delimiter", &ColumnSpec::delimiter)
+      .def_readwrite("has_header", &ColumnSpec::has_header)
+      .def_readwrite("base", &ColumnSpec::base);
+  py::class_<ReactivityData>(m, "ReactivityTable",
+                             "A reactivity file as read, keyed by its own indices (line order "
+                             "from 0 when is_in_line_order). A missing value is NaN.")
+      .def(py::init<>())
+      .def_readwrite("values", &ReactivityData::values)
+      .def_readwrite("errors", &ReactivityData::errors)
+      .def_readwrite("letters", &ReactivityData::letters)
+      .def_readwrite("resolved", &ReactivityData::resolved)
+      .def_readwrite("is_in_line_order", &ReactivityData::is_in_line_order)
+      .def_readwrite("warnings", &ReactivityData::warnings);
+
+  m.def("parse_reactivity", &rna_layout::io::parse_reactivity, py::arg("text"), py::arg("columns"),
+        py::arg("source"),
+        "Read a reactivity (SHAPE/DMS) table, still in the file's own numbering. "
+        "Raises ValueError when the text cannot be understood.");
+  m.def(
+      "align_reactivity",
+      [](const ReactivityData& table, int length, const std::string& sequence) {
+        const rna_layout::io::Alignment alignment =
+            rna_layout::io::align_to_structure(table, length, sequence);
+        return std::make_tuple(alignment.values, alignment.warnings);
+      },
+      py::arg("table"), py::arg("length"), py::arg("sequence"),
+      "Fit a reactivity table to a structure of `length` nucleotides, cross-checked "
+      "against `sequence` unless it is empty: (values, warnings), a value NaN where "
+      "there is no measurement. Raises ValueError when the table does not fit.");
 }

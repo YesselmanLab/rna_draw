@@ -4,6 +4,10 @@ __pycache__
 .DS_Store
 tests/test_renders/*
 build/
+.venv/
+node_modules/
+web/dist/
+web/src/engine/wasm/
 build-wasm/
 cmbuild/
 dist/

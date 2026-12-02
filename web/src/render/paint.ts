@@ -1,0 +1,489 @@
+/** Canvas2D drawing of one laid-out structure, with level of detail by on-screen node radius. */
+import { DEFAULT_VIEW, type Highlight, type View as ViewSettings } from "../model/annotations";
+import type { DrawnPair } from "../model/model";
+import { numberLabels, type NumberLabel } from "../model/numbers";
+import { PAIR_SYMBOLS, type Marker, type PairSymbol } from "../model/pairs";
+import type { LayoutResult, RoutedLine } from "../engine/core";
+import type { Coloring } from "./color";
+
+export const STYLES = ["disks", "rings", "letters", "trace"] as const;
+export type Style = (typeof STYLES)[number];
+
+/** How the nucleotides are colored and drawn. */
+export interface Look {
+  coloring: Coloring;
+  style: Style;
+  /** The document's display settings; anything left out takes its default. */
+  settings?: Partial<Settings>;
+}
+
+/** The saved display settings the painter honors. */
+export type Settings = Pick<
+  ViewSettings,
+  "sphere_pct" | "letter_pct" | "backbone_pct" | "pair_pct" | "show_spheres" | "show_backbone" | "show_pairs" | "backbone_style" | "letter_font" | "letter_bold"
+>;
+
+export interface Drawing {
+  x: Float64Array;
+  y: Float64Array;
+  pairMap: Int32Array;
+  nodeR: number;
+  sequence?: string;
+  crossingPairs: [number, number][];
+  routedLines: RoutedLine[];
+  /** Nucleotides in an overlap, drawn with a red halo. */
+  overlapping: number[];
+  /** Pairs drawn as arches above the line (the arc plot). */
+  arches: boolean;
+  /** Selected nucleotides, ringed in the accent color. */
+  selected?: Iterable<number>;
+  /** The point a selected helix rotates about. */
+  pivot?: [number, number] | null;
+  /** Highlighted groups, each a soft band under its nucleotides. */
+  highlights?: Highlight[];
+  /** Pairs with their symbols; without it every pair is a plain rung. */
+  pairs?: DrawnPair[];
+  /** The number shown on the first nucleotide (default 1). */
+  numberStart?: number;
+  /** Number every this many positions; 0 for none, left out to go by length. */
+  numberEvery?: number;
+}
+
+const screenLines = new WeakMap<LayoutResult, RoutedLine[]>();
+
+/**
+ * A layout as the painter draws it. The engine's y axis points up and the
+ * screen's points down, so y is negated here and nowhere else: `Drawing`
+ * coordinates are screen-oriented, and `toEngine` maps a point back.
+ */
+export function toDrawing(
+  layout: LayoutResult, x: Float64Array, y: Float64Array,
+  rest: Pick<Drawing, "sequence" | "overlapping" | "selected" | "pivot" | "highlights" | "pairs" | "numberStart" | "numberEvery">,
+): Drawing {
+  let routedLines = screenLines.get(layout);
+  if (!routedLines) {
+    routedLines = layout.routedLines.map((line) => ({ ...line, points: line.points.map((value, k) => (k % 2 ? -value : value)) }));
+    screenLines.set(layout, routedLines);
+  }
+  return {
+    ...rest,
+    x,
+    y: y.map((value) => -value),
+    pairMap: layout.pairMap,
+    nodeR: layout.nodeR,
+    crossingPairs: layout.crossingPairs,
+    routedLines,
+    arches: layout.diagram === "arc_plot",
+    pivot: rest.pivot && [rest.pivot[0], -rest.pivot[1]],
+  };
+}
+
+/** The colors a drawing is painted in, read from the page's own where `element` sits. */
+export function themeOf(element: Element, dark: boolean): Theme {
+  const css = getComputedStyle(element);
+  const token = (key: string) => css.getPropertyValue(key).trim();
+  return { dark, canvas: token("--canvas"), ink: token("--ink"), faint: token("--faint"), red: token("--red"), accent: token("--accent") };
+}
+
+/** The engine-space point under a screen point. */
+export function toEngine(v: View, sx: number, sy: number): [number, number] {
+  return [(sx - v.ox) / v.scale, -(sy - v.oy) / v.scale];
+}
+
+/** World → screen: `sx = x * scale + ox`, `sy = y * scale + oy`. */
+export interface View {
+  scale: number;
+  ox: number;
+  oy: number;
+}
+
+export interface Theme {
+  dark: boolean;
+  canvas: string;
+  ink: string;
+  faint: string;
+  red: string;
+  accent: string;
+}
+
+const TAU = 2 * Math.PI;
+/** Width of a highlight tube, in node radii: wider than a disk, so the color shows around it. */
+const HIGHLIGHT_WIDTH = 3;
+
+/** The box around everything drawn at a position: nucleotide centers and routed pseudoknot lines. */
+export function bounds(d: Pick<Drawing, "x" | "y"> & Partial<Pick<Drawing, "routedLines">>): { minX: number; minY: number; maxX: number; maxY: number } {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const add = (x: number, y: number) => {
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  };
+  for (let i = 0; i < d.x.length; i++) add(d.x[i], d.y[i]);
+  for (const line of d.routedLines ?? []) {
+    for (let k = 0; k < line.points.length; k += 2) add(line.points[k], line.points[k + 1]);
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+/** `bounds` grown to what is drawn above the nucleotides: an arc plot's arches rise by half the widest pair's span. */
+export function extent(d: Drawing): ReturnType<typeof bounds> {
+  const b = bounds(d);
+  return d.arches ? { ...b, minY: b.minY - (b.maxX - b.minX) / 2 } : b;
+}
+
+/** The view that fits the drawing in a `width × height` canvas with a margin. */
+export function fitView(d: Drawing, width: number, height: number, margin = 48): View {
+  if (!d.x.length) return { scale: 1, ox: width / 2, oy: height / 2 };
+  const b = extent(d);
+  const w = Math.max(b.maxX - b.minX, 1) + 2 * d.nodeR;
+  const h = Math.max(b.maxY - b.minY, 1) + 2 * d.nodeR;
+  const pad = Math.min(margin, width / 8, height / 8);
+  const scale = Math.min((width - 2 * pad) / w, (height - 2 * pad) / h, 4);
+  return {
+    scale,
+    ox: width / 2 - ((b.minX + b.maxX) / 2) * scale,
+    oy: height / 2 - ((b.minY + b.maxY) / 2) * scale,
+  };
+}
+
+const numbered = new WeakMap<Float64Array, NumberLabel[]>();
+
+/** Position numbers for a drawing, placed once per geometry (`y` is new whenever it changes). */
+function numbersOf(d: Drawing): NumberLabel[] {
+  let labels = numbered.get(d.y);
+  if (!labels) {
+    const every = d.numberEvery || numberingInterval(d.x.length), start = d.numberStart ?? 1;
+    // The ends carry 5′ and 3′, so only the interval is numbered.
+    labels = numberLabels(d.x, d.y, d.nodeR, every, start).filter((label) => (label.index + start) % every === 0);
+    numbered.set(d.y, labels);
+  }
+  return labels;
+}
+
+/** One marker of a pair symbol, centered on `(x, y)`; the triangle points along `(ux, uy)`. */
+function marker(c: CanvasRenderingContext2D, shape: Marker, x: number, y: number, size: number, ux: number, uy: number) {
+  if (shape === "circle") {
+    c.moveTo(x + size, y);
+    c.arc(x, y, size, 0, TAU);
+    return;
+  }
+  const corners = shape === "square" ? [[1, 1], [-1, 1], [-1, -1], [1, -1]] : [[1.25, 0], [-0.85, 1.1], [-0.85, -1.1]];
+  corners.forEach(([along, across], k) => {
+    const px = x + (along * ux - across * uy) * size, py = y + (along * uy + across * ux) * size;
+    k ? c.lineTo(px, py) : c.moveTo(px, py);
+  });
+  c.closePath();
+}
+
+/** Numbering interval by length (the editor's display defaults). */
+export function numberingInterval(n: number): number {
+  return n < 300 ? 10 : n < 1000 ? 20 : n < 3000 ? 50 : 100;
+}
+
+/** Index of the nucleotide under a screen point, or -1. */
+export function hitTest(d: Drawing, v: View, sx: number, sy: number): number {
+  const wx = (sx - v.ox) / v.scale, wy = (sy - v.oy) / v.scale;
+  const reach = Math.max(d.nodeR, 6 / v.scale);
+  let best = -1, bestD = reach * reach;
+  for (let i = 0; i < d.x.length; i++) {
+    const dx = d.x[i] - wx, dy = d.y[i] - wy, dd = dx * dx + dy * dy;
+    if (dd <= bestD) {
+      bestD = dd;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Draws the structure; returns the level of detail used (0 lines, 1 shapes, 2 shapes + labels). */
+export function paint(
+  c: CanvasRenderingContext2D, d: Drawing, v: View, theme: Theme, width: number, height: number, look: Look, hover = -1,
+): number {
+  const n = d.x.length;
+  const s = v.scale;
+  const X = (i: number) => d.x[i] * s + v.ox;
+  const Y = (i: number) => d.y[i] * s + v.oy;
+  const set: Settings = { ...DEFAULT_VIEW, ...look.settings };
+  // Level of detail goes by the layout's node size, so resizing the circles never hides the labels.
+  const lod = d.nodeR * s < 1.8 ? 0 : d.nodeR * s < 6 ? 1 : 2;
+  const R = (d.nodeR * s * set.sphere_pct) / 100;
+  const visible = (i: number) => {
+    const px = X(i), py = Y(i);
+    return px > -R && px < width + R && py > -R && py < height + R;
+  };
+
+  const { index, palette, inks } = look.coloring;
+  // Visible nucleotides by palette slot: one path per color, not per nucleotide.
+  const slots: number[][] = palette.map(() => []);
+  for (let i = 0; i < n; i++) if (visible(i)) slots[index[i]].push(i);
+  // Too small for shapes, or the trace style: the backbone itself carries the color.
+  const trace = lod === 0 || look.style === "trace";
+
+  c.clearRect(0, 0, width, height);
+  c.lineCap = "round";
+  c.lineJoin = "round";
+
+  // Backbone.
+  c.strokeStyle = theme.dark ? "#4a5450" : "#a7b0ac";
+  c.lineWidth = (Math.max(0.7, 2.2 * s) * set.backbone_pct) / 100;
+  c.beginPath();
+  for (let i = 0; i < n; i++) i ? c.lineTo(X(i), Y(i)) : c.moveTo(X(i), Y(i));
+  if (!trace && set.show_backbone) {
+    c.save();
+    if (set.backbone_style !== "solid") c.setLineDash(set.backbone_style === "dash" ? [4 * c.lineWidth, 3 * c.lineWidth] : [0.01, 2.5 * c.lineWidth]);
+    c.stroke();
+    c.restore();
+  }
+
+  // Pair symbols need room: when zoomed in, a pair that is more than a plain rung is drawn on its own.
+  const symbols: { i: number; j: number; symbol: PairSymbol }[] = [];
+  if (lod === 2 && !d.arches && set.show_pairs) {
+    for (const pair of d.pairs ?? []) {
+      const symbol = PAIR_SYMBOLS.get(pair.symbol);
+      if (symbol && pair.kind === "nested" && pair.symbol !== "line" && (visible(pair.i) || visible(pair.j))) symbols.push({ i: pair.i, j: pair.j, symbol });
+    }
+  }
+  const own = new Set(symbols.map((pair) => pair.i));
+
+  // Base pairs: rungs, or arches in the arc plot.
+  const rung = theme.dark ? "#6c7873" : "#8e9995";
+  const rungWidth = (Math.max(0.6, 1.6 * s) * set.pair_pct) / 100;
+  c.strokeStyle = rung;
+  c.lineWidth = rungWidth;
+  c.beginPath();
+  for (let i = 0; i < n; i++) {
+    const j = d.pairMap[i];
+    if (j <= i || own.has(i) || !set.show_pairs) continue;
+    if (d.arches) {
+      const r = Math.abs(X(j) - X(i)) / 2;
+      c.moveTo(X(j), Y(j));
+      c.arc((X(i) + X(j)) / 2, Y(i), r, 0, Math.PI, true);
+    } else {
+      c.moveTo(X(i), Y(i));
+      c.lineTo(X(j), Y(j));
+    }
+  }
+  c.stroke();
+
+  if (symbols.length) {
+    // Rungs: a wide one ("large"), two parallel lines, or one line under the markers.
+    const split = 0.2 * R;
+    for (const wide of [false, true]) {
+      c.lineWidth = wide ? 2.4 * rungWidth : rungWidth;
+      c.beginPath();
+      for (const { i, j, symbol } of symbols) {
+        if ((symbol.key === "large") !== wide) continue;
+        const length = Math.hypot(X(j) - X(i), Y(j) - Y(i)) || 1;
+        const ox = (-(Y(j) - Y(i)) / length) * split, oy = ((X(j) - X(i)) / length) * split;
+        for (const side of symbol.lines === 2 ? [-1, 1] : [0]) {
+          c.moveTo(X(i) + side * ox, Y(i) + side * oy);
+          c.lineTo(X(j) + side * ox, Y(j) + side * oy);
+        }
+      }
+      c.stroke();
+    }
+    // Markers: filled for cis, open for trans; two sit either side of the middle, the first toward the 5′ nucleotide.
+    const size = 0.36 * R;
+    c.lineWidth = Math.max(1, 0.13 * R);
+    for (const filled of [false, true]) {
+      c.fillStyle = filled ? rung : theme.canvas;
+      c.beginPath();
+      for (const { i, j, symbol } of symbols) {
+        if (symbol.filled !== filled) continue;
+        const length = Math.hypot(X(j) - X(i), Y(j) - Y(i)) || 1;
+        const ux = (X(j) - X(i)) / length, uy = (Y(j) - Y(i)) / length;
+        const mx = (X(i) + X(j)) / 2, my = (Y(i) + Y(j)) / 2;
+        symbol.markers.forEach((shape, k) => {
+          const shift = symbol.markers.length === 1 ? 0 : (k ? 1 : -1) * 1.3 * size;
+          marker(c, shape, mx + ux * shift, my + uy * shift, size, ux, uy);
+        });
+      }
+      c.fill();
+      c.stroke();
+    }
+  }
+
+  // Pseudoknot pairs: dashed connectors and routed lines.
+  if (set.show_pairs && (d.crossingPairs.length || d.routedLines.length)) {
+    c.save();
+    c.setLineDash([5 * Math.max(s, 0.4), 4 * Math.max(s, 0.4)]);
+    c.lineWidth = Math.max(0.8, 2 * s);
+    c.strokeStyle = theme.dark ? "#8fa7b8" : "#5f7f99";
+    c.beginPath();
+    for (const [i, j] of d.crossingPairs) {
+      c.moveTo(X(i), Y(i));
+      c.lineTo(X(j), Y(j));
+    }
+    for (const line of d.routedLines) {
+      for (let k = 0; k < line.points.length; k += 2) {
+        const px = line.points[k] * s + v.ox, py = line.points[k + 1] * s + v.oy;
+        k ? c.lineTo(px, py) : c.moveTo(px, py);
+      }
+    }
+    c.stroke();
+    c.restore();
+  }
+
+  // Overlap halos: never silent.
+  if (d.overlapping.length) {
+    c.fillStyle = theme.red;
+    c.globalAlpha = 0.25;
+    c.beginPath();
+    for (const i of d.overlapping) {
+      c.moveTo(X(i) + R + 8 * s, Y(i));
+      c.arc(X(i), Y(i), Math.max(R + 8 * s, 3), 0, TAU);
+    }
+    c.fill();
+    c.globalAlpha = 1;
+  }
+
+  // Highlights: one soft tube per group, following the backbone through each run of its nucleotides, at every level of detail.
+  for (const group of d.highlights ?? []) {
+    const marked = new Set(group.indices);
+    c.strokeStyle = group.color;
+    c.lineWidth = Math.max(HIGHLIGHT_WIDTH * R, 7);
+    c.lineCap = c.lineJoin = "round";
+    c.globalAlpha = 0.4;
+    c.beginPath();
+    for (const i of group.indices) {
+      if (i >= n || marked.has(i - 1)) continue; // each run is drawn from its first nucleotide
+      c.moveTo(X(i), Y(i));
+      let end = i;
+      while (end + 1 < n && marked.has(end + 1)) c.lineTo(X(++end), Y(end));
+      if (end === i) c.lineTo(X(i), Y(i)); // one nucleotide: a round dot
+    }
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+
+  // The selection: a ring around each selected nucleotide, and the pivot it rotates about.
+  const selected = [...(d.selected ?? [])].filter(visible);
+  if (selected.length) {
+    const ring = Math.max(R + 3.2 * Math.max(s, 0.5), 3.5);
+    c.fillStyle = theme.accent;
+    c.globalAlpha = 0.9;
+    c.beginPath();
+    for (const i of selected) {
+      c.moveTo(X(i) + ring, Y(i));
+      c.arc(X(i), Y(i), ring, 0, TAU);
+    }
+    c.fill();
+    c.globalAlpha = 1;
+  }
+  if (d.pivot) {
+    const px = d.pivot[0] * s + v.ox, py = d.pivot[1] * s + v.oy;
+    c.strokeStyle = theme.accent;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(px, py, 5, 0, TAU);
+    c.moveTo(px - 9, py);
+    c.lineTo(px + 9, py);
+    c.moveTo(px, py - 9);
+    c.lineTo(px, py + 9);
+    c.stroke();
+  }
+
+  // Each nucleotide's stretch of backbone (midpoint to midpoint) in its color.
+  if (trace) {
+    c.lineWidth = lod === 0 ? Math.max(1, 2.2 * s) : Math.max(1.5, 0.9 * R);
+    slots.forEach((list, slot) => {
+      if (!list.length) return;
+      c.strokeStyle = palette[slot];
+      c.beginPath();
+      for (const i of list) {
+        const a = Math.max(i - 1, 0), b = Math.min(i + 1, n - 1);
+        c.moveTo((X(a) + X(i)) / 2, (Y(a) + Y(i)) / 2);
+        c.lineTo(X(i), Y(i));
+        c.lineTo((X(i) + X(b)) / 2, (Y(i) + Y(b)) / 2);
+      }
+      c.stroke();
+    });
+  }
+  // The hovered nucleotide, ringed at every level of detail.
+  const hoverRing = () => {
+    if (hover < 0 || hover >= n) return;
+    c.strokeStyle = theme.ink;
+    c.lineWidth = Math.max(1.2, 2 * s);
+    c.beginPath();
+    c.arc(X(hover), Y(hover), Math.max(R + 2.6 * Math.max(s, 0.5), 4), 0, TAU);
+    c.stroke();
+  };
+  if (lod === 0) {
+    hoverRing();
+    return lod;
+  }
+
+  // Letters need a sequence and room; without either they fall back to disks.
+  const lettered = d.sequence !== undefined && lod > 1 && R > 4.5;
+  // With the circles off, the letters stand alone (or only the backbone is left).
+  const wanted: Style = set.show_spheres || look.style === "trace" ? look.style : "letters";
+  const style: Style = wanted === "letters" && !lettered ? "disks" : wanted;
+  const circles = (list: number[], radius: number) => {
+    c.beginPath();
+    for (const i of list) {
+      c.moveTo(X(i) + radius, Y(i));
+      c.arc(X(i), Y(i), radius, 0, TAU);
+    }
+  };
+  if (style === "disks" && !set.show_spheres) {
+    // nothing to draw: no circles, and no room or no sequence for letters
+  } else if (style === "disks") {
+    c.lineWidth = Math.max(0.5, 1 * s);
+    c.strokeStyle = theme.dark ? "rgba(0,0,0,.35)" : "rgba(0,0,0,.22)";
+    slots.forEach((list, slot) => {
+      if (!list.length) return;
+      c.fillStyle = palette[slot];
+      circles(list, R);
+      c.fill();
+      if (lod > 1) c.stroke();
+    });
+  } else if (style !== "trace") {
+    // Rings and letters sit on a canvas-colored disk that masks the lines beneath.
+    const ring = style === "rings" ? Math.max(1, 0.24 * R) : 0;
+    c.fillStyle = theme.canvas;
+    c.lineWidth = ring;
+    slots.forEach((list, slot) => {
+      if (!list.length) return;
+      c.strokeStyle = palette[slot];
+      circles(list, R - ring / 2);
+      c.fill();
+      if (ring) c.stroke();
+    });
+  }
+
+  if (lod > 1) {
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    if (lettered && style !== "trace") {
+      const size = ((style === "letters" ? 1.75 : style === "rings" ? 1.05 : 1.15) * set.letter_pct) / 100;
+      const weight = !set.letter_bold ? 400 : style === "letters" ? 700 : 600;
+      const family = set.letter_font === "mono" ? "ui-monospace, SFMono-Regular, Menlo, monospace" : "ui-sans-serif, system-ui, sans-serif";
+      c.font = `${weight} ${(R * size).toFixed(1)}px ${family}`;
+      slots.forEach((list, slot) => {
+        c.fillStyle = style === "disks" ? inks[slot] : style === "letters" ? palette[slot] : theme.ink;
+        for (const i of list) c.fillText(d.sequence![i], X(i), Y(i) + R * 0.06);
+      });
+    }
+    // Position numbers, each beside its nucleotide on the side with the most room.
+    c.fillStyle = theme.faint;
+    c.font = `${Math.max(9, R * 0.95).toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    for (const label of d.numberEvery === 0 ? [] : numbersOf(d)) {
+      if (visible(label.index)) c.fillText(label.text, label.x * s + v.ox, label.y * s + v.oy);
+    }
+    // 5′ / 3′ ends.
+    if (n > 1) {
+      c.fillStyle = theme.ink;
+      c.font = `600 ${Math.max(10, R * 1.05).toFixed(1)}px ui-sans-serif, system-ui, sans-serif`;
+      const end = (i: number, toward: number, label: string) => {
+        const dx = d.x[i] - d.x[toward], dy = d.y[i] - d.y[toward], len = Math.hypot(dx, dy) || 1;
+        c.fillText(label, X(i) + (dx / len) * R * 2.3, Y(i) + (dy / len) * R * 2.3);
+      };
+      end(0, 1, "5′");
+      end(n - 1, n - 2, "3′");
+    }
+  }
+
+  hoverRing();
+  return lod;
+}

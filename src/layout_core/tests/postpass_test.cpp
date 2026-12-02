@@ -1,6 +1,6 @@
 // ctest: `rna_layout::postpass` (`postpass.hpp`), port of
 // `rna_draw/layout/postpass.py`. Covers the rigid moves (exact rigidity,
-// stems stay straight under inflation), a hand case one rotation fixes,
+// stems stay straight under inflation), loop tightening, a hand case one rotation fixes,
 // the never-worse guarantee over 200 random perturbations, and the
 // `max_moves`/`time_budget_s` stops. Golden parity against Python lives in
 // `tests/test_postpass_parity.py`. Plain `main()` returning failures,
@@ -89,6 +89,47 @@ void test_inflate_keeps_stem_chords_rigid() {
               "inflate: unpaired members spread apart");
 }
 
+void test_tighten_pulls_a_stretched_loop_back() {
+  const std::vector<int> pair_map = rna_layout::make_pair_map(two_hairpin_multiloop);
+  const st::StructureTree tree = st::build_structure_tree(pair_map);
+  const st::Loop& junction = tree.loop_for(st::Pair{3, 34});
+  const Coords relaxed = puzzler_layout(two_hairpin_multiloop);
+  Coords stretched = relaxed;
+  inflate_loop(stretched, junction, pair_map, 3.0);
+  const auto longest_step = [&](const Coords& coords) {
+    double longest = 0.0;
+    for (int k = 0; k + 1 < static_cast<int>(pair_map.size()); ++k) {
+      longest = std::max(longest, distance(coords, k, k + 1));
+    }
+    return longest;
+  };
+  const double step = median_backbone_step(relaxed);
+  expect_true(longest_step(stretched) > 2 * step && count_overlaps(stretched, pair_map) == 0,
+              "tighten: the fixture has a stretched, clean loop");
+
+  const Coords tight = tighten_loops(stretched, pair_map, PostPassConfig{}.params);
+  expect_true(longest_step(tight) < 1.01 * step, "tighten: every step is back to normal");
+  expect_true(count_overlaps(tight, pair_map) == 0, "tighten: still clean");
+  bool stems_are_rigid = true;
+  for (int k = 0; k < static_cast<int>(pair_map.size()); ++k) {
+    const int partner = pair_map[k];
+    stems_are_rigid =
+        stems_are_rigid && (partner < k || std::abs(distance(tight, k, partner) -
+                                                    distance(relaxed, k, partner)) < 1e-9);
+  }
+  expect_true(stems_are_rigid, "tighten: no pair changes length");
+  expect_true(tight.x[0] == stretched.x[0] && tight.y[37] == stretched.y[37],
+              "tighten: the closing stem stays put");
+
+  // A dirty layout is not this pass's to change.
+  Coords dirty = relaxed;
+  rotate_range(dirty, IndexRange{20, 31}, st::loop_center(junction.members, dirty.x, dirty.y), pi);
+  if (count_overlaps(dirty, pair_map) > 0) {
+    const Coords same = tighten_loops(dirty, pair_map, PostPassConfig{}.params);
+    expect_true(same.x == dirty.x && same.y == dirty.y, "tighten: a dirty input comes back as is");
+  }
+}
+
 void test_one_rotation_fixes_hand_case() {
   // Rotating branch 20-31 by +11deg about the junction centroid creates 3
   // witnesses (the branch base slides along the junction ring); the first
@@ -124,7 +165,11 @@ void test_never_worse_over_random_perturbations() {
       perturbed.x[i] += jitter(rng);
       perturbed.y[i] += jitter(rng);
     }
-    const PostPassResult result = remove_overlaps(perturbed, pair_map);
+    PostPassConfig config;
+    if (seed % 2 == 1) {
+      config.nudge_depth_multiples = {1.1, 1.5, 2.0, 3.0};
+    }
+    const PostPassResult result = remove_overlaps(perturbed, pair_map, config);
     all_monotone = all_monotone && result.overlaps_after <= result.overlaps_before;
     improved_inputs += result.overlaps_after < result.overlaps_before ? 1 : 0;
     all_counts_honest = all_counts_honest &&
@@ -136,6 +181,42 @@ void test_never_worse_over_random_perturbations() {
   expect_true(all_counts_honest, "monotone: reported counts match the checker");
   std::cout << "monotone: " << improved_inputs << "/200 perturbed inputs improved\n";
   expect_true(improved_inputs >= 20, "monotone: the perturbations exercise real moves");
+}
+
+void test_nudge_moves_one_unpaired_nucleotide_away() {
+  // 5'-tail nucleotide 1 sits 4 units too close to nucleotide 3 (paired).
+  const std::string structure = "...(((....)))";
+  const std::vector<int> pair_map = rna_layout::make_pair_map(structure);
+  Coords coords = puzzler_layout(structure);
+  coords.x[1] = coords.x[3] + 12.0;
+  coords.y[1] = coords.y[3];
+  const st::StructureTree tree = st::build_structure_tree(pair_map);
+  PostPassConfig config;
+  config.nudge_depth_multiples = {1.5};
+  const rna_layout::overlap::Witness witness{rna_layout::overlap::OverlapKind::disk_disk,
+                                             {rna_layout::overlap::PrimKind::nt, 1},
+                                             {rna_layout::overlap::PrimKind::nt, 3},
+                                             12.0,
+                                             4.0};
+  std::vector<Move> moves;
+  nudge_moves({tree, pair_map, config}, witness, coords, moves);
+  expect_true(moves.size() == 1, "nudge: only the unpaired side moves");
+  const auto& nudge = std::get<TranslateMove>(moves.front());
+  expect_true(nudge.range.start == 1 && nudge.range.end == 1, "nudge: a single nucleotide");
+  expect_true(std::abs(nudge.offset.first - 6.0) < rigid_tol && nudge.offset.second == 0.0,
+              "nudge: straight away from the other side, by 1.5 depths");
+
+  const int before = count_overlaps(coords, pair_map);
+  const PostPassResult python_moves = remove_overlaps(coords, pair_map);
+  const PostPassResult nudged = remove_overlaps(coords, pair_map, config);
+  expect_true(before > 0 && nudged.overlaps_after <= python_moves.overlaps_after,
+              "nudge: never worse than the rigid moves alone");
+  for (std::size_t k = 0; k < pair_map.size(); ++k) {
+    if (pair_map[k] != -1 && nudged.trace.size() == 1 && nudged.trace[0].rfind("nudge", 0) == 0) {
+      expect_true(nudged.coords.x[k] == coords.x[k] && nudged.coords.y[k] == coords.y[k],
+                  "nudge: paired nucleotides stay put");
+    }
+  }
 }
 
 Coords badly_perturbed(const std::string& structure) {
@@ -180,8 +261,10 @@ void test_degenerate_inputs() {
 int main() {
   test_rotate_and_translate_square();
   test_inflate_keeps_stem_chords_rigid();
+  test_tighten_pulls_a_stretched_loop_back();
   test_one_rotation_fixes_hand_case();
   test_never_worse_over_random_perturbations();
+  test_nudge_moves_one_unpaired_nucleotide_away();
   test_stops_max_moves_and_budget();
   test_degenerate_inputs();
 

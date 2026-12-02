@@ -54,7 +54,9 @@ def layout_guaranteed(
             C++ entry (`postpass_budget_s`, `total_budget_s`,
             `compaction_budget_s`, `area_min_budget_s`,
             `pseudoknot_budget_s`); `None` is unbounded. Omitted ones keep
-            the C++ defaults; `UNBOUNDED` disables them all.
+            the C++ defaults; `UNBOUNDED` disables them all. Also
+            `postpass_max_witnesses`: skip the overlap repair on layouts
+            with more witnesses (default: always repair).
 
     Returns:
         The `LayoutResult`; `pair_map` is always the map the drawing uses.

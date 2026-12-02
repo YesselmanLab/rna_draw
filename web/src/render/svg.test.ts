@@ -1,0 +1,94 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { createEngine, type Diagram, type Engine } from "../engine/core";
+import createRnaLayout from "../engine/wasm/rna_layout.mjs";
+import { colorize } from "./color";
+import { toDrawing, type Drawing, type Style, type Theme } from "./paint";
+import { exportFrame, toSvg } from "./svg";
+
+const THEME: Theme = { dark: false, canvas: "#fbfcfc", ink: "#101418", faint: "#7a8580", red: "#d92d20", accent: "#0f9d8f" };
+let engine: Engine;
+beforeAll(async () => {
+  engine = createEngine(await createRnaLayout());
+});
+
+function drawing(structure: string, sequence?: string, diagram: Diagram = "standard", rest: Partial<Drawing> = {}): Drawing {
+  const result = engine.layout(structure, { diagram, exterior: "auto" });
+  return { ...toDrawing(result, result.x, result.y, { sequence, overlapping: [] }), ...rest };
+}
+const svg = (d: Drawing, style: Style = "disks", background: string | null = THEME.canvas) =>
+  toSvg(d, { style, coloring: colorize("base", { pairMap: d.pairMap, sequence: d.sequence }, false) }, THEME, background);
+const count = (text: string, piece: string) => text.split(piece).length - 1;
+/** Every x/y pair a path moves or draws a line to. */
+const points = (text: string) => [...text.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+describe("toSvg", () => {
+  it("writes the whole drawing inside its frame, with letters, numbers and ends", () => {
+    const d = drawing("(((....)))", "GGGAAAACCC");
+    const { width, height, view } = exportFrame(d);
+    const text = svg(d);
+    expect(text.startsWith(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">`)).toBe(true);
+    expect(text.trimEnd().endsWith("</svg>")).toBe(true);
+    expect(d.nodeR * view.scale).toBeCloseTo(10, 9);
+    expect(count(text, "<text")).toBe(10 + 1 + 2); // letters, the number 10, 5′ and 3′
+    expect(text).toContain(">10</text>");
+    expect(text).toContain(">5′</text>");
+    expect(points(text).length).toBeGreaterThan(20);
+    for (const [x, y] of points(text)) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(width);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(height);
+    }
+    for (const label of text.matchAll(/<text x="([\d.]+)" y="([\d.]+)"/g)) {
+      expect(Number(label[1])).toBeGreaterThan(8);
+      expect(Number(label[1])).toBeLessThan(width - 8);
+      expect(Number(label[2])).toBeGreaterThan(8);
+      expect(Number(label[2])).toBeLessThan(height - 8);
+    }
+    // Ten disks, each a full circle made of two half turns back to its start.
+    const disks = [...text.matchAll(/<path d="([^"]+)" fill="#[0-9a-f]{6}"\/>/g)].flatMap((m) => m[1].split("M").filter(Boolean));
+    expect(disks.length).toBe(10);
+    for (const disk of disks) {
+      const [start, , end] = [...disk.matchAll(/(-?[\d.]+ -?[\d.]+)(?=A|$)/g)].map((m) => m[1]);
+      expect(count(disk, "A10 10 0 1 1")).toBe(2);
+      expect(end).toBe(start);
+    }
+  });
+
+  it("fills the background unless it is transparent, and leaves out the selection", () => {
+    const d = drawing("(((....)))", "GGGAAAACCC", "standard", { selected: [0, 1], pivot: [0, 0] });
+    expect(count(svg(d), `<rect width=`)).toBe(1);
+    expect(svg(d)).toContain(`fill="${THEME.canvas}"/>`);
+    expect(count(svg(d, "disks", null), "<rect")).toBe(0);
+    expect(svg(d)).not.toContain(THEME.accent);
+    expect(d.selected).toEqual([0, 1]); // the drawing on screen keeps its selection
+  });
+
+  it("keeps the overlap halos: a flagged drawing is never exported as clean", () => {
+    const d = drawing("(((....)))", undefined, "standard", { overlapping: [2, 3] });
+    expect(count(svg(d), `fill="${THEME.red}" opacity="0.25"`)).toBe(1);
+  });
+
+  it("draws arches, dashes and escaped text", () => {
+    const arcs = drawing("((...))", undefined, "arc_plot");
+    const text = svg(arcs);
+    const { view } = exportFrame(arcs);
+    const X = (i: number) => +(arcs.x[i] * view.scale + view.ox).toFixed(2), Y = (i: number) => +(arcs.y[i] * view.scale + view.oy).toFixed(2);
+    // The outer pair's arch: from nucleotide 7 up and over to nucleotide 1, counter-clockwise on screen.
+    const radius = +((X(6) - X(0)) / 2).toFixed(2);
+    expect(text).toContain(`M${X(6)} ${Y(6)}L${X(6)} ${Y(6)}A${radius} ${radius} 0 0 0 ${X(0)} ${Y(0)}`);
+    const knot = svg(drawing("((..[[..))..]]"));
+    expect(count(knot, "stroke-dasharray=")).toBe(1);
+    const odd = svg(drawing("(((....)))", "G&<AAAACCC"));
+    expect(odd).toContain(">&amp;</text>");
+    expect(odd).toContain(">&lt;</text>");
+    expect(odd).toMatch(/font-family="ui-sans-serif, system-ui, sans-serif" font-size="[\d.]+" font-weight="600" text-anchor="middle"/);
+  });
+
+  it("handles an empty drawing", () => {
+    const empty = svg(drawing(""));
+    expect(empty).toMatch(/^<svg [^>]*viewBox="0 0 \d+ \d+"/);
+    expect(empty).not.toContain("NaN");
+    expect(empty).not.toContain("Infinity");
+  });
+});

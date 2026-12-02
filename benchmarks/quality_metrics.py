@@ -210,7 +210,8 @@ def _report(tiers, metric_vals, times, dirty: int, total: int) -> None:
         # so p90 here is the *good* tail and the median is the honest headline.
         print(
             f"{name:<10}{n:>5}{prim:>6.1f}%"
-            f"  {med_p90('area_per_nt_norm')}  {med_p90('min_nn_norm')}  {med_p90('readability_index')}"
+            f"  {med_p90('area_per_nt_norm')}  {med_p90('min_nn_norm')}"
+            f"  {med_p90('readability_index')}"
         )
 
     print("-" * 92)
@@ -226,7 +227,10 @@ def _report(tiers, metric_vals, times, dirty: int, total: int) -> None:
     print(f"CHECKER-DIRTY (drawn but not clean at render radius): {dirty}")
     headline = _percentile(all_read, 0.5) if all_read else float("nan")
     print("-" * 92)
-    print(f"HEADLINE READABILITY INDEX (overall median min_feature / sqrt(bbox_area)): {headline:.4f}")
+    print(
+        "HEADLINE READABILITY INDEX (overall median min_feature / sqrt(bbox_area)):"
+        f" {headline:.4f}"
+    )
     print("  higher == more readable; on a P-pixel page the smallest feature spans index*P px.")
     print("=" * 92)
 

@@ -81,9 +81,6 @@ constexpr double node_r_step = 0.25;
 /// `PRODUCTION_CLEARANCE_LADDER`, capped at 1.5 (see production.py HANG SAFETY).
 inline const std::vector<double> production_clearance_ladder{1.0, 1.25, 1.5};
 
-/// `POSTPASS_MAX_WITNESSES`: dirtier layouts skip the post-pass entirely.
-constexpr int postpass_max_witnesses = 20;
-
 /// `DrawParameters().PRIMARY_SPACE`: the median backbone step layouts use.
 constexpr double primary_space = 20.0;
 

@@ -228,7 +228,7 @@ def _loop_depth(pair_map: Sequence[int], stack: Sequence[tuple[int, int]]) -> in
 
 def _structure_stats(pair_map: list[int]) -> dict:
     """Shape descriptors that a rule could key on (all cheap, all pre-layout)."""
-    from rna_draw.gui.model.structure_tree import build_structure_tree
+    from benchmarks.structure_tree import build_structure_tree
 
     tree = build_structure_tree(pair_map)
     unpaired = [k for k in range(len(pair_map)) if pair_map[k] < 0]

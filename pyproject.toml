@@ -10,17 +10,17 @@ readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Joe Yesselman", email = "jyesselm@unl.edu" }]
 classifiers = ["Programming Language :: Python :: 3"]
-dependencies = ["matplotlib", "seaborn"]
+dependencies = ["matplotlib", "numpy", "seaborn"]
 
 [project.optional-dependencies]
 # pytest-timeout caps individual `@pytest.mark.timeout(...)`-marked cases
 # (a verified upstream RNApuzzler hang on a degenerate empty-loop
 # structure) so a regression fails fast instead of hanging CI.
-dev = ["pytest", "pytest-cov", "pytest-timeout", "pytest-xdist", "ruff", "mypy"]
+# scipy: `benchmarks/quality_metrics.py` (imported by its test).
+dev = ["pytest", "pytest-cov", "pytest-timeout", "pytest-xdist", "ruff", "mypy", "scipy"]
 
 [project.scripts]
 rna_draw = "rna_draw.draw:main"
-rna-draw-gui = "rna_draw.gui.desktop.app:main"
 
 # Switched from setuptools to scikit-build-core + CMake so the C++ core
 # (`src/layout_core/`) has a proper CMake/ctest home.

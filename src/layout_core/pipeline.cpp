@@ -121,19 +121,30 @@ Coords layout_at_clearance(const std::string& structure, double clearance) {
   return rescale_coords(raw, primary_space);
 }
 
-/// `PostPassEngine.layout` after the base layout: post-pass only a layout
-/// that is dirty at the post-pass radius but not deep-dirty.
+/// `PostPassEngine.layout` after the base layout: post-pass a layout that
+/// is dirty at the post-pass radius. Python skipped layouts with more than
+/// 20 witnesses to bound its own run time (`postpass_max_witnesses`); by
+/// default the wall-clock budget does that instead, and repairing them
+/// keeps large structures on the production tier (hard set 1200-4000 nt:
+/// 55 -> 72 of 92 clean, median 0.3 s).
 Coords apply_postpass_gate(Coords coords, const std::vector<int>& pair_map,
-                           std::optional<double> budget_s) {
+                           const LayoutOptions& options) {
   if (coords.x.size() < 2) {
     return coords;
   }
   postpass::PostPassConfig config;
   const OverlapResult before = overlap::check_overlaps(coords.x, coords.y, pair_map, config.params);
-  if (before.passed() || before.num_overlaps() > postpass_max_witnesses) {
+  if (before.passed() ||
+      (options.postpass_max_witnesses && before.num_overlaps() > *options.postpass_max_witnesses)) {
     return coords;
   }
-  config.time_budget_s = budget_s;
+  config.time_budget_s = options.postpass_budget_s;
+  if (!options.postpass_max_witnesses) {
+    // Past Python's move set too: without the nudges a single bulge
+    // nucleotide a few units too close sends a 4,000-nt rRNA to the
+    // constructive tier, which draws it 100x larger.
+    config.nudge_depth_multiples = {1.1, 1.5, 2.0, 3.0};
+  }
   return postpass::remove_overlaps(coords, pair_map, config).coords;
 }
 
@@ -202,6 +213,14 @@ LayoutResult make_result(Coords coords, std::vector<int> pair_map, double node_r
   return result;
 }
 
+/// Most the loop tightening may take when the call has a time budget at
+/// all: on a 4,000-nt rRNA nearly every loop is blocked and a full pass
+/// costs more than it gains.
+constexpr double tighten_budget_s = 0.25;
+
+/// A rung-to-rung step this many times the median reads as a broken helix.
+constexpr double stretched_stem_steps = 1.5;
+
 /// What the production tier's exterior variants share once the escalation ran.
 struct ProductionContext {
   const std::vector<int>& pair_map;
@@ -240,44 +259,123 @@ std::optional<LayoutResult> at_largest_clean_radius(Coords repaired,
 /// Line: Python's production tier exactly (the gated post-pass, then the radius search).
 std::optional<LayoutResult> line_production(Coords primary, const ProductionContext& context) {
   return at_largest_clean_radius(
-      apply_postpass_gate(std::move(primary), context.pair_map, context.options.postpass_budget_s),
-      context, Exterior::Line);
+      apply_postpass_gate(std::move(primary), context.pair_map, context.options), context,
+      Exterior::Line);
 }
 
 /// The escalation output curled onto an arc (`Arc`) or a near circle
-/// (`Circle`) -- the lone-base step scales with the layout's own backbone
-/// step -- then the post-pass within @p budget_s. Unlike Line's gate, the
+/// (`Circle`) with @p domain_spreads room per side of each top-level domain (empty = the loosest);
+/// the lone-base step scales with the layout's own backbone step.
+Coords curl(const Coords& primary, const ProductionContext& context, Exterior shape,
+            std::vector<double> domain_spreads) {
+  CurlParams params;
+  params.psi_total = shape == Exterior::Circle ? circle_psi_total : arc_psi_total;
+  params.domain_spreads = std::move(domain_spreads);
+  params.base_step = base_step_factor * postpass::median_backbone_step(primary);
+  return curl_exterior_onto_arc(primary, context.pair_map, params);
+}
+
+/// @p curled after the post-pass within @p budget_s. Unlike Line's gate, the
 /// post-pass runs whatever the witness count, as WP1 measured the curls:
 /// skipping curls with > 20 witnesses cost 33 of 158 clean circles at
 /// 300-600 nt and 30 of 143 at 600-1200 on the hard set (WP5 results).
-Coords repaired_curl(const Coords& primary, const ProductionContext& context, Exterior shape,
-                     std::optional<double> budget_s) {
-  CurlParams params;
-  params.psi_total = shape == Exterior::Circle ? circle_psi_total : arc_psi_total;
-  params.base_step = base_step_factor * postpass::median_backbone_step(primary);
+Coords repaired(const Coords& curled, const ProductionContext& context,
+                std::optional<double> budget_s) {
   postpass::PostPassConfig config;
   config.time_budget_s = budget_s;
-  return postpass::remove_overlaps(curl_exterior_onto_arc(primary, context.pair_map, params),
-                                   context.pair_map, config)
-      .coords;
+  return postpass::remove_overlaps(curled, context.pair_map, config).coords;
 }
 
-/// An explicitly requested curl: clean at some radius, or the repaired curl
-/// reported `flagged` at the floor radius (never silent).
-LayoutResult explicit_curl(const Coords& primary, const ProductionContext& context,
-                           Exterior shape) {
-  Coords repaired = repaired_curl(primary, context, shape, context.options.postpass_budget_s);
-  if (std::optional<LayoutResult> clean = at_largest_clean_radius(repaired, context, shape)) {
-    return *std::move(clean);
+/// The top-level domain of each nucleotide, in sequence order; -1 for a lone exterior base.
+std::vector<int> domain_of_each_nucleotide(const std::vector<int>& pair_map) {
+  std::vector<int> domain_of(pair_map.size(), -1);
+  int domain = 0;
+  for (const auto& [open, close] : top_level_domains(pair_map)) {
+    std::fill(domain_of.begin() + open, domain_of.begin() + close + 1, domain);
+    ++domain;
   }
-  const OverlapParams floor = adaptive_params(context.options.target).back();
-  OverlapResult report = overlap::check_overlaps(repaired.x, repaired.y, context.pair_map, floor);
-  LayoutResult result =
-      make_result(std::move(repaired), context.pair_map, floor.node_r, std::move(report));
-  result.engine_name = "production";
-  result.exterior_used = shape;
-  result.flagged = true;
-  return result;
+  return domain_of;
+}
+
+/// Marks, in @p collides (two slots per domain: 5' side, 3' side), the
+/// sides the two colliding nucleotides' domains turn to each other: the 3'
+/// side of the earlier and the 5' side of the later, or their outer sides
+/// when they meet across the opening of a circle. Lone bases have no slot.
+void mark_facing_sides(std::pair<int, int> nucleotides, bool is_across_opening,
+                       const std::vector<int>& domain_of, std::vector<char>& collides) {
+  const auto [earlier, later] = std::minmax(nucleotides.first, nucleotides.second);
+  if (domain_of[earlier] == domain_of[later]) {
+    return;  // inside one domain (the post-pass's), or two lone bases
+  }
+  if (domain_of[earlier] >= 0) {
+    collides[2 * domain_of[earlier] + (is_across_opening ? 0 : 1)] = 1;
+  }
+  if (domain_of[later] >= 0) {
+    collides[2 * domain_of[later] + (is_across_opening ? 1 : 0)] = 1;
+  }
+}
+
+/// The room each side of each domain needs on a curl of @p shape, and no
+/// more (`CurlParams::domain_spreads`): all start at the tightest of
+/// `curl_spreads`, and a side that collides with another part of the
+/// exterior steps up, until none does or the colliding ones are at the loosest.
+std::vector<double> fitted_domain_spreads(const Coords& primary, const ProductionContext& context,
+                                          Exterior shape) {
+  const std::vector<int> domain_of = domain_of_each_nucleotide(context.pair_map);
+  const std::size_t n_sides = 2 * top_level_domains(context.pair_map).size();
+  const int half_length = static_cast<int>(context.pair_map.size() / 2);
+  std::vector<std::size_t> rung(n_sides, 0);
+  std::vector<double> spreads(n_sides, curl_spreads.front());
+  // Widening one side moves the other domains, so a settled pair can
+  // collide again; twice the ladder is enough for the layouts measured.
+  const std::size_t max_rounds = 2 * curl_spreads.size();
+  for (std::size_t round = 0; round < max_rounds; ++round) {
+    const Coords curled = curl(primary, context, shape, spreads);
+    std::vector<char> collides(n_sides, 0);
+    for (const overlap::Witness& witness :
+         overlap::check_overlaps(curled.x, curled.y, context.pair_map, context.options.target)
+             .witnesses) {
+      const int apart = std::abs(witness.id_a.index - witness.id_b.index);
+      mark_facing_sides({witness.id_a.index, witness.id_b.index},
+                        shape == Exterior::Circle && apart > half_length, domain_of, collides);
+    }
+    bool widened = false;
+    for (std::size_t side = 0; side < n_sides; ++side) {
+      if (collides[side] && rung[side] + 1 < curl_spreads.size()) {
+        spreads[side] = curl_spreads[++rung[side]];
+        widened = true;
+      }
+    }
+    if (!widened) {
+      break;
+    }
+  }
+  return spreads;
+}
+
+/// Whether two stacked pairs sit further apart than a helix is drawn (the
+/// post-pass may slide a branch off its own stem to clear an overlap).
+bool has_stretched_stem(const Coords& coords, const std::vector<int>& pair_map) {
+  const double limit = stretched_stem_steps * postpass::median_backbone_step(coords);
+  for (std::size_t i = 0; i + 1 < pair_map.size(); ++i) {
+    const bool is_stacked = pair_map[i] > static_cast<int>(i) && pair_map[i + 1] == pair_map[i] - 1;
+    if (is_stacked &&
+        std::hypot(coords.x[i + 1] - coords.x[i], coords.y[i + 1] - coords.y[i]) > limit) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The share of its bounding box that @p result's nucleotides cover: of two
+/// drawings of one structure, the higher one has less empty space.
+double frame_fill(const LayoutResult& result) {
+  const Coords& coords = result.coords;
+  const auto [min_x, max_x] = std::minmax_element(coords.x.begin(), coords.x.end());
+  const auto [min_y, max_y] = std::minmax_element(coords.y.begin(), coords.y.end());
+  const double width = *max_x - *min_x + 2 * result.node_r;
+  const double height = *max_y - *min_y + 2 * result.node_r;
+  return result.node_r * result.node_r / (width * height);
 }
 
 /// The post-pass budget a curl attempt may use under `total_budget_s`
@@ -292,6 +390,59 @@ std::optional<double> remaining_budget_s(const ProductionContext& context) {
   return options.postpass_budget_s ? std::min(*options.postpass_budget_s, remaining) : remaining;
 }
 
+/// @p shape with as little empty space as stays clean, while the total
+/// budget lasts: each domain given only the room it needs, then every
+/// domain at the loosest spread (arc_compact's layout). The first clean at
+/// the full target radius wins; failing that, the clean one that fills its
+/// frame best; nothing if neither is clean.
+std::optional<LayoutResult> tightest_clean_curl(const Coords& primary,
+                                                const ProductionContext& context, Exterior shape) {
+  std::optional<LayoutResult> best;
+  for (const bool is_fitted : {true, false}) {
+    const std::optional<double> budget_s = remaining_budget_s(context);
+    if (budget_s && *budget_s <= 0.0) {
+      break;
+    }
+    std::vector<double> spreads =
+        is_fitted ? fitted_domain_spreads(primary, context, shape) : std::vector<double>{};
+    std::optional<LayoutResult> clean = at_largest_clean_radius(
+        repaired(curl(primary, context, shape, std::move(spreads)), context, budget_s), context,
+        shape);
+    if (!clean || has_stretched_stem(clean->coords, context.pair_map)) {
+      continue;  // the repair pulled a helix apart to clear an overlap: not worth it
+    }
+    if (clean->node_r >= context.options.target.node_r) {
+      return clean;
+    }
+    if (!best || frame_fill(*clean) > frame_fill(*best)) {
+      best = std::move(clean);
+    }
+  }
+  return best;
+}
+
+/// An explicitly requested curl: clean at some radius, or the repaired curl
+/// reported `flagged` at the floor radius (never silent).
+LayoutResult explicit_curl(const Coords& primary, const ProductionContext& context,
+                           Exterior shape) {
+  if (std::optional<LayoutResult> clean = tightest_clean_curl(primary, context, shape)) {
+    return *std::move(clean);
+  }
+  Coords loosest =
+      repaired(curl(primary, context, shape, {}), context, context.options.postpass_budget_s);
+  if (std::optional<LayoutResult> clean = at_largest_clean_radius(loosest, context, shape)) {
+    return *std::move(clean);  // the total budget ran out before the attempts above
+  }
+  const OverlapParams floor = adaptive_params(context.options.target).back();
+  OverlapResult report = overlap::check_overlaps(loosest.x, loosest.y, context.pair_map, floor);
+  LayoutResult result =
+      make_result(std::move(loosest), context.pair_map, floor.node_r, std::move(report));
+  result.engine_name = "production";
+  result.exterior_used = shape;
+  result.flagged = true;
+  return result;
+}
+
 /// `Exterior::Auto`: Line, then the curls `auto_curl_order` names while the
 /// total budget lasts; the first clean curl wins, otherwise Line.
 std::optional<LayoutResult> auto_exterior(const Coords& primary, const ProductionContext& context) {
@@ -302,17 +453,28 @@ std::optional<LayoutResult> auto_exterior(const Coords& primary, const Productio
   const int n_domains = static_cast<int>(top_level_domains(context.pair_map).size());
   const double line_aspect = bbox_aspect(line->coords, context.options.target.node_r);
   for (const Exterior shape : auto_curl_order(n_domains, line_aspect)) {
-    const std::optional<double> budget_s = remaining_budget_s(context);
-    if (budget_s && *budget_s <= 0.0) {
-      break;
-    }
-    std::optional<LayoutResult> curled =
-        at_largest_clean_radius(repaired_curl(primary, context, shape, budget_s), context, shape);
-    if (curled) {
+    if (std::optional<LayoutResult> curled = tightest_clean_curl(primary, context, shape)) {
       return curled;
     }
   }
   return line;
+}
+
+/// The escalation output repaired, then its stretched loops pulled back in
+/// (`tighten_loops`) at the radius it will be drawn with, so every exterior
+/// shape starts from the compact layout.
+Coords repaired_and_tightened(Coords primary, const ProductionContext& context) {
+  Coords repaired = apply_postpass_gate(std::move(primary), context.pair_map, context.options);
+  const std::optional<CleanRadius> drawn =
+      largest_clean_node_r(repaired, context.pair_map, context.options.target);
+  if (!drawn || !context.options.tighten_loops) {
+    return repaired;
+  }
+  std::optional<double> budget_s = remaining_budget_s(context);
+  if (budget_s) {
+    budget_s = std::min(*budget_s, tighten_budget_s);
+  }
+  return postpass::tighten_loops(std::move(repaired), context.pair_map, drawn->params, budget_s);
 }
 
 /// Tier 1, `_try_primary(production_engine(), ...)`, with the exterior
@@ -330,6 +492,7 @@ std::optional<LayoutResult> try_production(const std::string& structure,
     return std::nullopt;
   }
   const ProductionContext context{pair_map, options, start};
+  primary = repaired_and_tightened(std::move(primary), context);
   switch (options.exterior) {
     case Exterior::Line:
       return line_production(std::move(primary), context);

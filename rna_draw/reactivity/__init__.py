@@ -14,9 +14,10 @@ supplies a structure sequence. A plain `.shape`, a bare CSV, or a load with
 no sequence gets NO cross-check -- an off-by-one file that happens to fit
 the structure's length in isolation will not be caught.
 
-Pure stdlib; no matplotlib, no Qt, and no import from `rna_draw.overlap*` or
-the layout/geometry code -- this package only ever produces per-residue
-coloring DATA, never touches a coordinate.
+The reading and fitting are the C++ engine's (`reactivity_io.hpp`), the same
+code the web editor runs, so a file loads identically in both. No matplotlib,
+no Qt: this package only ever produces per-residue coloring DATA, never
+touches a coordinate.
 """
 
 from __future__ import annotations

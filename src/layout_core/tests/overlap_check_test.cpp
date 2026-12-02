@@ -329,6 +329,36 @@ void test_hash_equals_bruteforce_on_long_diagonal_pair_capsule() {
 
 }  // namespace
 
+/// `OverlapTracker::check_moved` must return the full check's report
+/// exactly (same witnesses, same depths) however much of the layout moved:
+/// a few nucleotides (the incremental path) or most of it (the fallback).
+void test_tracker_equals_full_check_on_moved_layouts() {
+  Xorshift32 rng(2718);
+  for (const int n : {5, 20, 50, 120}) {
+    for (const int stride : {1, 3, 17}) {
+      std::vector<double> x;
+      std::vector<double> y;
+      std::vector<int> pair_map;
+      random_case(rng, n, x, y, pair_map);
+      const OverlapTracker tracker(x, y, pair_map, OverlapParams{});
+      for (int i = 0; i < n; i += stride) {
+        x[static_cast<std::size_t>(i)] += rng.uniform(-15.0, 15.0);
+        y[static_cast<std::size_t>(i)] += rng.uniform(-15.0, 15.0);
+      }
+      const OverlapResult moved = tracker.check_moved(x, y);
+      const OverlapResult full = check_overlaps(x, y, pair_map, OverlapParams{});
+      bool same = moved.witnesses.size() == full.witnesses.size();
+      for (std::size_t k = 0; same && k < full.witnesses.size(); ++k) {
+        same = moved.witnesses[k].id_a == full.witnesses[k].id_a &&
+               moved.witnesses[k].id_b == full.witnesses[k].id_b &&
+               moved.witnesses[k].overlap_depth == full.witnesses[k].overlap_depth;
+      }
+      expect_true(same, "OverlapTracker::check_moved == check_overlaps on a moved layout");
+      expect_true(moved.counts_by_kind == full.counts_by_kind, "tracker counts_by_kind match");
+    }
+  }
+}
+
 int main() {
   test_prim_kind_matches_python_string_order();
   test_is_excluded_adjacent_disks();
@@ -345,6 +375,7 @@ int main() {
   test_validate_inputs_raises();
   test_hash_equals_bruteforce_on_random_layouts();
   test_hash_equals_bruteforce_on_long_diagonal_pair_capsule();
+  test_tracker_equals_full_check_on_moved_layouts();
 
   if (g_failures > 0) {
     std::cerr << g_failures << " failure(s)\n";

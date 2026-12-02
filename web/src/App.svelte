@@ -1,0 +1,1732 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { createEngine, type Diagram, type Engine, type Exterior, type LayoutResult, type Orientation } from "./engine/core";
+  import createRnaLayout from "./engine/wasm/rna_layout.mjs";
+  import type { LayoutReply, LayoutRequest } from "./engine/worker";
+  import LayoutWorker from "./engine/worker?worker";
+  import examples from "./examples.json";
+  import Gallery from "./Gallery.svelte";
+  import { readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
+  import { parseValues } from "./io/parse";
+  import { openDocument, toDocument } from "./model/document";
+  import { exportDrawing, exportFrame, toSvg } from "./render/svg";
+  import { DEFAULT_VIEW, type View as DisplaySettings } from "./model/annotations";
+  import { EditorModel, type Result, type ScopeKey } from "./model/model";
+  import { PAIR_SYMBOLS } from "./model/pairs";
+  import { insertAfter, pairUp, remove, retyped, unpair, type Molecule, type Reshaped } from "./model/structure";
+  import { COLOR_MODES, colorize, withFills, type ColorMode } from "./render/color";
+  import { STYLES, fitView, hitTest, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
+
+  const ZOOM_MIN = 0.05;
+  const ZOOM_MAX = 50;
+  /**
+   * The canvas tools. Select only ever selects (click again to widen), so
+   * styling a drawing can never move it; Move drags what the pointer is on;
+   * Edit changes the molecule itself.
+   */
+  const TOOLS = {
+    select: { name: "Select", key: "V", hint: "Click a nucleotide; click again to widen. Shift-click adds, Shift-drag boxes." },
+    move: { name: "Move", key: "M", hint: "Drag a helix to move it, with everything beyond it; near another piece it settles one step away. Arrows nudge." },
+    rotate: { name: "Rotate", key: "R", hint: "Drag a helix to turn it about its junction. Arrows nudge." },
+    edit: { name: "Edit", key: "E", hint: "Drag from one nucleotide to another to pair them. Click one to change its letter, unpair, insert or delete." },
+  } as const;
+  type Tool = keyof typeof TOOLS;
+  const BASES = ["A", "C", "G", "U"];
+  /** Where the choice to hide overlap warnings is kept between visits. */
+  const WARNINGS_KEY = "rna_draw.overlap_warnings";
+  /** Pointer travel, in pixels, before a press becomes a drag. */
+  const DRAG_START = 3;
+  const COLOR_NAMES: Record<ColorMode, string> = {
+    base: "Base", paired: "Pairing", element: "Element", position: "Position", data: "Data", plain: "Plain",
+  };
+  const STYLE_NAMES: Record<Style, string> = { disks: "Disks", rings: "Rings", letters: "Letters", trace: "Trace" };
+  const ENGINE_NAMES: Record<string, string> = {
+    production: "standard layout",
+    constructive: "constructive layout",
+    pseudoknot: "pseudoknot layout",
+    fallback: "circle fallback",
+    circle_plot: "circle plot",
+    arc_plot: "arc plot",
+    empty: "empty",
+  };
+
+  let tool = $state<Tool>("select");
+  /** The one open popover, if any: the structure sheet, the export menu or the gesture help. */
+  let popover = $state<"structure" | "export" | "help" | null>(null);
+  /** Which swatch row the selection bar shows. */
+  let swatchRow = $state<"Color" | "Highlight" | null>(null);
+  let text = $state("");
+  let exterior = $state<Exterior>("auto");
+  let diagram = $state<Diagram>("standard");
+  let orientation = $state<Orientation>("auto");
+  let dark = $state(true);
+  let colorMode = $state<ColorMode>("base");
+  let style = $state<Style>("disks");
+  let valuesText = $state("");
+
+  let name = $state("");
+  let result = $state.raw<LayoutResult | null>(null);
+  /** The editable drawing; null for the circle and arc plots, which are diagrams, not layouts. */
+  let model = $state.raw<EditorModel | null>(null);
+  /** The model of the current structure, kept while a circle or arc plot is shown so its annotations survive. */
+  let edited: EditorModel | null = null;
+  /** Bumped after every change to `model`, whose arrays change in place. */
+  let revision = $state(0);
+  let box = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  let view = $state.raw<View>({ scale: 1, ox: 0, oy: 0 });
+  let busy = $state(false);
+  let error = $state("");
+  // Timings for the speed benchmark (bench/speed.mjs), not shown.
+  let layoutSeconds = 0;
+  let drawMs = 0;
+  let lod = $state(2);
+  let hover = $state(-1);
+  let dragOver = $state(false);
+  let structure = $state("");
+  let pan = $state<{ x: number; y: number } | null>(null);
+  /** True while a drag is moving nucleotides: the selection bar steps aside. */
+  let dragging = $state(false);
+  /** The line of a pairing drag in the Edit tool, in canvas pixels. */
+  let link = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  /** Off for people who do not mind overlaps: no halos, no warning card, no verdict. */
+  let overlapWarnings = $state(localStorage.getItem(WARNINGS_KEY) !== "off");
+  $effect(() => localStorage.setItem(WARNINGS_KEY, overlapWarnings ? "on" : "off"));
+  /** Where each nucleotide goes in the edited molecule now being laid out; null when the layout is of the same molecule. */
+  let carry: Int32Array | null = null;
+  /** A press on the canvas, until release: what it grabbed, and whether it has already acted (so release is not a click). */
+  let press: {
+    x: number; y: number; hit: number; grab: "rotate" | "move" | "residue" | "pair" | "box" | "pan" | null; acted: boolean; dragging: boolean; angle: number;
+    /** For a move: the drawing when the press began, which the whole drag is measured from. */
+    from: [Float64Array, Float64Array] | null;
+  } | null = null;
+
+  let canvas: HTMLCanvasElement;
+  let stage: HTMLDivElement;
+  let fileInput = $state<HTMLInputElement>();
+  let width = 0;
+  let height = 0;
+  let requestId = 0;
+  let sequence = $state<string>();
+  let frame = 0;
+  // True until the user pans or zooms: the drawing then stays fitted through resizes.
+  let fitted = true;
+
+  // Layout runs in the worker; this second engine re-checks every edit on the spot.
+  const checker = createRnaLayout().then(createEngine);
+  /** The same engine once it has loaded, for what is computed as the user types. */
+  let reader = $state.raw<Engine>();
+  checker.then((engine) => (reader = engine));
+  const worker = new LayoutWorker();
+  worker.onmessage = async (event: MessageEvent<LayoutReply>) => {
+    const reply = event.data;
+    const engine = await checker;
+    if (reply.id !== requestId) return; // a newer request superseded this one
+    busy = false;
+    const map = carry;
+    carry = null;
+    if (!reply.ok) {
+      error = reply.error;
+      if (map) sync(); // the edit could not be drawn: the molecule on screen stands
+      return;
+    }
+    error = "";
+    layoutSeconds = reply.seconds;
+    if (reply.result.diagram !== "standard") model = null;
+    else if (edited && (map || edited.structure === structure)) {
+      // The same molecule laid out again, or an edit of it: its colors, symbols and settings stay, and undo steps back.
+      model = edited;
+      edited.pushUndo();
+      if (map) edited.restructure(structure, reply.result, map);
+      else edited.adopt(reply.result);
+    } else model = edited = new EditorModel(engine, structure, reply.result);
+    result = reply.result;
+    edit((m) => sequence && m.annotations.setSequence(sequence, structure.length));
+    fit();
+  };
+
+  /** Run an edit of the drawing and redraw. */
+  function edit<T>(change: (model: EditorModel) => T): T | undefined {
+    if (!model) return undefined;
+    const outcome = change(model);
+    // The automatic pair symbol depends on whether letters are drawn.
+    model.annotations.view.render_style = style === "letters" ? "letters" : "spheres";
+    revision++;
+    return outcome;
+  }
+
+  /** An edit that undo steps back over as one. */
+  function commit(change: (model: EditorModel) => Result | void) {
+    edit((m) => {
+      m.pushUndo();
+      change(m);
+    });
+  }
+
+  /** Read the molecule back from the model: after undo or redo it may be an earlier one. */
+  function sync() {
+    if (!model) return;
+    structure = model.structure;
+    sequence = model.annotations.sequence?.trim() || undefined;
+    result = model.layout;
+    text = [sequence, structure].filter(Boolean).join("\n");
+  }
+
+  /** Edit the molecule and lay it out again; a refused edit says why and changes nothing. */
+  function reshape(change: (molecule: Molecule) => Reshaped) {
+    if (!model || !reader || busy) return;
+    try {
+      const next = change({ structure, sequence, pairMap: reader.pairMap(structure) });
+      if (next.structure === structure) return;
+      carry = next.map;
+      structure = next.structure;
+      sequence = next.sequence;
+      text = [sequence, structure].filter(Boolean).join("\n");
+      relayout();
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  /** The strip's two fields as typed; the drawing follows once they read as a molecule. */
+  let typedSequence = $state(""), typedStructure = $state("");
+  /** Why what the strip holds is not drawn. */
+  let typedNote = $state("");
+  let sequenceField = $state<HTMLInputElement>(), structureField = $state<HTMLInputElement>();
+  /** How long typing rests before the drawing follows, in ms. */
+  const RETYPE_DELAY = 350;
+  let retypeTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    [typedSequence, typedStructure, typedNote] = [sequence ?? "", structure, ""];
+  });
+
+  /** Draw what the strip holds: new letters go straight onto the drawing, a new structure is laid out with its colors and marks kept. */
+  function retype() {
+    clearTimeout(retypeTimer);
+    const typedText = [typedSequence, typedStructure].map((line) => line.trim()).filter(Boolean).join("\n");
+    if (!reader || !typedText) return;
+    if (busy) return void (retypeTimer = setTimeout(retype, RETYPE_DELAY));
+    let input: ReturnType<Engine["parseStructure"]>;
+    try {
+      input = reader.parseStructure(typedText);
+    } catch (err) {
+      typedNote = err instanceof Error ? err.message : String(err);
+      return;
+    }
+    typedNote = "";
+    if (!model) load(typedText, "");
+    else if (input.structure !== structure) reshape((molecule) => retyped(molecule, input.structure, input.sequence));
+    else if (input.sequence !== sequence) {
+      commit((m) => void (m.annotations.sequence = input.sequence ?? null));
+      sync();
+    }
+  }
+
+  function retypeSoon() {
+    clearTimeout(retypeTimer);
+    retypeTimer = setTimeout(retype, RETYPE_DELAY);
+  }
+
+  /** Give every selected nucleotide the letter `base`; a molecule without a sequence gets one of unknowns. */
+  function setBase(base: string) {
+    commit((m) => {
+      const letters = [...(m.annotations.sequence ?? "N".repeat(m.structure.length))];
+      for (const i of m.selected) letters[i] = base;
+      m.annotations.sequence = letters.join("");
+    });
+    sync();
+  }
+
+  /** Draw the structure in the text box. An unnamed, different structure does not keep the last one's name. */
+  async function draw(label = "") {
+    let input;
+    try {
+      input = (await checker).parseStructure(text);
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+      return;
+    }
+    name = input.name ?? (label || (input.structure === structure ? name : ""));
+    sequence = input.sequence;
+    structure = input.structure;
+    edited = null; // Draw starts a fresh drawing
+    popover = null;
+    opened = {};
+    loadNote = "";
+    relayout();
+  }
+
+  /** What the text box reads as, shown as it is typed. */
+  const typed = $derived.by(() => {
+    if (!text.trim() || !reader) return null;
+    try {
+      const input = reader.parseStructure(text);
+      return { ok: true, note: `${input.structure.length.toLocaleString()} nt${input.sequence ? " · with sequence" : " · no sequence"}` };
+    } catch (err) {
+      return { ok: false, note: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  function relayout() {
+    if (!structure) return;
+    busy = true;
+    error = "";
+    const request: LayoutRequest = { id: ++requestId, structure, options: { exterior, diagram, orientation } };
+    worker.postMessage(request);
+  }
+
+  function load(content: string, label: string) {
+    text = content;
+    draw(label);
+  }
+
+  function loadExample(example: Entry) {
+    const lines = [`>${example.label}`];
+    if (example.sequence) lines.push(example.sequence);
+    lines.push(example.structure);
+    load(lines.join("\n"), example.label);
+  }
+
+  /** The structures of an opened table, to page through; `tableAt` is the one drawn. */
+  let table = $state.raw<Entry[]>([]);
+  let tableAt = $state(0);
+  let tableQuery = $state("");
+  /** Whether each is drawn without the ends every sequence in the table shares. */
+  let trimsShared = $state(false);
+  const shared = $derived(sharedEnds(table));
+  /** The rows whose name, sequence or other cells hold what is searched for; all of them when nothing is. */
+  const tableMatches = $derived.by(() => {
+    const query = tableQuery.trim().toLowerCase();
+    return table.flatMap((entry, at) => (!query || entry.label.toLowerCase().includes(query) || entry.sequence?.toLowerCase().includes(query) || entry.detail?.toLowerCase().includes(query) ? [at] : []));
+  });
+
+  function showEntry(at: number) {
+    tableAt = at;
+    const entry = entryAt(at);
+    loadExample(entry);
+    // A row's own values take the place of the last row's, and are shown.
+    valuesText = entry.values?.join(" ") ?? "";
+    if (entry.values) colorMode = "data";
+  }
+
+  /** How many drawings the grid shows at once; 0 shows the one in the editor. */
+  let gridSize = $state(0);
+  const GRID_SIZES = [6, 12, 24, 48];
+  /** Where the drawn row sits among the matches, and the matches on screen with it. */
+  const tablePage = $derived.by(() => {
+    const here = tableMatches.indexOf(tableAt), size = gridSize || 1;
+    const start = here < 0 ? 0 : here - (here % size);
+    return { here, size, start, end: Math.min(start + size, tableMatches.length) };
+  });
+  const entryAt = (at: number) => (trimsShared ? trimmed(table[at], shared.head, shared.tail) : table[at]);
+
+  /** Step through the matching rows, a screenful at a time; from a row that does not match, to the first that does. */
+  function page(step: number) {
+    const next = tableMatches[tablePage.here < 0 ? 0 : tablePage.start + step * tablePage.size];
+    if (next !== undefined) showEntry(next);
+  }
+
+  /** The document the drawing was opened from, so a save keeps what the editor does not own. */
+  let opened: Record<string, unknown> = {};
+  /** What a loaded document's re-check found, shown until the next drawing. */
+  let loadNote = $state("");
+
+  /** Open a structure file (dot-bracket, FASTA, CT, BPSEQ) or a saved drawing (`.rnadoc.json`). */
+  async function openFile(file: File | undefined) {
+    if (!file) return;
+    const label = file.name.replace(/(\.rnadoc)?\.[^.]+$/, "");
+    const kind = file.name.toLowerCase().match(/\.([^.]+)$/)?.[1] ?? "";
+    try {
+      // A table of structures: delimited text, a data frame saved as JSON or JSON Lines, or Parquet. JSON with a schema is a saved drawing.
+      const content = kind === "parquet" ? "" : await file.text();
+      const parsed = kind === "json" ? JSON.parse(content) : null;
+      const rows =
+        kind === "csv" || kind === "tsv" ? readTable(content)
+        : kind === "jsonl" ? readFrame(content.trim().split("\n").map((line) => JSON.parse(line)))
+        : kind === "parquet" ? tableEntries(await (await import("hyparquet")).parquetReadObjects({ file: await file.arrayBuffer() }))
+        : parsed && !parsed.schema ? readFrame(parsed)
+        : null;
+      if (rows && !rows.length) throw new Error("no row holds a structure");
+      [table, tableAt, tableQuery] = [rows ?? [], 0, ""];
+      if (rows) showEntry(0);
+      else if (parsed) openDrawing(await checker, parsed, label);
+      else {
+        const input = (await checker).parseStructure(content, file.name);
+        load([input.sequence, input.structure].filter(Boolean).join("\n"), input.name ?? label);
+      }
+    } catch (err) {
+      error = `${file.name}: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+
+  /** Show a saved drawing as it was saved: coordinates, colors, symbols and settings, re-checked for overlaps. */
+  function openDrawing(engine: Engine, data: Record<string, unknown>, label: string) {
+    const { model: loaded, note } = openDocument(engine, data);
+    requestId++; // a layout still running is for the drawing this replaces
+    busy = false;
+    error = "";
+    opened = data;
+    loadNote = note;
+    name = label;
+    structure = loaded.structure;
+    sequence = loaded.annotations.sequence?.trim() || undefined;
+    text = [sequence, structure].filter(Boolean).join("\n");
+    [diagram, exterior, orientation] = ["standard", "auto", "auto"];
+    if (loaded.annotations.view.render_style === "letters") style = "letters";
+    else if (style === "letters") style = "disks";
+    dataFile = {};
+    model = edited = loaded;
+    result = loaded.layout;
+    revision++;
+    fit();
+  }
+
+  function download(filename: string, blob: Blob) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  function saveDrawing() {
+    if (!model) return;
+    const body = JSON.stringify(toDocument(model, opened), null, 1);
+    download(`${name || "untitled"}.rnadoc.json`, new Blob([body], { type: "application/json" }));
+  }
+
+  let transparent = $state(false);
+  /** Pixels per unit of an exported PNG: sharp at print sizes. */
+  const PNG_SCALE = 3;
+
+  /** Export what the canvas shows (without selection marks), whole and at a size where the labels show. */
+  function exportImage(format: "svg" | "png") {
+    if (!drawing || !coloring) return;
+    const look = { coloring, style, settings }, colors = theme();
+    const file = `${name || "untitled"}.${format}`;
+    if (format === "svg") return download(file, new Blob([toSvg(drawing, look, colors, transparent ? null : colors.canvas)], { type: "image/svg+xml" }));
+    const { view: frame, width: w, height: h } = exportFrame(drawing);
+    const sheet = document.createElement("canvas");
+    sheet.width = w * PNG_SCALE;
+    sheet.height = h * PNG_SCALE;
+    const pen = sheet.getContext("2d")!;
+    pen.scale(PNG_SCALE, PNG_SCALE);
+    paint(pen, exportDrawing(drawing), frame, colors, w, h, look);
+    if (!transparent) {
+      pen.globalCompositeOperation = "destination-over";
+      pen.fillStyle = colors.canvas;
+      pen.fillRect(0, 0, w, h);
+    }
+    sheet.toBlob((blob) => blob && download(file, blob), "image/png");
+  }
+
+  function setOption<T>(current: T, next: T, apply: (value: T) => void) {
+    if (current === next) return;
+    apply(next);
+    relayout();
+  }
+
+  const theme = () => themeOf(stage, dark);
+
+  function render() {
+    frame = 0;
+    const context = canvas?.getContext("2d");
+    if (!context) return;
+    const ratio = window.devicePixelRatio || 1;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    if (!drawing || !coloring) {
+      context.clearRect(0, 0, width, height);
+      return;
+    }
+    const t0 = performance.now();
+    lod = paint(context, drawing, view, theme(), width, height, { coloring, style, settings }, hover);
+    drawMs = performance.now() - t0;
+  }
+
+  function schedule() {
+    frame ||= requestAnimationFrame(render);
+  }
+
+  /** Height the floating controls take at the top and bottom of the stage; a fitted drawing stays between them. */
+  const CHROME = { top: 36, bottom: 44 };
+  /** A stage shorter than this is too small to give any of it up. */
+  const CHROME_MIN_HEIGHT = 420;
+
+  function fit() {
+    fitted = true;
+    if (!drawing || width <= 0 || height <= 0) return;
+    const { top, bottom } = height < CHROME_MIN_HEIGHT ? { top: 0, bottom: 0 } : CHROME;
+    const inner = fitView(drawing, width, height - top - bottom);
+    view = { ...inner, oy: inner.oy + top };
+  }
+
+  /** Fill the stage with these nucleotides and some room around them. */
+  function zoomTo(indices: Iterable<number>) {
+    if (!drawing) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const i of indices) {
+      minX = Math.min(minX, drawing.x[i]);
+      maxX = Math.max(maxX, drawing.x[i]);
+      minY = Math.min(minY, drawing.y[i]);
+      maxY = Math.max(maxY, drawing.y[i]);
+    }
+    if (minX > maxX) return;
+    const room = 12 * drawing.nodeR;
+    const scale = Math.min(width / (maxX - minX + room), height / (maxY - minY + room), ZOOM_MAX);
+    fitted = false;
+    view = { scale, ox: width / 2 - ((minX + maxX) / 2) * scale, oy: height / 2 - ((minY + maxY) / 2) * scale };
+  }
+
+  function zoomAt(factor: number, sx = width / 2, sy = height / 2) {
+    const scale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.scale * factor));
+    const k = scale / view.scale;
+    fitted = false;
+    view = { scale, ox: sx - (sx - view.ox) * k, oy: sy - (sy - view.oy) * k };
+  }
+
+  function onWheel(event: WheelEvent) {
+    event.preventDefault();
+    // Pinch (ctrl) and the mouse wheel zoom; a two-finger trackpad scroll pans.
+    const mouseWheel = event.deltaMode !== 0 || (Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 50 && event.deltaX === 0);
+    if (event.ctrlKey || event.metaKey || mouseWheel) {
+      const rect = canvas.getBoundingClientRect();
+      const speed = event.ctrlKey ? 0.01 : 0.0015;
+      zoomAt(Math.exp(-event.deltaY * speed), event.clientX - rect.left, event.clientY - rect.top);
+    } else {
+      fitted = false;
+      view = { ...view, ox: view.ox - event.deltaX, oy: view.oy - event.deltaY };
+    }
+  }
+
+  /** The canvas point of a pointer event. */
+  function local(event: MouseEvent): [number, number] {
+    const rect = canvas.getBoundingClientRect();
+    return [event.clientX - rect.left, event.clientY - rect.top];
+  }
+
+  /** Engine-space angle of a canvas point about the selected helix's junction. */
+  function angleAt(sx: number, sy: number): number {
+    const [wx, wy] = toEngine(view, sx, sy);
+    const [px, py] = model!.pivot!;
+    return Math.atan2(wy - py, wx - px);
+  }
+
+  /**
+   * A press on a nucleotide selects. With the Move or Rotate tool it also
+   * arms a drag: a helix moves with everything beyond it, or rotates about
+   * its junction; an unpaired nucleotide, or the one nucleotide already
+   * selected, moves alone. A press on empty canvas pans; with Shift
+   * it draws a selection box.
+   */
+  function onPointerDown(event: PointerEvent) {
+    if (event.button !== 0) return;
+    canvas.setPointerCapture(event.pointerId);
+    const [sx, sy] = local(event);
+    const hit = drawing ? hitTest(drawing, view, sx, sy) : -1;
+    press = { x: sx, y: sy, hit, grab: "pan", acted: false, dragging: false, angle: 0, from: null };
+    if (hit < 0 || !model) {
+      if (event.shiftKey && model) press.grab = "box";
+      else pan = { x: event.clientX, y: event.clientY };
+      return;
+    }
+    press.grab = null;
+    press.acted = true;
+    if (tool === "select" || tool === "edit") {
+      error = "";
+      edit((m) => m.clickSelect(hit, event.shiftKey));
+      if (tool === "edit") press.grab = "pair";
+      return;
+    }
+    const paired = drawing!.pairMap[hit] >= 0;
+    edit((m) => {
+      if (m.kind === "residue" && m.selected.has(hit)) return;
+      if (!paired || !m.selectHelix(hit, event.shiftKey)) m.selectResidue(hit);
+    });
+    if (model.kind === "residue") press.grab = "residue";
+    else if (tool === "move") {
+      press.grab = "move";
+      press.from = [model.x, model.y];
+    } else {
+      press.grab = "rotate";
+      press.angle = angleAt(sx, sy);
+    }
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    const [sx, sy] = local(event);
+    if (!press) {
+      if (drawing) hover = hitTest(drawing, view, sx, sy);
+      return;
+    }
+    if (press.grab === null) return;
+    if (press.grab === "pair") hover = hitTest(drawing!, view, sx, sy);
+    if (!press.dragging) {
+      if (Math.hypot(sx - press.x, sy - press.y) < DRAG_START) return;
+      press.dragging = press.acted = true;
+      // One undo entry for the whole drag.
+      if (press.grab === "rotate" || press.grab === "move" || press.grab === "residue") {
+        model!.pushUndo();
+        dragging = true;
+      }
+    }
+    if (press.grab === "pan") {
+      fitted = false;
+      view = { ...view, ox: view.ox + event.clientX - pan!.x, oy: view.oy + event.clientY - pan!.y };
+      pan = { x: event.clientX, y: event.clientY };
+    } else if (press.grab === "box") {
+      box = { x0: press.x, y0: press.y, x1: sx, y1: sy };
+    } else if (press.grab === "pair") {
+      const from = press.hit;
+      link = { x0: drawing!.x[from] * view.scale + view.ox, y0: drawing!.y[from] * view.scale + view.oy, x1: sx, y1: sy };
+    } else if (press.grab === "rotate") {
+      const angle = angleAt(sx, sy);
+      const delta = Math.atan2(Math.sin(angle - press.angle), Math.cos(angle - press.angle));
+      press.angle = angle;
+      edit((m) => m.rotateSelection(delta));
+    } else if (press.grab === "move") {
+      const [startX, startY] = toEngine(view, press.x, press.y);
+      const [nowX, nowY] = toEngine(view, sx, sy);
+      const from = press.from!;
+      edit((m) => m.dragSelection(nowX - startX, nowY - startY, from));
+    } else {
+      const hit = press.hit;
+      edit((m) => m.moveResidue(hit, ...toEngine(view, sx, sy)));
+    }
+  }
+
+  function onPointerUp() {
+    if (!press) return;
+    const { hit, acted } = press;
+    if (box && drawing) {
+      const [left, right] = [Math.min(box.x0, box.x1), Math.max(box.x0, box.x1)];
+      const [top, bottom] = [Math.min(box.y0, box.y1), Math.max(box.y0, box.y1)];
+      const inside: number[] = [];
+      for (let i = 0; i < drawing.x.length; i++) {
+        const px = drawing.x[i] * view.scale + view.ox, py = drawing.y[i] * view.scale + view.oy;
+        if (px >= left && px <= right && py >= top && py <= bottom) inside.push(i);
+      }
+      edit((m) => m.selectIndices(inside));
+    } else if (link && hover >= 0 && hover !== hit) {
+      const target = hover;
+      reshape((molecule) => pairUp(molecule, hit, target));
+    } else if (!acted && hit < 0) {
+      edit((m) => m.deselect()); // a plain click on empty canvas
+    }
+    link = null;
+    press = null;
+    pan = null;
+    box = null;
+    dragging = false;
+  }
+
+  const NUDGES: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+
+  function undo() {
+    edit((m) => m.undo());
+    sync();
+  }
+  function redo() {
+    edit((m) => m.redo());
+    sync();
+  }
+
+  const isControl = (target: unknown) => target instanceof HTMLInputElement && ["range", "checkbox"].includes(target.type);
+  const editsText = (target: unknown) => target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !isControl(target));
+
+  /** Menu commands from the desktop shell (electron/main.cjs), which owns these shortcuts there. */
+  const COMMANDS: Record<string, (file?: { name: string; content: Uint8Array<ArrayBuffer> }) => void> = {
+    "open-file": (file) => file && openFile(new File([file.content], file.name)),
+    save: saveDrawing,
+    "export-svg": () => exportImage("svg"),
+    "export-png": () => exportImage("png"),
+    undo: () => (editsText(document.activeElement) ? document.execCommand("undo") : undo()),
+    redo: () => (editsText(document.activeElement) ? document.execCommand("redo") : redo()),
+    "tool-select": () => (tool = "select"),
+    "tool-move": () => (tool = "move"),
+    "tool-rotate": () => (tool = "rotate"),
+    "tool-edit": () => (tool = "edit"),
+    fit,
+    "zoom-in": () => zoomAt(1.25),
+    "zoom-out": () => zoomAt(0.8),
+    theme: () => (dark = !dark),
+  };
+
+  function onKey(event: KeyboardEvent) {
+    const { target } = event;
+    const command = event.metaKey || event.ctrlKey;
+    // A text field keeps every key (its own undo too); a slider or checkbox keeps only its plain keys.
+    const typing = editsText(target) || target instanceof HTMLSelectElement || (isControl(target) && !command);
+    if (command && event.key === "Enter") draw();
+    else if (command && window.rnaDrawHost) return; // the shell's menu runs these
+    else if (command && event.key.toLowerCase() === "s") saveDrawing();
+    else if (typing) return;
+    else if (command && event.key.toLowerCase() === "z") event.shiftKey ? redo() : undo();
+    else if (command && event.key.toLowerCase() === "y") redo();
+    else if (command) return;
+    else if (event.key === "Escape" && popover) popover = null;
+    else if (event.key in NUDGES && model?.selected.size && (tool === "move" || tool === "rotate")) {
+      const [dx, dy] = NUDGES[event.key];
+      const step = model.nudgeStep * (event.shiftKey ? 5 : 1);
+      commit((m) => m.nudgeSelection(dx * step, dy * step));
+    } else if (tool === "edit" && model?.selected.size && BASES.includes(event.key.toUpperCase())) setBase(event.key.toUpperCase());
+    else if (tool === "edit" && model?.selected.size && (event.key === "Delete" || event.key === "Backspace")) deleteSelection();
+    else if (event.key === "Escape") edit((m) => m.deselect());
+    else if (event.key === "+" || event.key === "=") zoomAt(1.25);
+    else if (event.key === "-") zoomAt(0.8);
+    else if (event.key === "0" || event.key === "f") fit();
+    else if (event.key === "z" && model?.selected.size) zoomTo(model.selected);
+    else if (table.length && (event.key === "PageDown" || event.key === "PageUp")) page(event.key === "PageDown" ? 1 : -1);
+    else if (event.key === "v") tool = "select";
+    else if (event.key === "m") tool = "move";
+    else if (event.key === "r") tool = "rotate";
+    else if (event.key === "e") tool = "edit";
+    else return;
+    event.preventDefault();
+  }
+
+  /** What the painter draws: the model's current coordinates, or the diagram as laid out. */
+  const drawing = $derived.by(() => {
+    void revision;
+    if (!result) return null;
+    if (!model) return toDrawing(result, result.x, result.y, { sequence, overlapping: [] });
+    // The model's own layout: undo can step back to an earlier one than the last result.
+    return toDrawing(model.layout, model.x, model.y, {
+      sequence, overlapping: overlapWarnings ? model.overlaps : [], selected: model.selected, pivot: model.pivot,
+      highlights: model.annotations.highlights, pairs: model.drawnPairs(), numberStart: model.annotations.view.number_start, numberEvery,
+    });
+  });
+  /** The selection as breadcrumb steps, narrowest first. */
+  const scopes = $derived.by(() => (void revision, model?.scopePath() ?? []));
+  const selectionText = $derived.by(() => {
+    void revision;
+    if (!model?.selected.size) return null;
+    const indices = [...model.selected].sort((a, b) => a - b);
+    const [first, last] = [indices[0] + 1, indices[indices.length - 1] + 1];
+    const contiguous = last - first + 1 === indices.length;
+    const what = { residue: "Nucleotide", pair: "Pair", helix: "Helix", motif: "Motif", loop: "Loop", all: "All", range: "Selection" }[model.kind!];
+    const where = indices.length === 1 ? String(first) : model.kind === "all" ? "" : contiguous ? `${first}–${last}` : `${first}…${last}`;
+    return { name: `${what} ${where}`.trim(), detail: `${indices.length.toLocaleString()} nt` };
+  });
+
+  /** What the Edit tool can do with the selection: pair it when it is two unpaired nucleotides, unpair it when any is paired. */
+  const editable = $derived.by(() => {
+    void revision;
+    if (!model?.selected.size || !drawing) return { pair: null, paired: false };
+    const picked = [...model.selected], open = picked.filter((i) => drawing.pairMap[i] < 0);
+    return { pair: picked.length === 2 && open.length === 2 ? (picked as [number, number]) : null, paired: open.length < picked.length };
+  });
+  const lastSelected = () => Math.max(...model!.selected);
+  function deleteSelection() {
+    const gone = [...model!.selected];
+    reshape((molecule) => remove(molecule, gone));
+  }
+
+  let barWidth = $state(0);
+  let barHeight = $state(0);
+  /** Gap, in pixels, the selection bar keeps from the stage edges and from the selection. */
+  const BAR_GAP = 10;
+  /** The left edge the bar keeps clear of: the tool rail. */
+  const BAR_LEFT = 58;
+  /**
+   * Where the selection bar sits: just above the selection, else just below,
+   * wherever it covers no nucleotide; failing both, the top of the stage.
+   */
+  const barSpot = $derived.by(() => {
+    void revision;
+    if (!model?.selected.size || !drawing) return null;
+    const { x, y } = drawing, { scale, ox, oy } = view;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const i of model.selected) {
+      left = Math.min(left, x[i] * scale + ox);
+      right = Math.max(right, x[i] * scale + ox);
+      top = Math.min(top, y[i] * scale + oy);
+      bottom = Math.max(bottom, y[i] * scale + oy);
+    }
+    const reach = drawing.nodeR * scale + BAR_GAP;
+    const bx = Math.max(BAR_LEFT, Math.min((left + right - barWidth) / 2, width - barWidth - BAR_GAP));
+    const covered = (by: number) => {
+      if (by < BAR_GAP || by + barHeight > height - BAR_GAP) return true;
+      for (let i = 0; i < x.length; i++) {
+        const px = x[i] * scale + ox, py = y[i] * scale + oy;
+        if (px > bx - reach && px < bx + barWidth + reach && py > by - reach && py < by + barHeight + reach) return true;
+      }
+      return false;
+    };
+    const by = [top - reach - barHeight, bottom + reach].find((candidate) => !covered(candidate));
+    return by === undefined ? { x: Math.max(BAR_LEFT, (width - barWidth) / 2), y: BAR_GAP } : { x: bx, y: by };
+  });
+
+  // Redraw whenever anything the picture depends on changes.
+  $effect(() => {
+    void drawing, view, hover, dark, coloring, style;
+    schedule();
+  });
+
+  onMount(() => {
+    const observer = new ResizeObserver(() => {
+      const ratio = window.devicePixelRatio || 1;
+      width = stage.clientWidth;
+      height = stage.clientHeight;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      if (fitted) fit();
+      render();
+    });
+    observer.observe(stage);
+    // What is on screen, read-only, for the browser tests (bench/render.mjs).
+    Object.defineProperty(window, "rnaDraw", {
+      configurable: true,
+      get: () => ({
+        drawing, view, coloring, style, lod, width, height, dark,
+        selected: model ? [...model.selected].sort((a, b) => a - b) : [],
+        kind: model?.kind ?? null,
+        tool, layoutSeconds, drawMs,
+        flagged: model?.flagged ?? false,
+        overlaps: model?.overlaps ?? [],
+        canUndo: model?.canUndo ?? false,
+      }),
+    });
+    dark = !window.matchMedia("(prefers-color-scheme: light)").matches;
+    window.rnaDrawHost?.onCommand((command, file) => COMMANDS[command]?.(file));
+    return () => {
+      observer.disconnect();
+      worker.terminate();
+    };
+  });
+
+  /** What the data file's loader said: a refusal, or notes on a file it took. */
+  let dataFile = $state<{ error?: string; note?: string }>({});
+  let dataInput = $state<HTMLInputElement>();
+
+  /** Load a reactivity table (any common column layout) onto the drawing; a refused file changes nothing. */
+  async function openData(file: File | undefined) {
+    if (!file || !edited) return;
+    const content = await file.text();
+    try {
+      dataFile = { note: edited.loadReactivity(content, file.name) };
+      valuesText = "";
+      colorMode = "data";
+    } catch (err) {
+      dataFile = { error: err instanceof Error ? err.message : String(err) };
+    }
+    revision++;
+  }
+
+  function removeData() {
+    if (edited) edited.reactivity = null;
+    dataFile = {};
+    revision++;
+  }
+
+  /** The loaded data file, for the panel: its name, coverage and range. */
+  const dataSummary = $derived.by(() => (void revision, (result && edited?.reactivitySummary) || null));
+  // Per-nucleotide values: a pasted list wins over the data file; or why the list cannot be used.
+  const data = $derived.by(() => {
+    void revision;
+    if (!result) return {};
+    if (!valuesText.trim()) return { values: edited?.reactivity?.values };
+    try {
+      return { values: parseValues(valuesText, result.x.length) };
+    } catch (err) {
+      return { error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+  const modeColoring = $derived(result && colorize(colorMode, { pairMap: result.pairMap, sequence, values: data.values }, dark));
+  const coloring = $derived.by(() => (void revision, modeColoring && model ? withFills(modeColoring, model.annotations.colors) : modeColoring));
+  /** How many pairs lie inside the selection: those are the ones a pair symbol goes on. */
+  const selectedPairs = $derived.by(() => (void revision, model?.pairsInSelection().length ?? 0));
+
+  /** Okabe–Ito hues: told apart with color-vision deficiency. */
+  const SWATCHES = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7"];
+  const SYMBOL_GROUPS = [["quick", "Quick"], ["canonical", "By composition"], ["edge", "Leontis–Westhof"]] as const;
+
+  /** The document's display settings, as the Layers panel shows them. */
+  const settings = $derived.by(() => (void revision, model ? { ...model.annotations.view } : DEFAULT_VIEW));
+  /** Number every this many positions: 0 for none, undefined to go by length. Not saved with the document. */
+  let numberEvery = $state<number | undefined>(undefined);
+  /** True while a slider is being dragged, so the whole drag is one undo step. */
+  let sliding = false;
+
+  function setView<K extends keyof DisplaySettings>(key: K, value: DisplaySettings[K], live = false) {
+    edit((m) => {
+      if (!live || !sliding) m.pushUndo();
+      sliding = live;
+      m.annotations.view[key] = value;
+    });
+  }
+  const PAIR_MARKS = [["auto", "Auto"], ["line", "Rung"], ["classic", "By base"], ["none", "None"]] as const;
+  const pairMark = $derived(settings.show_pairs ? settings.pair_style : "none");
+  function setPairMark(mark: (typeof PAIR_MARKS)[number][0]) {
+    edit((m) => {
+      m.pushUndo();
+      m.annotations.view.show_pairs = mark !== "none";
+      if (mark !== "none") m.annotations.view.pair_style = mark;
+    });
+  }
+
+  function setStyle(option: Style) {
+    style = option;
+    edit(() => {});
+  }
+
+  function clearHighlights() {
+    commit((m) => {
+      const { highlights } = m.annotations;
+      for (let k = highlights.length - 1; k >= 0; k--) {
+        if (highlights[k].indices.some((i) => m.selected.has(i))) m.annotations.removeHighlight(k);
+      }
+    });
+  }
+
+  /** Stand-in values for trying the data coloring: unpaired nucleotides read higher. */
+  function fillDemoValues() {
+    if (!drawing) return;
+    const { pairMap } = drawing;
+    valuesText = Array.from(pairMap, (partner, i) =>
+      (((partner < 0 ? 0.55 : 0.08) + 0.4 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1)) * (partner < 0 ? 1 : 0.5)).toFixed(2),
+    ).join(" ");
+  }
+
+  /** The never-silent verdict, re-read after every edit. */
+  const verdict = $derived.by(() => {
+    void revision;
+    return { overlaps: model?.overlaps ?? [], overlapping: model?.overlaps.length ?? 0, staleLines: model?.staleLines ?? 0, flagged: model?.flagged ?? false };
+  });
+
+  const canUndo = $derived.by(() => (void revision, model?.canUndo ?? false));
+  const canRedo = $derived.by(() => (void revision, model?.canRedo ?? false));
+  const canFlip = $derived.by(() => (void revision, model?.canFlip ?? false));
+  const canReset = $derived.by(() => (void revision, model?.canReset ?? false));
+
+  const hoverText = $derived.by(() => {
+    if (hover < 0 || !drawing) return "";
+    // A pseudoknot pair is drawn as a line, not a rung, so the rung map does not hold it.
+    const crossing = drawing.crossingPairs.find((pair) => pair.includes(hover));
+    const partner = crossing ? crossing[0] + crossing[1] - hover : drawing.pairMap[hover];
+    const base = drawing.sequence?.[hover] ?? "";
+    const value = colorMode === "data" && data.values ? ` · value ${Number.isFinite(data.values[hover]) ? data.values[hover] : "missing"}` : "";
+    return `${base}${hover + 1}` + (partner >= 0 ? ` · paired with ${drawing.sequence?.[partner] ?? ""}${partner + 1}` : " · unpaired") + value;
+  });
+</script>
+
+<svelte:head><title>{name ? `${name} · rna_draw` : "rna_draw"}</title></svelte:head>
+<svelte:window onkeydown={onKey} />
+
+<div class="app" data-t={dark ? "dark" : "light"}>
+  {#if popover}<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events --><div class="scrim" onclick={() => (popover = null)}></div>{/if}
+  <header>
+    <b class="brand">rna_draw</b>
+    <div class="anchor">
+      <button class="docchip" class:on={popover === "structure"} aria-expanded={popover === "structure"} onclick={() => (popover = "structure")} title="Name, sequence and structure">
+        <span class="doc">{structure ? name || "untitled" : "No structure open"}</span>
+        {#if drawing}<small>{drawing.x.length.toLocaleString()} nt</small>{/if}
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+      </button>
+      {#if popover === "structure"}
+        <div class="pop sheet" role="dialog" aria-label="Structure">
+          <label class="label" for="doc-name">Name</label>
+          <input id="doc-name" type="text" bind:value={name} placeholder="untitled" />
+          <span class="label">Sequence and structure</span>
+          {@render structureBox(6)}
+          <span class="label rule">Examples</span>
+          <div class="examples">
+            {#each examples as example}
+              <button onclick={() => loadExample(example)}><span>{example.label}</span><small>{example.detail}</small></button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    </div>
+    <button class="ghost" onclick={() => fileInput?.click()} title="Open a structure file (dot-bracket, FASTA, CT, BPSEQ), a table of structures (CSV, TSV, JSON, Parquet) or a saved drawing">Open</button>
+    <input
+      bind:this={fileInput}
+      class="structure-file"
+      type="file"
+      accept=".dbn,.db,.fa,.fasta,.txt,.ct,.bpseq,.json,.jsonl,.csv,.tsv,.parquet"
+      hidden
+      onchange={(event) => {
+        openFile(event.currentTarget.files?.[0]);
+        event.currentTarget.value = "";
+      }}
+    />
+    <button class="ghost" disabled={!model} onclick={saveDrawing} title="Save the drawing as a .rnadoc.json file (⌘S)">Save</button>
+    <span class="grow"></span>
+    <button class="icon" disabled={!canUndo} onclick={undo} aria-label="Undo" title="Undo (⌘Z)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L2.5 7 6 10.5M3 7h6.5a3.5 3.5 0 010 7H7" /></svg>
+    </button>
+    <button class="icon" disabled={!canRedo} onclick={redo} aria-label="Redo" title="Redo (⇧⌘Z)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L13.5 7 10 10.5M13 7H6.5a3.5 3.5 0 000 7H9" /></svg>
+    </button>
+    <div class="anchor">
+      <button class="primary" disabled={!drawing} aria-expanded={popover === "export"} onclick={() => (popover = "export")}>Export</button>
+      {#if popover === "export"}
+        <div class="pop end" role="dialog" aria-label="Export">
+          <div class="row first">
+            <button onclick={() => exportImage("svg")}>Export SVG</button>
+            <button onclick={() => exportImage("png")}>Export PNG</button>
+          </div>
+          <label class="ctl"><input type="checkbox" bind:checked={transparent} />Transparent background</label>
+          <p class="hint">The whole drawing as shown, in the current theme, without selection marks.</p>
+        </div>
+      {/if}
+    </div>
+    <button class="icon" onclick={() => (dark = !dark)} aria-label="Switch theme" title="Switch theme">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        {#if dark}<circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" />
+        {:else}<path d="M13 9.5A5.5 5.5 0 016.5 3a5.5 5.5 0 106.5 6.5z" />{/if}
+      </svg>
+    </button>
+  </header>
+
+  <div class="strip" role="group" aria-label="Sequence and structure">
+    <label for="typed-sequence">Sequence</label>
+    <input
+      id="typed-sequence"
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder="GGGAAACCC"
+      bind:this={sequenceField}
+      bind:value={typedSequence}
+      oninput={retypeSoon}
+      onkeydown={(event) => event.key === "Enter" && retype()}
+      onscroll={() => (structureField!.scrollLeft = sequenceField!.scrollLeft)}
+    />
+    <label for="typed-structure">Structure</label>
+    <input
+      id="typed-structure"
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder="(((...)))"
+      bind:this={structureField}
+      bind:value={typedStructure}
+      oninput={retypeSoon}
+      onkeydown={(event) => event.key === "Enter" && retype()}
+      onscroll={() => (sequenceField!.scrollLeft = structureField!.scrollLeft)}
+    />
+    {#if typedNote}<span class="okline bad">✕ {typedNote}</span>{/if}
+    {#if table.length}
+      {@const { here, start, end } = tablePage}
+      <span class="label">Table</span>
+      <div class="pager" role="group" aria-label="Table of structures">
+        <button class="icon" disabled={start === 0} onclick={() => page(-1)} aria-label="Previous structure" title="Previous (Page Up)">‹</button>
+        <button class="icon" disabled={end === tableMatches.length} onclick={() => page(1)} aria-label="Next structure" title="Next (Page Down)">›</button>
+        <output title={table[tableAt]?.detail}>{here < 0 ? "–" : gridSize ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {tableMatches.length.toLocaleString()}{tableQuery.trim() ? " matching" : ""}</output>
+        <input
+          type="text"
+          aria-label="Search structures"
+          placeholder="Search name, sequence, any column"
+          value={tableQuery}
+          oninput={(event) => {
+            tableQuery = event.currentTarget.value;
+            if (!tableMatches.includes(tableAt)) page(0);
+          }}
+        />
+        <label class="ctl" for="table-view">Show</label>
+        <select id="table-view" bind:value={gridSize} title="One drawing to edit, or many side by side">
+          <option value={0}>One</option>
+          {#each GRID_SIZES as size}<option value={size}>{size} at once</option>{/each}
+        </select>
+        {#if shared.head + shared.tail}
+          <label class="ctl" title="Draw each without the letters every sequence in the table starts and ends with">
+            <input type="checkbox" bind:checked={trimsShared} onchange={() => showEntry(tableAt)} />Trim shared ends ({shared.head} + {shared.tail} nt)
+          </label>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  {#snippet slider(label: string, key: "sphere_pct" | "letter_pct" | "backbone_pct" | "pair_pct", min: number, max: number)}
+    <label class="ctl"><span>{label}</span>
+      <input type="range" {min} {max} step="5" value={settings[key]} oninput={(e) => setView(key, e.currentTarget.valueAsNumber, true)} onchange={() => (sliding = false)} />
+      <output>{settings[key]}%</output>
+    </label>
+  {/snippet}
+
+  {#snippet structureBox(rows: number)}
+    <textarea
+      bind:value={text}
+      spellcheck="false"
+      {rows}
+      aria-label="Structure"
+      placeholder={"Paste dot-bracket, optionally with a sequence line:\n\nGGGAAACCC\n(((...)))"}
+    ></textarea>
+    <div class="row">
+      <button class="primary" onclick={() => draw()} disabled={busy || !typed?.ok} title="Draw (⌘↵)">Draw</button>
+      <button onclick={() => fileInput?.click()}>Open file…</button>
+      {#if typed}<span class="okline" class:bad={!typed.ok}>{typed.ok ? "✓" : "✕"} {typed.note}</span>{/if}
+    </div>
+  {/snippet}
+
+  {#snippet swatches(what: "Color" | "Highlight", clear: () => void)}
+    <div class="swatches" role="group" aria-label={what}>
+      {#each SWATCHES as color}
+        <button
+          style:background={color}
+          aria-label={`${what} ${color}`}
+          onclick={() => commit((m) => (what === "Color" ? m.annotations.color(m.selected, color) : m.annotations.highlight(m.selected, color)))}
+        ></button>
+      {/each}
+      <button class="link" onclick={clear}>Clear</button>
+    </div>
+  {/snippet}
+
+  {#snippet choice(id: string, label: string, value: string, options: string[][], pick: (value: string) => void, disabled = false)}
+    <label class="ctl" for={id}><span>{label}</span>
+      <select {id} {value} {disabled} onchange={(e) => pick(e.currentTarget.value)}>
+        {#each options as [key, title]}<option value={key}>{title}</option>{/each}
+      </select>
+    </label>
+  {/snippet}
+
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="stage"
+    class:drop={dragOver}
+    bind:this={stage}
+    ondragover={(event) => {
+      event.preventDefault();
+      dragOver = true;
+    }}
+    ondragleave={() => (dragOver = false)}
+    ondrop={(event) => {
+      event.preventDefault();
+      dragOver = false;
+      openFile(event.dataTransfer?.files[0]);
+    }}
+  >
+    <canvas
+      bind:this={canvas}
+      class:panning={pan !== null}
+      class:over={hover >= 0 && model !== null}
+      onwheel={onWheel}
+      onpointerdown={onPointerDown}
+      onpointermove={onPointerMove}
+      onpointerup={onPointerUp}
+      onpointercancel={onPointerUp}
+      onpointerleave={() => (hover = -1)}
+      ondblclick={(event) => {
+        if (!drawing || hitTest(drawing, view, ...local(event)) < 0) fit();
+      }}
+    ></canvas>
+    {#if link}
+      <svg class="link" aria-hidden="true"><line x1={link.x0} y1={link.y0} x2={link.x1} y2={link.y1} /></svg>
+    {/if}
+    {#if box}
+      <div
+        class="box"
+        style:left={`${Math.min(box.x0, box.x1)}px`}
+        style:top={`${Math.min(box.y0, box.y1)}px`}
+        style:width={`${Math.abs(box.x1 - box.x0)}px`}
+        style:height={`${Math.abs(box.y1 - box.y0)}px`}
+      ></div>
+    {/if}
+
+    {#if gridSize && table.length && reader}
+      <Gallery
+        tiles={tableMatches.slice(tablePage.start, tablePage.end).map((at) => ({ at, entry: entryAt(at) }))}
+        engine={reader}
+        options={{ exterior, diagram, orientation }}
+        {colorMode}
+        {style}
+        {settings}
+        {dark}
+        onpick={(at) => {
+          gridSize = 0;
+          showEntry(at);
+        }}
+      />
+    {/if}
+
+    {#if model}
+      <div class="rail" role="group" aria-label="Tool">
+        <button class:on={tool === "select"} aria-pressed={tool === "select"} aria-label="Select" title="Select (V): click a nucleotide, click again to widen" onclick={() => (tool = "select")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5l9 4.6-3.9 1.2-1.3 3.9z" /></svg>
+        </button>
+        <button class:on={tool === "move"} aria-pressed={tool === "move"} aria-label="Move" title="Move (M): drag a helix next to another piece" onclick={() => (tool = "move")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" /></svg>
+        </button>
+        <button class:on={tool === "rotate"} aria-pressed={tool === "rotate"} aria-label="Rotate" title="Rotate (R): drag a helix to turn it about its junction" onclick={() => (tool = "rotate")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 11-1.6-3.7M13 2.5v3h-3" /></svg>
+        </button>
+        <button class:on={tool === "edit"} aria-pressed={tool === "edit"} aria-label="Edit" title="Edit (E): drag between two nucleotides to pair them; change letters, unpair, insert, delete" onclick={() => (tool = "edit")}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.6-3L10.6 3a1.4 1.4 0 012 0l.4.4a1.4 1.4 0 010 2L5.5 12.9zM9.5 4.1l2.4 2.4" /></svg>
+        </button>
+      </div>
+      {#if !selectionText}<p class="toolhint"><b>{TOOLS[tool].name}</b> {TOOLS[tool].hint}</p>{/if}
+    {/if}
+
+    {#if model && selectionText && barSpot}
+      <div
+        class="selbar"
+        class:away={dragging}
+        role="toolbar"
+        aria-label="Selection"
+        bind:clientWidth={barWidth}
+        bind:clientHeight={barHeight}
+        style:left={`${barSpot.x}px`}
+        style:top={`${barSpot.y}px`}
+      >
+        <div class="line">
+          {#if scopes.length}
+            <div class="seg" role="group" aria-label="Selection scope">
+              {#each scopes as scope}
+                <button class:on={scope.active} class:selection={scope.active} onclick={() => edit((m) => m.selectScope(scope.key as ScopeKey))}>
+                  {scope.active ? selectionText.name : scope.label}
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <b class="selection">{selectionText.name}</b>
+          {/if}
+          <span class="count">{selectionText.detail}</span>
+          <i class="sep"></i>
+          {#if tool === "edit"}
+            <div class="seg" role="group" aria-label="Base">
+              {#each BASES as base}
+                <button onclick={() => setBase(base)} title={`Make the selection ${base} (${base})`}>{base}</button>
+              {/each}
+            </div>
+            <i class="sep"></i>
+            <button disabled={!editable.pair} onclick={() => reshape((molecule) => pairUp(molecule, ...editable.pair!))}
+              title="Pair two unpaired nucleotides: Shift-click the second one, or just drag from one to the other">Pair</button>
+            <button disabled={!editable.paired} onclick={() => reshape((molecule) => unpair(molecule, model!.selected))} title="Open every pair in the selection">Unpair</button>
+            <i class="sep"></i>
+            <button onclick={() => reshape((molecule) => insertAfter(molecule, lastSelected()))} title="Add a nucleotide after the selection">Insert</button>
+            <button onclick={deleteSelection} title="Delete the selected nucleotides (Delete)">Delete</button>
+          {:else}
+          {#each ["Color", "Highlight"] as const as what}
+            <button class:on={swatchRow === what} aria-expanded={swatchRow === what} onclick={() => (swatchRow = swatchRow === what ? null : what)}>{what}</button>
+          {/each}
+          {#if selectedPairs}
+            <select id="pair-symbol" aria-label={`Pair symbol · ${selectedPairs} ${selectedPairs === 1 ? "pair" : "pairs"}`}
+              title="Symbols show when zoomed in. Edge types come from 3D structure, so they are set by hand."
+              onchange={(event) => {
+                const key = event.currentTarget.value;
+                if (key) commit((m) => void m.setPairSymbolOnSelection(key));
+                event.currentTarget.value = "";
+              }}>
+              <option value="">Pair symbol…</option>
+              {#each SYMBOL_GROUPS as [group, title]}
+                <optgroup label={title}>
+                  {#each [...PAIR_SYMBOLS.values()].filter((symbol) => symbol.group === group) as symbol}
+                    <option value={symbol.key}>{symbol.glyph} {symbol.label}</option>
+                  {/each}
+                </optgroup>
+              {/each}
+            </select>
+          {/if}
+          <i class="sep"></i>
+          <button disabled={!canFlip} onclick={() => commit((m) => m.flipSelection())}
+            title="Mirror a helix at the 5′ or 3′ end, picked with the Move tool; an interior helix would cross the backbone">Flip</button>
+          <button disabled={!canReset} onclick={() => commit((m) => m.resetSelection())} title="Put the selection back where the layout drew it">Reset</button>
+          <button class="icon" onclick={() => zoomTo(model!.selected)} aria-label="Zoom to selection" title="Zoom to selection (Z)">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5l3.5 3.5" /></svg>
+          </button>
+        
+          {/if}
+        </div>
+        {#if tool === "edit"}
+          <!-- The Edit tool changes the molecule, not its colors. -->
+        {:else if swatchRow === "Color"}
+          {@render swatches("Color", () => commit((m) => m.annotations.uncolor(m.selected)))}
+        {:else if swatchRow === "Highlight"}
+          {@render swatches("Highlight", clearHighlights)}
+        {/if}
+      </div>
+    {/if}
+
+    <div class="notes">
+      {#if busy}<div class="busy" role="status"><span class="spinner"></span>Laying out {structure.length.toLocaleString()} nt…</div>{/if}
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
+      {#if loadNote}<p class="error loadnote" role="status">{loadNote}</p>{/if}
+    </div>
+    {#if !structure && !busy}
+      <div class="landing">
+        <div class="card">
+          <h3>Open a structure</h3>
+          <p>Drop a .dbn, .ct, .bpseq, FASTA or .rnadoc.json file here, or paste a dot-bracket.</p>
+          {@render structureBox(4)}
+          <p class="try">
+            Or try
+            {#each examples.slice(0, 3) as example}
+              <button class="link" onclick={() => loadExample(example)}>{example.label}</button>
+            {/each}
+          </p>
+        </div>
+      </div>
+    {/if}
+    {#if model && overlapWarnings && verdict.overlapping > 0}
+      {@const shown = verdict.overlaps.slice(0, 4).map((i) => i + 1).join(", ")}
+      <div class="warncard" role="status">
+        <b>Overlaps at {verdict.overlapping} nucleotide{verdict.overlapping === 1 ? "" : "s"}</b>
+        <p>Nucleotide{verdict.overlapping === 1 ? "" : "s"} {shown}{verdict.overlapping > 4 ? "…" : ""} touch. The drawing stays marked until you fix it or undo.</p>
+        <div class="row">
+          <button onclick={undo} disabled={!model.canUndo}>Undo</button>
+          <button onclick={() => zoomTo(verdict.overlaps)}>Show me</button>
+        </div>
+        <button class="link" onclick={() => (overlapWarnings = false)} title="Turn them back on under Layers">Stop warning about overlaps</button>
+      </div>
+    {/if}
+    {#if hoverText}<div class="readout">{hoverText}</div>{/if}
+
+    {#if result && drawing && coloring}
+      {@const legend = coloring.legend}
+      <div class="corner">
+        {#if overlapWarnings || result.diagram !== "standard"}
+        <span class="chip verdict {result.diagram !== 'standard' || !(verdict.overlapping || verdict.staleLines || verdict.flagged) ? 'ok' : verdict.overlapping ? 'bad' : 'warn'}"
+          title={`${ENGINE_NAMES[result.engine]}${result.diagram === "standard" ? ` · exterior ${result.exteriorUsed}` : ""}`}>
+          <i></i>
+          {#if result.diagram !== "standard"}{ENGINE_NAMES[result.engine]}
+          {:else if verdict.overlapping > 0}Overlaps at {verdict.overlapping} nucleotide{verdict.overlapping === 1 ? "" : "s"}
+          {:else if verdict.staleLines > 0}{verdict.staleLines} pseudoknot line{verdict.staleLines === 1 ? "" : "s"} cross the drawing
+          {:else if verdict.flagged}No overlaps · flagged for review
+          {:else}No overlaps{/if}
+        </span>
+        {/if}
+        <div class="chip legend" aria-label="Color legend">
+          {#if legend.kind === "swatches"}
+            {#each legend.items as item}
+              <span><i style:background={item.color}></i>{item.label}</span>
+            {/each}
+          {:else}
+            <span>{legend.low}</span>
+            <i class="ramp" style:background={`linear-gradient(90deg, ${legend.colors.join(",")})`}></i>
+            <span>{legend.high}</span>
+            {#if legend.missing}<span><i style:background={legend.missing}></i>no data</span>{/if}
+          {/if}
+        </div>
+      </div>
+    {/if}
+    <div class="corner end">
+      {#if popover === "help"}
+        <div class="pop help" role="dialog" aria-label="Gestures"><dl>
+          <dt>Select <kbd>V</kbd></dt><dd>Click a nucleotide; click again for its helix or loop, then everything. Shift-click adds one. It never moves anything.</dd>
+          <dt>Move <kbd>M</kbd></dt><dd>Drag a helix to move it with everything beyond it; near another piece it settles one step away. Drag a loop nucleotide to move it. Arrow keys nudge the selection.</dd>
+          <dt>Rotate <kbd>R</kbd></dt><dd>Drag a helix to turn it about its junction.</dd>
+          <dt>Retype</dt><dd>Type in the Sequence and Structure lines above the drawing; it follows as you type and keeps its colors.</dd>
+          <dt>Edit <kbd>E</kbd></dt><dd>Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Colors and marks follow their nucleotides.</dd>
+          <dt>Box</dt><dd>Shift-drag on empty canvas selects what the box covers.</dd>
+          <dt>View</dt><dd>Drag empty canvas or scroll to pan; pinch or wheel to zoom. <kbd>F</kbd> fits, <kbd>Z</kbd> zooms to the selection, <kbd>Esc</kbd> clears it.</dd>
+          <dt>Files</dt><dd>Drop a structure file or a saved drawing anywhere on the canvas.</dd>
+        </dl></div>
+      {/if}
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button onclick={() => zoomAt(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <button class="fit" onclick={fit} aria-label="Fit" title="Fit to window (F)">{Math.round(view.scale * 100)}%</button>
+        <button onclick={() => zoomAt(1.25)} aria-label="Zoom in" title="Zoom in (+)">+</button>
+      </div>
+      <button class="icon" aria-expanded={popover === "help"} onclick={() => (popover = "help")} aria-label="Gestures and shortcuts" title="Gestures and shortcuts">?</button>
+    </div>
+  </div>
+
+  <aside>
+    <section>
+      <h2>Color</h2>
+      <div class="seg wrap" role="group" aria-label="Color by">
+        {#each COLOR_MODES as mode}
+          <button class:on={colorMode === mode} onclick={() => (colorMode = mode)}>{COLOR_NAMES[mode]}</button>
+        {/each}
+      </div>
+      {#if colorMode === "base" && drawing && !drawing.sequence}
+        <p class="hint">No sequence given, so nucleotides are colored by pairing.</p>
+      {/if}
+      <div class="seg shape" role="group" aria-label="Shape">
+        {#each STYLES as option}
+          <button class:on={style === option} onclick={() => setStyle(option)}>{STYLE_NAMES[option]}</button>
+        {/each}
+      </div>
+      {#if style === "letters" && drawing && !drawing.sequence}
+        <p class="hint">Letters need a sequence; drawing disks instead.</p>
+      {/if}
+    </section>
+    <section>
+      <h2>Data</h2>
+      {#if dataSummary}
+        <div class="fileline">
+          <b>{dataSummary.source}</b>
+          <span>{dataSummary.covered} of {dataSummary.total} nt · {+dataSummary.min.toPrecision(3)} to {+dataSummary.max.toPrecision(3)}</span>
+          <button class="link" onclick={removeData}>Remove</button>
+        </div>
+        {#if dataFile.note}<p class="hint warn">{dataFile.note}</p>{/if}
+      {/if}
+      {#if dataFile.error}<p class="error" role="alert">{dataFile.error}</p>{/if}
+      <div class="row first">
+        <button disabled={!result} onclick={() => dataInput?.click()}
+          title="A table with a value per nucleotide: columns are found from the header, and a sequence column is checked against the structure. Missing values stay grey, never zero."
+        >{dataSummary ? "Change data file…" : "Open data file…"}</button>
+        <input bind:this={dataInput} class="data-file" type="file" hidden accept=".txt,.csv,.tsv,.dat,.tab,.shape,.map,.react,.rdat,text/*"
+          onchange={(e) => { openData(e.currentTarget.files?.[0]); e.currentTarget.value = ""; }} />
+      </div>
+      {#if colorMode === "data"}
+        <textarea
+          class="values"
+          bind:value={valuesText}
+          spellcheck="false"
+          rows="3"
+          aria-label="Values, one per nucleotide"
+          placeholder={"Or paste one value per nucleotide:\n0.12 0.80 NA 0.05 …"}
+        ></textarea>
+        {#if data.error}<p class="error" role="alert">{data.error}</p>{/if}
+        <p class="hint">NA marks a missing value. <button class="link" onclick={fillDemoValues}>Fill with demo values</button></p>
+      {/if}
+    </section>
+    {#if model}
+      <section class="layers">
+        <h2>Layers</h2>
+        <details>
+          <summary><input type="checkbox" aria-label="Show circles" checked={settings.show_spheres} onchange={(e) => setView("show_spheres", e.currentTarget.checked)} />Circles<span>{settings.sphere_pct}%</span></summary>
+          {@render slider("Size", "sphere_pct", 40, 160)}
+        </details>
+        <details>
+          <summary>Letters<span>{settings.letter_font === "mono" ? "Mono" : "Sans"} · {settings.letter_pct}%</span></summary>
+          <div class="ctl"><span>Font</span>
+            <div class="seg" role="group" aria-label="Letter font">
+              <button class:on={settings.letter_font === "sans"} onclick={() => setView("letter_font", "sans")}>Sans</button>
+              <button class:on={settings.letter_font === "mono"} onclick={() => setView("letter_font", "mono")}>Mono</button>
+            </div>
+          </div>
+          <label class="ctl"><span>Bold</span><input type="checkbox" checked={settings.letter_bold} onchange={(e) => setView("letter_bold", e.currentTarget.checked)} /></label>
+          {@render slider("Size", "letter_pct", 50, 160)}
+        </details>
+        <details>
+          <summary><input type="checkbox" aria-label="Show backbone" checked={settings.show_backbone} onchange={(e) => setView("show_backbone", e.currentTarget.checked)} />Backbone<span>{settings.backbone_pct}%</span></summary>
+          {@render slider("Width", "backbone_pct", 25, 300)}
+          <div class="ctl"><span>Line</span>
+            <div class="seg" role="group" aria-label="Backbone line">
+              {#each ["solid", "dash", "dot"] as const as line}
+                <button class:on={settings.backbone_style === line} onclick={() => setView("backbone_style", line)}>{line[0].toUpperCase() + line.slice(1)}</button>
+              {/each}
+            </div>
+          </div>
+        </details>
+        <details>
+          <summary>Pairs<span>{PAIR_MARKS.find(([key]) => key === pairMark)?.[1] ?? "Custom"}</span></summary>
+          <div class="seg" role="group" aria-label="Pair mark" title="Auto draws a rung between circles and GC ═, AU ─, GU ○ between letters">
+            {#each PAIR_MARKS as [key, label]}
+              <button class:on={pairMark === key} onclick={() => setPairMark(key)}>{label}</button>
+            {/each}
+          </div>
+          {@render slider("Width", "pair_pct", 25, 300)}
+        </details>
+        <details>
+          <summary>Numbers<span>{numberEvery === undefined ? "auto" : numberEvery ? `every ${numberEvery}` : "none"}</span></summary>
+          <div class="seg" role="group" aria-label="Number every">
+            {#each [[undefined, "Auto"], [5, "5"], [10, "10"], [20, "20"], [0, "None"]] as const as [every, label]}
+              <button class:on={numberEvery === every} onclick={() => (numberEvery = every)}>{label}</button>
+            {/each}
+          </div>
+          <label class="ctl"><span>First number</span>
+            <input type="number" step="1" value={settings.number_start} onchange={(e) => Number.isInteger(e.currentTarget.valueAsNumber) && setView("number_start", e.currentTarget.valueAsNumber)} />
+          </label>
+        </details>
+        <label class="ctl" title="Mark nucleotides that touch, and say so on the canvas"><input type="checkbox" bind:checked={overlapWarnings} />Overlap warnings</label>
+      </section>
+    {/if}
+    <section class="layout">
+      <h2>Layout</h2>
+      {@render choice("layout-drawing", "Drawing", diagram, [["standard", "Standard"], ["circle_plot", "Circle plot"], ["arc_plot", "Arc plot"]], (v) => setOption(diagram, v as Diagram, (next) => (diagram = next)))}
+      {@render choice("layout-exterior", "Exterior loop", exterior, [["auto", "Auto"], ["line", "Line"], ["arc", "Arc"], ["circle", "Circle"]], (v) => setOption(exterior, v as Exterior, (next) => (exterior = next)), diagram !== "standard")}
+      {@render choice("layout-orientation", "Orientation", orientation, [["auto", "Auto"], ["wide", "Wide"], ["tall", "Tall"]], (v) => setOption(orientation, v as Orientation, (next) => (orientation = next)))}
+      {#if model}
+        <div class="row" role="group" aria-label="Whole drawing">
+          <button onclick={() => commit((m) => m.flipDrawing())} title="Mirror left to right">Mirror</button>
+          <button onclick={() => commit((m) => m.orientLayout("horizontal"))} title="Turn the long axis horizontal">Lay flat</button>
+          <button onclick={() => commit((m) => m.orientLayout("vertical"))} title="Turn the long axis vertical">Stand up</button>
+        </div>
+        <div class="row" role="group" aria-label="Spacing">
+          <button onclick={() => commit((m) => m.scaleSpacing(1 / 1.1))} title="Pull nucleotides 10% closer; touching ones are flagged at once">Tighter</button>
+          <button onclick={() => commit((m) => m.scaleSpacing(1.1))} title="Spread nucleotides 10% apart">Looser</button>
+        </div>
+      {/if}
+      <div class="row">
+        <button disabled={!structure} onclick={relayout} title="Lay the structure out again, dropping every manual move (undo brings them back)">Re-layout</button>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<style>
+  :global(html, body, #app) {
+    height: 100%;
+    margin: 0;
+  }
+  .app {
+    --bg: #0d100f; --panel: #151a18; --sunk: #0f1312; --ink: #e8ecea; --muted: #9aa6a1; --faint: #6b756f;
+    --line: #232a27; --canvas: #0b0e0d; --grid: #161c19; --on-accent: #0a0d0c; --accent: #2bd4c2;
+    --red: #e5484d; --green: #57c079; --amber: #f2c14e;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --float: 0 12px 32px -14px rgba(0, 0, 0, 0.7);
+    color-scheme: dark;
+    display: grid;
+    grid-template: "head head" auto "strip strip" auto "stage panel" 1fr / 1fr 272px;
+    height: 100%;
+    background: var(--panel);
+    color: var(--ink);
+    font: 13px/1.45 var(--sans);
+  }
+  .app[data-t="light"] {
+    --bg: #eef1f0; --panel: #ffffff; --sunk: #f4f6f5; --ink: #1a1f1d; --muted: #5c6763; --faint: #8a938f;
+    --line: #e1e6e4; --canvas: #fbfcfc; --grid: #e9edeb; --on-accent: #ffffff; --accent: #0f9d8f;
+    --red: #d1383d; --green: #2f9e58; --amber: #b7861a;
+    --float: 0 12px 32px -16px rgba(0, 0, 0, 0.35);
+    color-scheme: light;
+  }
+  .grow { flex: 1; }
+
+  button {
+    font: inherit;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 5px 11px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { border-color: var(--faint); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button.ghost { background: none; border-color: transparent; color: var(--muted); }
+  button.link { border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; }
+  button.icon { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; color: var(--muted); }
+  button.on { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+  svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
+  select, input[type="text"], input[type="number"] {
+    box-sizing: border-box; padding: 5px 7px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit;
+  }
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    resize: vertical;
+    font: 11.5px/1.5 var(--mono);
+    color: var(--ink);
+    background: var(--sunk);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 8px;
+    word-break: break-all;
+  }
+
+  /* Sequence over structure, letter over bracket; the drawing follows as they are typed. */
+  .strip {
+    grid-area: strip;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 3px 10px;
+    align-items: center;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .strip label { color: var(--muted); font-size: 12px; }
+  .strip input { font: 12px/1.4 var(--mono); letter-spacing: 0.08em; background: var(--sunk); }
+  .strip .okline { grid-column: 2; margin: 0; text-align: left; }
+  .strip .label { margin: 0; }
+  .pager { display: flex; align-items: center; gap: 6px; }
+  .pager output { min-width: 9em; color: var(--muted); font-size: 12px; }
+  .pager input[type="text"] { width: 220px; font: inherit; letter-spacing: 0; }
+  .pager .ctl { margin: 0 0 0 8px; }
+  .pager select { width: auto; }
+  header {
+    grid-area: head;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    background: var(--sunk);
+    border-bottom: 1px solid var(--line);
+  }
+  header > * { flex: none; }
+  .brand { font-weight: 650; letter-spacing: 0.01em; margin-right: 6px; }
+  .anchor { position: relative; min-width: 0; }
+  header > .anchor:first-of-type { flex: 0 1 auto; }
+  .docchip { display: flex; align-items: center; gap: 8px; max-width: 100%; font-weight: 600; }
+  .docchip small { color: var(--muted); font-weight: 400; font-size: 12px; white-space: nowrap; }
+  .docchip svg { color: var(--muted); flex: none; }
+  .doc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .scrim { position: fixed; inset: 0; z-index: 20; }
+  .pop {
+    position: absolute;
+    z-index: 21;
+    top: calc(100% + 6px);
+    left: 0;
+    width: 300px;
+    margin: 0;
+    padding: 12px 14px 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: var(--float);
+  }
+  .pop.end { left: auto; right: 0; width: 236px; }
+  .pop.sheet { width: min(400px, calc(100vw - 24px)); }
+  .pop.sheet input { width: 100%; }
+  .pop.help { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; width: 320px; font-size: 12.5px; }
+  .help dl { margin: 0; }
+  .help dt { font-weight: 600; margin-top: 8px; }
+  .help dt:first-child { margin-top: 0; }
+  .help dd { margin: 1px 0 0; color: var(--muted); }
+  kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); }
+
+  .label { display: block; margin: 10px 0 5px; color: var(--muted); font-size: 12px; }
+  .label:first-child { margin-top: 0; }
+  .label.rule { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .row.first { margin-top: 0; }
+  .hint { margin: 8px 0 0; color: var(--faint); font-size: 11.5px; }
+  .hint.warn { color: var(--amber); }
+  .okline { margin-left: auto; color: var(--green); font-size: 12px; font-weight: 600; text-align: right; }
+  .okline.bad { color: var(--red); font-weight: 400; }
+  .error { margin: 8px 0 0; color: var(--red); font-size: 12px; }
+  .examples { display: grid; gap: 5px; }
+  .examples button { display: flex; justify-content: space-between; align-items: baseline; text-align: left; }
+  .examples small { color: var(--faint); font-family: var(--mono); font-size: 11px; }
+
+  .seg { display: flex; }
+  .seg button { flex: 1; border-radius: 0; margin-left: -1px; padding-inline: 4px; color: var(--muted); white-space: nowrap; }
+  .seg button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 7px 7px 0; }
+  .seg button.on { color: var(--ink); position: relative; z-index: 1; }
+  .seg.wrap { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 5px; }
+  .seg.wrap button:nth-child(3n + 1) { border-radius: 7px 0 0 7px; margin-left: 0; }
+  .seg.wrap button:nth-child(3n) { border-radius: 0 7px 7px 0; }
+  .seg.shape { margin-top: 8px; }
+  .swatches { display: flex; align-items: center; gap: 6px; }
+  .swatches button:not(.link) { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent); }
+  .swatches .link { margin-left: 6px; }
+
+  aside {
+    grid-area: panel;
+    overflow-y: auto;
+    border-left: 1px solid var(--line);
+    padding: 0 14px 14px;
+  }
+  section { padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: 0; }
+  h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+  .fileline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 8px; font-size: 12.5px; }
+  .fileline b { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
+  .fileline span { color: var(--muted); }
+  .values { margin-top: 8px; }
+  .layers details { border: 1px solid var(--line); border-radius: 9px; padding: 0 10px; margin-top: 6px; }
+  .layers details[open] { padding-bottom: 10px; }
+  .layers summary { display: flex; align-items: center; gap: 8px; padding: 7px 0; cursor: pointer; font-weight: 600; list-style: none; }
+  .layers summary span { margin-left: auto; color: var(--faint); font-weight: 400; font-size: 12px; }
+  .ctl { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  .ctl > span { flex: none; width: 84px; }
+  .ctl > .seg, .ctl > select, .ctl input[type="range"] { flex: 1; min-width: 0; }
+  .ctl output { width: 40px; text-align: right; font-family: var(--mono); font-size: 12px; }
+  .ctl input[type="number"] { width: 80px; }
+  .layout .ctl:first-of-type { margin-top: 0; }
+  .layout .row button { flex: 1; padding-inline: 4px; }
+
+  .stage {
+    grid-area: stage;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background-color: var(--canvas);
+    background-image: radial-gradient(var(--grid) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .stage.drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  canvas.over { cursor: pointer; }
+  canvas.panning { cursor: grabbing; }
+  svg.link { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 5; }
+  .warncard .link { margin-top: 9px; font-size: 12px; color: var(--muted); }
+  .box { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+
+  .rail, .selbar, .chip, .zoom, .corner > .icon { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--float); }
+  .rail { position: absolute; left: 12px; top: 12px; display: grid; gap: 2px; padding: 3px; border-radius: 10px; }
+  .rail button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-color: transparent; background: none; color: var(--muted); }
+  .rail button.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .toolhint { position: absolute; left: 60px; top: 12px; right: 270px; margin: 0; padding: 7px 0; color: var(--faint); font-size: 12px; pointer-events: none; }
+  .toolhint b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+
+  .selbar { position: absolute; z-index: 2; display: grid; gap: 6px; padding: 5px; border-radius: 10px; width: max-content; }
+  .selbar.away { visibility: hidden; }
+  .selbar .line { display: flex; align-items: center; gap: 5px; }
+  .selbar button:not(.link), .selbar select { height: 28px; padding-block: 0; }
+  .selbar .seg button { flex: none; padding-inline: 9px; }
+  .selbar select { width: 124px; }
+  .selbar b.selection { padding: 0 6px; }
+  .selbar .count { color: var(--muted); font-size: 12px; padding: 0 4px; white-space: nowrap; }
+  .selbar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }
+  .selbar .swatches { padding: 3px 6px 4px; }
+  .selbar button.icon { width: 28px; }
+
+  .notes { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; max-width: min(520px, calc(100% - 140px)); pointer-events: none; }
+  .notes > * { margin: 0; padding: 7px 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--float); }
+  .notes .error { border-color: color-mix(in srgb, var(--red) 50%, var(--line)); }
+  .busy { display: flex; align-items: center; gap: 9px; }
+  .spinner {
+    width: 13px; height: 13px; border-radius: 50%;
+    border: 2px solid var(--line); border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+  .landing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .landing .card {
+    width: min(480px, 100%);
+    border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, var(--line));
+    border-radius: 14px;
+    padding: 26px;
+    text-align: center;
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+  }
+  .landing h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+  .landing p { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; }
+  .landing .try { margin: 14px 0 0; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .warncard {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    width: 236px;
+    background: var(--panel);
+    border: 1px solid color-mix(in srgb, var(--red) 50%, var(--line));
+    border-radius: 11px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+    box-shadow: var(--float);
+  }
+  .warncard b { color: var(--red); }
+  .warncard p { margin: 3px 0 10px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .warncard .row button { flex: 1; }
+  .readout {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 11px;
+    font-family: var(--mono); font-size: 12px; pointer-events: none; box-shadow: var(--float);
+  }
+
+  .corner { position: absolute; left: 12px; bottom: 12px; display: grid; gap: 6px; justify-items: start; max-width: calc(50% - 20px); pointer-events: none; }
+  .corner.end { left: auto; right: 12px; display: flex; align-items: center; max-width: none; pointer-events: auto; }
+  .chip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px 11px; padding: 5px 10px; border-radius: 8px; color: var(--muted); font-size: 11.5px; }
+  .chip i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .chip span { display: inline-flex; align-items: center; gap: 5px; }
+  .chip i.ramp { width: 110px; height: 8px; border-radius: 4px; }
+  .verdict { gap: 7px; font-size: 12px; font-weight: 600; pointer-events: auto; }
+  .verdict i { background: currentColor; }
+  .verdict.ok { color: var(--green); }
+  .verdict.warn { color: var(--amber); }
+  .verdict.bad { color: var(--red); }
+  .zoom { display: flex; border-radius: 8px; }
+  .zoom button { border: 0; background: none; min-width: 30px; height: 30px; padding: 0 6px; color: var(--muted); }
+  .zoom .fit { min-width: 50px; font-family: var(--mono); font-size: 12px; }
+  .corner > .icon { border-radius: 8px; font-weight: 600; }
+
+  @media (max-width: 1100px) {
+    .brand, .toolhint { display: none; }
+  }
+  @media (max-width: 760px) {
+    .app { grid-template: "head" auto "strip" auto "stage" 1fr "panel" minmax(0, 38%) / 1fr; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    header .ghost { padding-inline: 6px; }
+  }
+</style>

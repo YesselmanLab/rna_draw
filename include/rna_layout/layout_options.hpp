@@ -13,6 +13,7 @@
  * and the Auto rule against the Python originals.
  */
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -46,6 +47,14 @@ struct LayoutOptions {
   /// Post-pass wall-clock budget (`PRODUCTION_POSTPASS_BUDGET_S`);
   /// `nullopt` = unbounded, deterministic (parity tests).
   std::optional<double> postpass_budget_s = 2.0;
+  /// Skip the Line post-pass when the layout has more witnesses than this
+  /// (`nullopt` = always repair). Python's `POSTPASS_MAX_WITNESSES` was 20,
+  /// which the golden parity tests pass to reproduce its output.
+  std::optional<int> postpass_max_witnesses;
+  /// Pull stretched loops back in after the first layout
+  /// (`postpass::tighten_loops`). Not in Python: the golden parity tests
+  /// turn it off to reproduce its output.
+  bool tighten_loops = true;
   /// One wall-clock budget for `Exterior::Auto`'s Line + curl attempts,
   /// counted from the call's start: a curl attempt only starts while time
   /// remains and its post-pass gets at most the remainder. When it runs out
@@ -78,11 +87,21 @@ inline constexpr double circle_psi_total = 2.0 * geom::kPi * 0.93;
 /// 10; 1.2 x 20 = 24 clears it (WP1: 24.0 in all 553 measured rows).
 inline constexpr double base_step_factor = 1.2;
 
+/// Room a domain can get on a curl, tightest first: 0 spaces the backbone
+/// evenly and wastes nothing; a domain that then collides with its
+/// neighbours steps up, at most to arc_compact's validated 2.4.
+inline constexpr std::array<double, 5> curl_spreads = {0.0, 0.3, 0.6, 1.2, 2.4};
+
 /// Curl geometry. Defaults are `Exterior::Arc` at the production step 20.
 struct CurlParams {
   double psi_total = arc_psi_total;
-  /// Angular room per domain as a multiple of its own x-width.
+  /// Arc room per domain as a multiple of its own x-width; a domain always
+  /// gets at least its stem plus one base step, so 0 spaces the backbone evenly.
   double domain_spread = 2.4;
+  /// Two spreads per top-level domain, in sequence order, instead of
+  /// `domain_spread` for all: the room on its 5' side, then on its 3' side
+  /// (a domain usually collides on one side only); empty = not used.
+  std::vector<double> domain_spreads;
   /// Arc length given to each lone exterior base.
   double base_step = base_step_factor * 20.0;
 };

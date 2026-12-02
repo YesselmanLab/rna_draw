@@ -64,3 +64,27 @@ def check_overlaps_batch(
     tol: float = 1e-6,
     num_threads: int = 0,
 ) -> list[int]: ...
+
+class ReactivityColumns:
+    index: int | str | None
+    value: int | str | None
+    error: int | str | None
+    sequence: int | str | None
+    delimiter: str
+    has_header: bool | None
+    base: int | None
+    def __init__(self) -> None: ...
+
+class ReactivityTable:
+    values: dict[int, float]
+    errors: dict[int, float]
+    letters: dict[int, str]
+    resolved: ReactivityColumns
+    is_in_line_order: bool
+    warnings: list[str]
+    def __init__(self) -> None: ...
+
+def parse_reactivity(text: str, columns: ReactivityColumns, source: str) -> ReactivityTable: ...
+def align_reactivity(
+    table: ReactivityTable, length: int, sequence: str
+) -> tuple[list[float], list[str]]: ...

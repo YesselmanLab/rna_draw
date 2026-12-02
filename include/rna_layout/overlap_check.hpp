@@ -225,4 +225,44 @@ struct OverlapResult {
                                                       const std::vector<int>& pair_map,
                                                       const OverlapParams& params);
 
+/**
+ * A checked layout that re-checks variants of itself cheaply: only the
+ * primitives of nucleotides whose coordinates changed are re-tested, the
+ * rest of the report is carried over. Used where many trial layouts differ
+ * from one base layout in a small part (post-pass candidate moves, dragging).
+ */
+class OverlapTracker {
+ public:
+  /// Checks the base layout. Same contract as @ref check_overlaps.
+  OverlapTracker(std::vector<double> x, std::vector<double> y, std::vector<int> pair_map,
+                 const OverlapParams& params);
+
+  /// The base layout's report.
+  [[nodiscard]] const OverlapResult& report() const { return report_; }
+
+  /**
+   * Exactly the report `check_overlaps(x, y, ...)` returns, for coordinates
+   * that differ from the base layout at any subset of nucleotides.
+   *
+   * @throws std::invalid_argument If the lengths differ from the base layout.
+   */
+  [[nodiscard]] OverlapResult check_moved(const std::vector<double>& x,
+                                          const std::vector<double>& y) const;
+
+ private:
+  /// Flag per primitive: does it touch a nucleotide that moved?
+  [[nodiscard]] std::vector<char> moved_primitives(const std::vector<double>& x,
+                                                   const std::vector<double>& y) const;
+  [[nodiscard]] std::size_t primitive_index(const PrimId& pid) const;
+
+  std::vector<double> x_;
+  std::vector<double> y_;
+  std::vector<int> pair_map_;
+  OverlapParams params_;
+  std::vector<int> pair_rank_;  ///< Pair-capsule ordinal by lower nucleotide.
+  std::vector<Primitive> primitives_;
+  SpatialHash grid_;
+  OverlapResult report_;
+};
+
 }  // namespace rna_layout::overlap

@@ -17,8 +17,9 @@
  * witness.
  */
 
+#include <cstddef>
 #include <cstdint>
-#include <unordered_map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -49,7 +50,8 @@ class SpatialHash {
    * Insert an item into every grid cell @p aabb touches. Mirrors `insert`
    * (`spatial_hash.py:45-58`).
    *
-   * @param item_index Identifier for the item (its primitive-list index).
+   * @param item_index Identifier for the item (its primitive-list index);
+   *     not negative.
    * @param aabb Bounding box, `min`/`max` corners.
    */
   void insert(int item_index, const Aabb& aabb);
@@ -77,16 +79,65 @@ class SpatialHash {
    */
   [[nodiscard]] std::vector<std::pair<int, int>> candidate_pairs() const;
 
- private:
-  using CellKey = std::pair<CellCoord, CellCoord>;
+  /**
+   * Every `(mine, theirs)` where an item of this hash shares a grid cell
+   * with an item of @p other, deduped and ascending. Both hashes must use
+   * the same cell size. Lets a few moved items be tested against a large
+   * unchanged set without rebuilding that set's hash.
+   */
+  [[nodiscard]] std::vector<std::pair<int, int>> candidate_pairs_with(
+      const SpatialHash& other) const;
 
-  /// Hash for `CellKey`, since `std::pair` has no default `std::hash`.
-  struct CellKeyHash {
-    [[nodiscard]] std::size_t operator()(const CellKey& key) const noexcept;
+ private:
+  /// One (cell, item) membership. Kept in a flat array sorted by cell
+  /// rather than a hash map of vectors: building is one append per cell
+  /// touched and the pair sweep is cache-friendly.
+  struct Entry {
+    CellCoord cx = 0;
+    CellCoord cy = 0;
+    int item = 0;
   };
 
+  [[nodiscard]] static bool same_cell(const Entry& lhs, const Entry& rhs) {
+    return lhs.cx == rhs.cx && lhs.cy == rhs.cy;
+  }
+  [[nodiscard]] static bool cell_before(const Entry& lhs, const Entry& rhs) {
+    return lhs.cx != rhs.cx ? lhs.cx < rhs.cx : lhs.cy < rhs.cy;
+  }
+
+  /// The entries ordered by cell then item, ordering on first use after an
+  /// insert: one counting pass when the grid is compact and the items came
+  /// in ascending order (the usual case, far cheaper), a sort otherwise.
+  [[nodiscard]] const std::vector<Entry>& sorted_entries() const;
+
+  /// The box of cells the entries span.
+  struct CellBox {
+    CellCoord min_x = 0;
+    CellCoord min_y = 0;
+    std::size_t height = 0;
+    std::size_t cells = 0;
+  };
+  /// The entries' box, or nothing when it is too sparse for a counting pass.
+  [[nodiscard]] std::optional<CellBox> compact_box() const;
+  void counting_sort(const CellBox& box) const;
+
+  /// Where each item's entries sit in `sorted_entries()`: item `i` owns
+  /// `slot[begin[i]] .. slot[begin[i + 1]]`. Lets the pair sweeps visit one
+  /// item at a time, which is what makes their output ordered without a sort.
+  struct ItemSlots {
+    std::vector<std::size_t> begin;
+    std::vector<std::size_t> slot;
+  };
+  [[nodiscard]] ItemSlots slots_by_item() const;
+
+  /// One past the highest item inserted.
+  [[nodiscard]] std::size_t item_count() const;
+
   double cell_size_;
-  std::unordered_map<CellKey, std::vector<int>, CellKeyHash> cells_;
+  mutable std::vector<Entry> entries_;
+  mutable bool sorted_ = true;
+  bool is_in_item_order_ = true;
+  int last_item_ = 0;
 };
 
 }  // namespace rna_layout::overlap

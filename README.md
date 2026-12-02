@@ -1,27 +1,23 @@
 # rna_draw
 
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![Build Status](https://travis-ci.com/YesselmanLab/rna_draw.svg?branch=master)](https://travis-ci.com/github/YesselmanLab/rna_draw)
+[![CI](https://github.com/YesselmanLab/rna_draw/actions/workflows/ci.yml/badge.svg)](https://github.com/YesselmanLab/rna_draw/actions/workflows/ci.yml)
 
-
-A minimial python package for drawing nucleic acid secondary structures. 
+A Python package for drawing nucleic acid secondary structures. Layouts come from a C++ engine
+(`src/layout_core`) and every drawing is overlap-checked: it is either clean or explicitly flagged.
 
 ## Install
 
-To install rna_draw 
+Needs a C++17 compiler and CMake (the engine is built on install).
 
 ```shell
 python -m pip install git+https://github.com/YesselmanLab/rna_draw.git
 ```
 
-## TODO
-
-(1) Large structures still generate collisions. 
-(2) draw tertiary contacts 
+Development setup, tests and the web editor: see [ROADMAP.md](ROADMAP.md).
 
 ## Usage
 
-There are two ways to call rna_draw. First is the command line exe that was installed with the package There are two ways to call rna_draw. First is the command line exe that was installed with the package 
+There are two ways to call rna_draw. First is the command line exe that was installed with the package 
 
 ## How to: 
 

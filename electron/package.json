@@ -1,0 +1,27 @@
+{
+  "name": "rna-draw-desktop",
+  "productName": "rna_draw",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Desktop shell for the rna_draw editor",
+  "author": "Yesselman Lab",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node smoke.mjs",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "playwright": "^1.65.1"
+  },
+  "build": {
+    "appId": "org.yesselmanlab.rna-draw",
+    "files": ["main.cjs", "preload.cjs"],
+    "extraResources": [{ "from": "../web/dist", "to": "web" }],
+    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.education" },
+    "linux": { "target": ["AppImage"], "category": "Science" },
+    "win": { "target": ["nsis"] }
+  }
+}

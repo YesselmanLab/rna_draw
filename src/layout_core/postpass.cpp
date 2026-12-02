@@ -225,34 +225,31 @@ bool is_past(const std::optional<Clock::time_point>& deadline) {
  *  Move search (`_apply_first_improving`, `_try_witnesses`)
  *==========================================================================*/
 
-/// The accepted move of one search round; its coordinates are left in
-/// `MoveSearch::trial`.
-struct Improvement {
-  overlap::OverlapResult report;
-  std::string label;
-};
-
 /// `_try_witnesses` / `_apply_first_improving`, with scratch buffers reused
-/// across the whole pass (no per-candidate allocation beyond the coordinate
-/// copy into `trial`). Unlike Python, the time budget is checked before
-/// every candidate, not only between accepted moves: one sweep over a large
+/// across the whole pass. Each candidate is judged by `tracker`, which
+/// re-tests only the primitives the move displaced (same report as a full
+/// check, at a fraction of the cost on a large structure). Unlike Python, the time budget is
+/// checked before every candidate, not only between accepted moves: one sweep over a large
 /// structure's candidates can take over a second (WP1 finding 4).
 struct MoveSearch {
   const SearchContext& context;
   std::optional<Clock::time_point> deadline;
+  overlap::OverlapTracker tracker;  ///< Of the layout the moves start from.
   std::vector<Move> moves;
   Coords trial;
 
   /// Each witness's candidates in turn until one strictly improves (or the
-  /// budget runs out: nothing).
-  std::optional<Improvement> try_witnesses(const std::vector<Witness>& witnesses,
-                                           const Coords& current, int current_count) {
+  /// budget runs out: nothing). Returns the accepted move's label; its
+  /// coordinates are left in `trial`.
+  std::optional<std::string> try_witnesses(const std::vector<Witness>& witnesses,
+                                           const Coords& current,
+                                           decltype(candidate_moves)* generate) {
     for (const Witness& witness : witnesses) {
       if (is_past(deadline)) {
         return std::nullopt;
       }
-      candidate_moves(context, witness, current, moves);
-      std::optional<Improvement> applied = first_improving(current, current_count);
+      generate(context, witness, current, moves);
+      std::optional<std::string> applied = first_improving(current);
       if (applied) {
         return applied;
       }
@@ -260,8 +257,8 @@ struct MoveSearch {
     return std::nullopt;
   }
 
-  /// First of `moves` whose count is strictly below @p current_count.
-  std::optional<Improvement> first_improving(const Coords& current, int current_count) {
+  /// First of `moves` that strictly lowers the overlap count.
+  std::optional<std::string> first_improving(const Coords& current) {
     for (const Move& move : moves) {
       if (is_past(deadline)) {
         return std::nullopt;
@@ -272,10 +269,8 @@ struct MoveSearch {
       if (!all_finite(trial)) {
         continue;
       }
-      overlap::OverlapResult report =
-          overlap::check_overlaps(trial.x, trial.y, context.pair_map, context.config.params);
-      if (report.num_overlaps() < current_count) {
-        return Improvement{std::move(report), move_label(move)};
+      if (tracker.check_moved(trial.x, trial.y).num_overlaps() < tracker.report().num_overlaps()) {
+        return move_label(move);
       }
     }
     return std::nullopt;
@@ -387,6 +382,34 @@ void candidate_moves(const SearchContext& context, const Witness& witness, const
   builder.add_inflate_moves(witness);
 }
 
+void nudge_moves(const SearchContext& context, const Witness& witness, const Coords& coords,
+                 std::vector<Move>& out) {
+  out.clear();
+  const std::array<std::pair<int, int>, 2> sides{end_indices(witness.id_a, context.pair_map),
+                                                 end_indices(witness.id_b, context.pair_map)};
+  for (std::size_t side = 0; side < 2; ++side) {
+    const auto [other_a, other_b] = sides[1 - side];
+    const double other_x = (coords.x[other_a] + coords.x[other_b]) / 2.0;
+    const double other_y = (coords.y[other_a] + coords.y[other_b]) / 2.0;
+    const auto [first, second] = sides[side];
+    // A disk names its one nucleotide twice.
+    for (const int k :
+         first == second ? std::vector<int>{first} : std::vector<int>{first, second}) {
+      const double dx = coords.x[k] - other_x;
+      const double dy = coords.y[k] - other_y;
+      const double distance = std::hypot(dx, dy);
+      if (context.pair_map[k] != -1 || distance == 0.0) {
+        continue;
+      }
+      for (const double multiple : context.config.nudge_depth_multiples) {
+        const double step = multiple * witness.overlap_depth / distance;
+        out.emplace_back(
+            TranslateMove{{k, k}, {dx * step, dy * step}, multiple, TranslateSource::nudge});
+      }
+    }
+  }
+}
+
 void apply_move(const Move& move, Coords& coords, const std::vector<int>& pair_map) {
   if (const auto* rotate = std::get_if<RotateMove>(&move)) {
     rotate_range(coords, rotate->range, rotate->pivot, rotate->degrees * deg_to_rad);
@@ -403,10 +426,10 @@ std::string move_label(const Move& move) {
     return format_label("rotate %d-%d by %gdeg", rotate->range, rotate->degrees);
   }
   if (const auto* translate = std::get_if<TranslateMove>(&move)) {
-    const char* format = translate->source == TranslateSource::loop_radius
-                             ? "translate %d-%d by %gr"
-                             : "exterior %d-%d by %gstep";
-    return format_label(format, translate->range, translate->fraction);
+    static constexpr std::array<const char*, 3> formats{
+        "translate %d-%d by %gr", "exterior %d-%d by %gstep", "nudge %d-%d by %gdepth"};
+    return format_label(formats[static_cast<std::size_t>(translate->source)], translate->range,
+                        translate->fraction);
   }
   const auto& inflate = std::get<InflateMove>(move);
   const std::optional<st::Pair>& closing = inflate.loop->closing_pair;
@@ -429,32 +452,33 @@ PostPassResult remove_overlaps(const Coords& coords, const std::vector<int>& pai
   if (coords.x.empty()) {
     return result;  // `_degenerate_report`: the checker rejects length 0
   }
-  overlap::OverlapResult report =
-      overlap::check_overlaps(coords.x, coords.y, pair_map, config.params);
-  result.overlaps_before = report.num_overlaps();
+  overlap::OverlapTracker tracker(coords.x, coords.y, pair_map, config.params);
+  result.overlaps_before = tracker.report().num_overlaps();
   result.overlaps_after = result.overlaps_before;
-  if (coords.x.size() < 2 || report.passed()) {
+  if (coords.x.size() < 2 || tracker.report().passed()) {
     return result;
   }
 
   const st::StructureTree tree = st::build_structure_tree(pair_map);
   const SearchContext context{tree, pair_map, config};
-  MoveSearch search{context, deadline_of(config), {}, {}};
-  std::vector<Witness> witnesses = sorted_like_python(std::move(report.witnesses));
-  int current_count = result.overlaps_before;
-  while (current_count > 0 && result.moves_applied < config.max_moves) {
-    std::optional<Improvement> applied =
-        search.try_witnesses(witnesses, result.coords, current_count);
+  MoveSearch search{context, deadline_of(config), std::move(tracker), {}, {}};
+  while (!search.tracker.report().passed() && result.moves_applied < config.max_moves) {
+    const std::vector<Witness> witnesses = sorted_like_python(search.tracker.report().witnesses);
+    std::optional<std::string> applied =
+        search.try_witnesses(witnesses, result.coords, candidate_moves);
+    if (!applied && !config.nudge_depth_multiples.empty()) {
+      applied = search.try_witnesses(witnesses, result.coords, nudge_moves);
+    }
     if (!applied) {
       break;
     }
     std::swap(result.coords, search.trial);
-    current_count = applied->report.num_overlaps();
-    witnesses = sorted_like_python(std::move(applied->report.witnesses));
-    result.trace.push_back(std::move(applied->label));
+    search.tracker =
+        overlap::OverlapTracker(result.coords.x, result.coords.y, pair_map, config.params);
+    result.trace.push_back(std::move(*applied));
     ++result.moves_applied;
   }
-  result.overlaps_after = current_count;
+  result.overlaps_after = search.tracker.report().num_overlaps();
   return result;
 }
 

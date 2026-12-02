@@ -12,25 +12,32 @@ This constrains the design; it is not a trade-off.
 
 ## Status
 
-### Shipped (committed on `cpp-layout-core`, not yet pushed)
+The layout engine is one C++ core serving Python (pybind11) and the web (WebAssembly). The editor
+is a static web app (`web/`) that also runs in an Electron shell (`electron/`); the old Qt
+desktop editor is gone. Python is the library and command line only.
 
-| Change | Commit | What |
+The working plan, with phases, gates and the handoff notes, is
+[`.claude/plans/electron-migration-plan.md`](.claude/plans/electron-migration-plan.md).
+
+| Phase | What | State |
 |---|---|---|
-| Layout perf | `6e6b9545a` | Large-structure load was ~100% layout cost. Fixed the circle fallback's O(n²) radius doubling (analytic solve) + moved layout off the UI thread. **~160s → ~8s.** |
-| Cleanup | `000526ffc` | Retired the vendored ViennaRNA oracle + the Jupyter widget once the native C++ port became the verified primary. **−15,786 LOC.** |
-| **Zoom** | `fac020920`, `f898c8b96` | **`+` / `−` buttons** (Ctrl+= / Ctrl+−), **zoom-to-selection** (Ctrl+E), mouse wheel, and a min/max scale clamp. |
-| `model.py` refactor | `13417c5dc` | The 1,323-line God-object split into a mode-aligned `model/` package (mixin facade). Behavior-identical (1404 tests). **This is what unblocks the modes.** |
-| SVG export | `5efd22a42`, `f26c9847b` | File → *Export as SVG…*. Vector figures, transparent background, no editor tints. |
+| 0 | Mockups of every screen | done |
+| 1 | WebAssembly build of the core | done |
+| 2 | All layout tiers in C++ | done |
+| 3 | TypeScript editor model (`web/`) | done |
+| 4 | UI from the mockups | working editor; see the plan for what is left |
+| 5 | Electron shell, Qt editor deleted | done, except installers in CI and signing |
 
-Already in the editor before this: undo/redo, dark/light theming, drag-to-rotate, box-select,
-region styling, RFview letter mode, % sliders, multi-format open, documents + versions,
-save/load, floating selection inspector.
+### Build and test
 
-### In progress
-
-**The three-mode shell** — the top mode switch, the left dock that swaps its panel per mode,
-and canvas interactions gated by mode. Existing tools get routed into their mode; Build is
-stubbed. Visual spec: `.claude/mockups/modes_interactive.html`.
+```
+pip install -e ".[dev]"
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+ctest --test-dir build                 # 38 tests
+pytest -q -n 8
+cd web && npm install && npm run wasm && npm test && npm run test:render && npm run dev
+cd electron && npm install && npm start    # desktop shell over web/dist; npm test, npm run dist
+```
 
 ---
 
@@ -94,34 +101,19 @@ The structure/sequence changes and the layout re-derives.
 
 ---
 
-## Sequenced plan
-
-**P0 — Foundation.** ✓ Done. Cleanup, perf, zoom, the `model.py` refactor, SVG export.
-
-**P1 — Make modes real.** *In progress.* The mode switch + per-mode docked panels; route
-existing tools into their modes. (Later: ⌘K palette, right-click menus.)
-
-**P2 — Stylize + Arrange depth.** Reactivity dual-marker (● SHAPE + ◆ DMS) + legend;
-Arrange's bring-together / align / distribute / snap; base-pair style + LW sub-menu
-(manual per-pair first).
-
-**P3 — Build.** Sequence editing, 5′/3′ drop-in, region rewrite/splice, add/remove pairs;
-manual refold; junction styles (Circle / Coaxial / Even); RNA-2D-JSON import.
-
-**P4 — Reach.** The full annotation layer; WASM core → web + Jupyter frontends; the
-high-throughput QC path.
-
----
-
 ## Decisions
 
 ### Settled
+- **2026-11-29: the three modes are replaced by two canvas tools** (this supersedes every mode
+  decision below). **Select** only selects, so styling never moves anything; **Move** drags
+  helices and nucleotides. All settings sit in one right-hand panel, selection actions float by
+  the selection, and the structure box is a sheet under the drawing's name.
 - Three non-interchangeable modes: **Stylize / Arrange / Build**. ("Design" was rejected for
   the middle one; **Arrange** is the name.)
 - Active mode shown by a **subtle accent on its switch button**, not a full-chrome recolor.
 - Menus on the **left**. One dock, swapping its panel per mode.
 - **Build never auto-refolds.**
-- Default landing mode: **Arrange**.
+- Default landing mode: **Build** (mode order Build / Arrange / Stylize).
 - Structure/sequence input + Draw live in **Build**, hidden on launch.
 - Selection styling (color/highlight) lives in **Stylize**. *(Note: the mockup shows it in
   Arrange — this decision supersedes it.)*

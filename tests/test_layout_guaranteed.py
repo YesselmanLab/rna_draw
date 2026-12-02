@@ -37,25 +37,32 @@ PRODUCTION_CLEAN = (
     "..............)))))))......))))))................)))))))...))))))))........."
 )
 
-# bpRNA_CRW_11829.dbn (benchmarks/hard_set.json, 361 nt): the production
-# tier cannot lay it out clean; the constructive tier can (flagged, clean).
-CONSTRUCTIVE_CLEAN = (
-    "..(((((((.((((....(((((((....))))))).....)))).....((((((((((....)))))))))).."
-    "...(((((....))))).)))))))............(((..(.(((..((((((((.......))))))))))). "
-    "....))))..((((((((....))))...))))....((((((..........)))))).((((....))))...."
-    "............(.(((...(((((....))))).))))............((((......((((....)))). "
-    "....)))).............(.....((((((((.......)))))))).....)..."
-).replace(" ", "")
+# bpRNA_RNP_324.dbn (benchmarks/hard_set.json, 348 nt): the rigid post-pass
+# moves leave one bulge nucleotide too close to its neighbour; nudging that
+# nucleotide keeps the structure on the production tier.
+NUDGE_CLEAN = (
+    "..............((((........((((((((((.....)))))(((((((((((....)))))))))).)((."
+    "..(((((............((((((((((....))))))))..)).......((((((.......))))))((((("
+    "((((....)))))))).)..)))..)))))))))))))...((((......(((((((.(((((......)))))."
+    "((((((.....))))))..))))))).....))))......((((((((....))))))))..............."
+    "..(((((((((((....)))))))))))................"
+)
 
-# bpRNA_SRP_476.dbn (benchmarks/hard_set.json, 300 nt): an explicitly
+# bpRNA_RNP_79.dbn (benchmarks/hard_set.json, 331 nt): its empty hairpin
+# `()` would hang the production engine; the constructive tier draws it
+# (flagged, clean).
+CONSTRUCTIVE_CLEAN = (
+    ".....((((((((((((((((((.((((((....)))))).............((((........((((((((((."
+    "....)))))(((((....)))).)((...(((((...........((((()))..)).......((((((......"
+    ".))))))(((((((((....))))))).)).)))..)))))))))))))...((((......((((((...((((("
+    ".....))))))))))).....))))......((((((((....))))))))..........)))))))........"
+    "...........).))))))))))...."
+)
+
+# A one-base hairpin between two lone bases cannot be drawn clean on a circle: an explicitly
 # requested circle exterior stays dirty at the floor radius -- flagged,
 # with witnesses in its report.
-DIRTY_CIRCLE = (
-    "(((((((......)))))))....((((..))))......((.(((((((..(.((((((..(.(((..((((.(("
-    "((((((((((.(.....((((((((.((..((((.(((((((((.((((((.((((((((.((....)).))))))"
-    ")).))))))((..)).(((((......(((....(((......)))....)))....))))).)))))))))..))"
-    ")).))....)))))))).).))))))))))))......))))..))))..))).)))..).))))))).))."
-)
+DIRTY_CIRCLE = ".(.)."
 
 
 def _assert_never_silent(result: LayoutResult) -> None:
@@ -138,11 +145,23 @@ class TestTiers:
         assert result.report.passed
 
     @pytest.mark.timeout(60)
+    def test_nudge_keeps_a_bulge_overlap_on_the_production_tier(self) -> None:
+        result = layout_guaranteed(NUDGE_CLEAN, exterior="line")
+        assert result.engine_name == "production"
+        assert result.flagged is False
+        assert result.report.passed
+
+    @pytest.mark.timeout(60)
     def test_constructive_rescues_a_production_dirty_structure(self) -> None:
         result = layout_guaranteed(CONSTRUCTIVE_CLEAN, exterior="line")
         assert result.engine_name == "constructive"
         assert result.flagged is True
         assert result.report.passed
+
+    @pytest.mark.parametrize("exterior", ["line", "arc", "circle", "auto"])
+    def test_one_nucleotide_has_finite_coordinates(self, exterior: str) -> None:
+        result = layout_guaranteed(".", exterior=exterior)
+        assert (result.x, result.y, result.flagged) == ([0.0], [0.0], False)
 
     def test_empty_structure(self) -> None:
         result = layout_guaranteed("")

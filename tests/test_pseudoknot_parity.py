@@ -60,7 +60,9 @@ SYNTHETIC = {
 def _cpp(structure: str) -> dict:
     from rna_draw import _layout_core
 
-    return _layout_core.layout_guaranteed_native(structure, exterior="line", **UNBOUNDED)
+    return _layout_core.layout_guaranteed_native(
+        structure, exterior="line", tighten_loops=False, **UNBOUNDED
+    )
 
 
 def _cpp_stages(structure: str) -> dict | str:

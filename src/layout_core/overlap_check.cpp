@@ -369,6 +369,36 @@ double hash_cell_size(const OverlapParams& params) {
   return size > 0.0 ? size : 1.0;
 }
 
+/// The spatial hash holding every primitive flagged in @p include (all of
+/// them when @p include is null), keyed by primitive index.
+SpatialHash build_grid(const std::vector<Primitive>& primitives, const OverlapParams& params,
+                       const std::vector<char>* include = nullptr) {
+  SpatialHash grid(hash_cell_size(params));
+  for (std::size_t index = 0; index < primitives.size(); ++index) {
+    if (include == nullptr || (*include)[index] != 0) {
+      insert_primitive(grid, static_cast<int>(index), primitives[index]);
+    }
+  }
+  return grid;
+}
+
+/// @p primitive re-placed at the coordinates of its end nucleotide(s).
+Primitive moved_to(const Primitive& primitive, const std::vector<double>& x,
+                   const std::vector<double>& y) {
+  if (const auto* disk = std::get_if<Disk>(&primitive)) {
+    Disk moved = *disk;
+    moved.cx = x[static_cast<std::size_t>(moved.ends.a)];
+    moved.cy = y[static_cast<std::size_t>(moved.ends.a)];
+    return moved;
+  }
+  Capsule moved = std::get<Capsule>(primitive);
+  moved.x0 = x[static_cast<std::size_t>(moved.ends.a)];
+  moved.y0 = y[static_cast<std::size_t>(moved.ends.a)];
+  moved.x1 = x[static_cast<std::size_t>(moved.ends.b)];
+  moved.y1 = y[static_cast<std::size_t>(moved.ends.b)];
+  return moved;
+}
+
 }  // namespace
 
 OverlapResult check_overlaps(const std::vector<double>& x, const std::vector<double>& y,
@@ -376,15 +406,103 @@ OverlapResult check_overlaps(const std::vector<double>& x, const std::vector<dou
   // overlap.py:409-437.
   validate_inputs(x, y, pair_map);
   const std::vector<Primitive> primitives = build_primitives(x, y, pair_map, params);
+  const SpatialHash grid = build_grid(primitives, params);
+  return build_report(collect_witnesses(primitives, grid.candidate_pairs(), pair_map, params.tol));
+}
 
-  SpatialHash grid(hash_cell_size(params));
-  for (std::size_t index = 0; index < primitives.size(); ++index) {
-    insert_primitive(grid, static_cast<int>(index), primitives[index]);
+// ---------------------------------------------------------------------
+// OverlapTracker
+// ---------------------------------------------------------------------
+
+OverlapTracker::OverlapTracker(std::vector<double> x, std::vector<double> y,
+                               std::vector<int> pair_map, const OverlapParams& params)
+    : x_(std::move(x)),
+      y_(std::move(y)),
+      pair_map_(std::move(pair_map)),
+      params_(params),
+      grid_(hash_cell_size(params)) {
+  validate_inputs(x_, y_, pair_map_);
+  pair_rank_.assign(pair_map_.size(), -1);
+  int rank = 0;
+  for (std::size_t i = 0; i < pair_map_.size(); ++i) {
+    if (pair_map_[i] > static_cast<int>(i)) {
+      pair_rank_[i] = rank++;
+    }
   }
+  primitives_ = build_primitives(x_, y_, pair_map_, params_);
+  grid_ = build_grid(primitives_, params_);
+  report_ =
+      build_report(collect_witnesses(primitives_, grid_.candidate_pairs(), pair_map_, params_.tol));
+}
 
-  const std::vector<Witness> witnesses =
-      collect_witnesses(primitives, grid.candidate_pairs(), pair_map, params.tol);
-  return build_report(witnesses);
+std::size_t OverlapTracker::primitive_index(const PrimId& pid) const {
+  // `build_primitives` order: n disks, n - 1 backbone capsules, pair capsules.
+  const std::size_t n = x_.size();
+  const auto index = static_cast<std::size_t>(pid.index);
+  if (pid.kind == PrimKind::nt) {
+    return index;
+  }
+  if (pid.kind == PrimKind::bb) {
+    return n + index;
+  }
+  return n + (n - 1) + static_cast<std::size_t>(pair_rank_[index]);
+}
+
+std::vector<char> OverlapTracker::moved_primitives(const std::vector<double>& x,
+                                                   const std::vector<double>& y) const {
+  const std::size_t n = x_.size();
+  std::vector<char> moved(primitives_.size(), 0);
+  for (std::size_t i = 0; i < n; ++i) {
+    if (x[i] == x_[i] && y[i] == y_[i]) {
+      continue;
+    }
+    moved[i] = 1;
+    if (i > 0) {
+      moved[n + i - 1] = 1;
+    }
+    if (i + 1 < n) {
+      moved[n + i] = 1;
+    }
+    if (pair_map_[i] != -1) {
+      const int low = std::min(static_cast<int>(i), pair_map_[i]);
+      moved[primitive_index(PrimId{PrimKind::pair, low})] = 1;
+    }
+  }
+  return moved;
+}
+
+OverlapResult OverlapTracker::check_moved(const std::vector<double>& x,
+                                          const std::vector<double>& y) const {
+  if (x.size() != x_.size() || y.size() != y_.size()) {
+    throw std::invalid_argument("x and y must match the tracked layout's length");
+  }
+  const std::vector<char> moved = moved_primitives(x, y);
+  const auto num_moved = static_cast<std::size_t>(std::count(moved.begin(), moved.end(), 1));
+  if (2 * num_moved > primitives_.size()) {
+    return check_overlaps(x, y, pair_map_, params_);  // most of it moved: no saving
+  }
+  std::vector<Primitive> trial = primitives_;
+  for (std::size_t index = 0; index < trial.size(); ++index) {
+    if (moved[index] != 0) {
+      trial[index] = moved_to(trial[index], x, y);
+    }
+  }
+  // Moved-vs-moved pairs, then moved-vs-unmoved; lower index first, as the
+  // full check tests them, so every witness is bit-identical.
+  const SpatialHash probe = build_grid(trial, params_, &moved);
+  std::vector<std::pair<int, int>> candidates = probe.candidate_pairs();
+  for (const auto& [mine, theirs] : probe.candidate_pairs_with(grid_)) {
+    if (moved[static_cast<std::size_t>(theirs)] == 0) {
+      candidates.emplace_back(std::min(mine, theirs), std::max(mine, theirs));
+    }
+  }
+  std::vector<Witness> witnesses = collect_witnesses(trial, candidates, pair_map_, params_.tol);
+  for (const Witness& witness : report_.witnesses) {
+    if (moved[primitive_index(witness.id_a)] == 0 && moved[primitive_index(witness.id_b)] == 0) {
+      witnesses.push_back(witness);
+    }
+  }
+  return build_report(std::move(witnesses));
 }
 
 OverlapResult check_overlaps_bruteforce(const std::vector<double>& x, const std::vector<double>& y,

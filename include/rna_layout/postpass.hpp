@@ -48,6 +48,10 @@ struct PostPassConfig {
   /// Wall-clock budget for the move loop (steady clock), checked before
   /// every candidate evaluation; `nullopt` = unbounded.
   std::optional<double> time_budget_s;
+  /// Not in Python: when no rigid move improves, move one unpaired
+  /// nucleotide of a witness away from what it hits, by these multiples of
+  /// the overlap depth (helices never bend). Empty = Python's moves only.
+  std::vector<double> nudge_depth_multiples;
 };
 
 /// Outcome of `remove_overlaps`. `overlaps_after <= overlaps_before` always.
@@ -135,7 +139,7 @@ struct RotateMove {
 };
 
 /// Which Python generator produced a translation (only the label differs).
-enum class TranslateSource : std::uint8_t { loop_radius, exterior_step };
+enum class TranslateSource : std::uint8_t { loop_radius, exterior_step, nudge };
 
 /// Translate a branch (`_translate_candidates` / `_exterior_translate_candidates`).
 struct TranslateMove {
@@ -171,6 +175,11 @@ struct SearchContext {
 void candidate_moves(const SearchContext& context, const overlap::Witness& witness,
                      const Coords& coords, std::vector<Move>& out);
 
+/// The last-resort moves for @p witness (`PostPassConfig::nudge_depth_multiples`):
+/// each unpaired nucleotide of either side, pushed away from the other side.
+void nudge_moves(const SearchContext& context, const overlap::Witness& witness,
+                 const Coords& coords, std::vector<Move>& out);
+
 /// Apply @p move to @p coords in place.
 void apply_move(const Move& move, Coords& coords, const std::vector<int>& pair_map);
 
@@ -199,5 +208,25 @@ void apply_move(const Move& move, Coords& coords, const std::vector<int>& pair_m
  */
 [[nodiscard]] PostPassResult remove_overlaps(const Coords& coords, const std::vector<int>& pair_map,
                                              const PostPassConfig& config = {});
+
+/**
+ * Pull loops the first layout stretched back toward even spacing.
+ *
+ * Each loop with backbone steps longer than the layout's median step is
+ * re-drawn on a circle with those steps shortened (its closing pair stays
+ * put, child branches move rigidly), most stretched loop first, as far as
+ * the layout stays clean at @p params. See `tighten_loops.cpp` for why the
+ * first layout leaves this slack.
+ *
+ * @param coords        Input layout; returned unchanged if not clean at
+ *     @p params or below 2 nucleotides.
+ * @param pair_map      Well-nested pair map (`-1` = unpaired), same length.
+ * @param params        Checker geometry every accepted change passes.
+ * @param time_budget_s Wall-clock budget, polled per loop; `nullopt` = unbounded.
+ * @return A clean layout whose loops are no more stretched than the input's.
+ */
+[[nodiscard]] Coords tighten_loops(Coords coords, const std::vector<int>& pair_map,
+                                   const overlap::OverlapParams& params,
+                                   std::optional<double> time_budget_s = std::nullopt);
 
 }  // namespace rna_layout::postpass

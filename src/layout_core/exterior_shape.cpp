@@ -36,8 +36,9 @@ struct Segment {
   int last = 0;
   /// Original x the rigid rotation pivots about.
   double anchor_x = 0.0;
-  /// Arc length allocated to the segment.
-  double alloc = 0.0;
+  /// Arc length allocated to the segment before and after its anchor.
+  double before = 0.0;
+  double after = 0.0;
 };
 
 /// `_ArcFrame`: arc geometry shared by every segment.
@@ -47,23 +48,31 @@ struct ArcFrame {
   double center_angle_offset = 0.0;
 };
 
-/// `_exterior_baseline_y`: the median y of the unpaired bases (upper median).
+/// The y of the exterior loop: the median over its own nucleotides (the
+/// lone exterior bases and each domain's closing pair). arc_compact took the
+/// median over every unpaired base, which hairpin and interior loops pull off
+/// the exterior, so lone bases landed inside the arc, bunched together.
 double exterior_baseline_y(const std::vector<double>& y, const std::vector<int>& pair_map) {
-  std::vector<double> unpaired_y;
-  for (std::size_t k = 0; k < y.size(); ++k) {
-    if (pair_map[k] < 0) {
-      unpaired_y.push_back(y[k]);
+  std::vector<double> exterior_y;
+  const int n = static_cast<int>(y.size());
+  int k = 0;
+  while (k < n) {
+    exterior_y.push_back(y[k]);
+    const int partner = pair_map[k];
+    if (partner > k) {
+      exterior_y.push_back(y[partner]);
+      k = partner;
     }
+    ++k;
   }
-  if (unpaired_y.empty()) {
-    return *std::min_element(y.begin(), y.end());
-  }
-  std::sort(unpaired_y.begin(), unpaired_y.end());
-  return unpaired_y[unpaired_y.size() / 2];
+  std::sort(exterior_y.begin(), exterior_y.end());
+  return exterior_y[exterior_y.size() / 2];
 }
 
 /// `_build_segments`: each domain (alloc = x-width, floored at 1, times the
-/// spread), and each exterior base outside a domain (alloc = base step).
+/// spread, and never less than its own stem plus half a base step each side,
+/// which is what an evenly spaced backbone needs), and each exterior base
+/// outside a domain (alloc = base step).
 std::vector<Segment> build_segments(const std::vector<double>& x, const std::vector<int>& pair_map,
                                     const CurlParams& params) {
   std::unordered_map<int, int> close_by_open;
@@ -72,11 +81,12 @@ std::vector<Segment> build_segments(const std::vector<double>& x, const std::vec
   }
   std::vector<Segment> segments;
   const int n = static_cast<int>(x.size());
+  std::size_t domain_index = 0;
   int k = 0;
   while (k < n) {
     const auto domain = close_by_open.find(k);
     if (domain == close_by_open.end()) {
-      segments.push_back({k, k, x[k], params.base_step});
+      segments.push_back({k, k, x[k], params.base_step / 2.0, params.base_step / 2.0});
       ++k;
       continue;
     }
@@ -84,7 +94,15 @@ std::vector<Segment> build_segments(const std::vector<double>& x, const std::vec
     const int j = domain->second;
     const auto [low, high] = std::minmax_element(x.begin() + i, x.begin() + j + 1);
     const double width = *high - *low;
-    segments.push_back({i, j, 0.5 * (x[i] + x[j]), std::max(width, 1.0) * params.domain_spread});
+    const double stem_room = std::abs(x[j] - x[i]) + params.base_step;
+    const auto half_room = [&](std::size_t side) {
+      const double spread = params.domain_spreads.empty()
+                                ? params.domain_spread
+                                : params.domain_spreads[2 * domain_index + side];
+      return std::max(std::max(width, 1.0) * spread, stem_room) / 2.0;
+    };
+    segments.push_back({i, j, 0.5 * (x[i] + x[j]), half_room(0), half_room(1)});
+    ++domain_index;
     k = j + 1;
   }
   return segments;
@@ -94,7 +112,7 @@ std::vector<Segment> build_segments(const std::vector<double>& x, const std::vec
 /// the anchor onto the arc at angle `phi` (the outward-fanning sign).
 void place_segment(const Segment& segment, const ArcFrame& frame, double cumulative_alloc,
                    const Coords& original, Coords& curled) {
-  const double segment_mid = cumulative_alloc + segment.alloc / 2.0;
+  const double segment_mid = cumulative_alloc + segment.before;
   const double phi = segment_mid / frame.radius - frame.center_angle_offset;
   const double anchor_x_new = frame.radius * std::sin(phi);
   const double anchor_y_new = (frame.y_base - frame.radius) + frame.radius * std::cos(phi);
@@ -115,13 +133,13 @@ void place_segment(const Segment& segment, const ArcFrame& frame, double cumulat
 
 Coords curl_exterior_onto_arc(const Coords& coords, const std::vector<int>& pair_map,
                               const CurlParams& params) {
-  if (coords.x.empty()) {
-    return coords;
+  if (coords.x.size() < 2) {
+    return coords;  // nothing to curl, and one nucleotide has no backbone step to scale by
   }
   const std::vector<Segment> segments = build_segments(coords.x, pair_map, params);
   double total_alloc = 0.0;
   for (const Segment& segment : segments) {
-    total_alloc += segment.alloc;
+    total_alloc += segment.before + segment.after;
   }
   const ArcFrame frame{exterior_baseline_y(coords.y, pair_map), total_alloc / params.psi_total,
                        params.psi_total / 2.0};
@@ -129,7 +147,7 @@ Coords curl_exterior_onto_arc(const Coords& coords, const std::vector<int>& pair
   double cumulative = 0.0;
   for (const Segment& segment : segments) {
     place_segment(segment, frame, cumulative, coords, curled);
-    cumulative += segment.alloc;
+    cumulative += segment.before + segment.after;
   }
   return curled;
 }

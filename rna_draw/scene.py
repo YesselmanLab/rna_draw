@@ -144,7 +144,14 @@ def build_scene(
         fill = _rgb_to_hex(colors[i]) if colors is not None else DEFAULT_FILL
         label = seq[i] if seq is not None and i < len(seq) else ""
         nucleotides.append(
-            {"id": i, "x": float(x[i]), "y": float(y[i]), "r": float(node_r), "fill": fill, "label": label}
+            {
+                "id": i,
+                "x": float(x[i]),
+                "y": float(y[i]),
+                "r": float(node_r),
+                "fill": fill,
+                "label": label,
+            }
         )
 
     pairs = []
@@ -193,8 +200,6 @@ def scene_from_layout(result, seq: str | None = None, colors=None) -> Scene:
     Returns:
         A populated `Scene` in engine space.
     """
-    from rna_draw.render_rna import get_pairmap_from_secstruct  # local: avoid import cost
-
     pair_map = result.pair_map
     if pair_map is None:
         # Reconstruct from the nucleotide count is not possible; caller-side

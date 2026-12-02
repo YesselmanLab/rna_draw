@@ -77,6 +77,10 @@ set(RNA_LAYOUT_CORE_SOURCES
   src/layout_core/overlap_check.cpp
   src/layout_core/structure_tree.cpp
   src/layout_core/postpass.cpp
+  src/layout_core/tighten_loops.cpp
+  src/layout_core/edit.cpp
+  src/layout_core/structure_io.cpp
+  src/layout_core/reactivity_io.cpp
   src/layout_core/fallback.cpp
   src/layout_core/pipeline.cpp
   src/layout_core/exterior_shape.cpp
@@ -121,7 +125,7 @@ if(EMSCRIPTEN)
     -fwasm-exceptions
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createRnaLayout
     -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT=web,worker,node
-    "-sEXPORTED_FUNCTIONS=['_rl_last_error','_rl_structure_length','_rl_layout_puzzler','_rl_check_overlaps_count','_rl_check_overlaps_report','_rl_layout_guaranteed','_rl_last_crossing_pairs','_rl_last_crossing_lines','_malloc','_free']"
+    "-sEXPORTED_FUNCTIONS=['_rl_last_error','_rl_structure_length','_rl_layout_puzzler','_rl_check_overlaps_count','_rl_check_overlaps_report','_rl_check_routed_lines','_rl_layout_guaranteed','_rl_last_pair_map','_rl_last_crossing_pairs','_rl_last_crossing_lines','_rl_parent_opener','_rl_loop_ring','_rl_loop_center','_rl_swing_limits','_rl_rotate_helix','_rl_flip_helix','_rl_move_branch','_rl_translate','_rl_flip_drawing','_rl_scale_drawing','_rl_principal_angle','_rl_orient_drawing','_rl_parse_structure','_rl_parsed_field','_rl_strict_pair_map','_rl_parse_reactivity','_rl_reactivity_table','_rl_reactivity_text','_rl_align_reactivity','_malloc','_free']"
     "-sEXPORTED_RUNTIME_METHODS=['cwrap','HEAPF64','HEAP32','UTF8ToString']"
   )
 else()
@@ -144,7 +148,8 @@ else()
                                deltas_test resolve_siblings_test resolve_ancestors_test
                                optimize_test broad_phase_test overlap_geometry_test
                                spatial_hash_test overlap_check_test overlap_batch_test
-                               structure_tree_test postpass_test
+                               structure_tree_test postpass_test edit_test structure_io_test
+                               reactivity_io_test
                                fallback_test pipeline_test exterior_shape_test
                                diagrams_test orient_test constructive_geometry_test
                                constructive_envelope_test constructive_compaction_test

@@ -15,28 +15,44 @@
  * guaranteed pipeline with its layout options (`layout_guaranteed_native`),
  * including the pseudoknot tier's crossing pairs and routed lines, read
  * back after `rl_layout_guaranteed` with `rl_last_crossing_pairs` /
- * `rl_last_crossing_lines`.
+ * `rl_last_crossing_lines`. The editor's hand edits (`edit.hpp`) follow as
+ * `rl_parent_opener` ... `rl_orient_drawing`: they return `rl_edit_failed`
+ * (-2) on bad input, since -1 already means the exterior loop.
  */
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <exception>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "rna_layout/edit.hpp"
 #include "rna_layout/overlap_check.hpp"
 #include "rna_layout/pipeline.hpp"
+#include "rna_layout/pseudoknot_engine.hpp"
 #include "rna_layout/puzzler.hpp"
+#include "rna_layout/reactivity_io.hpp"
+#include "rna_layout/structure_io.hpp"
 #include "rna_layout/types.hpp"
 
 namespace {
 
 std::string g_last_error;
-/// Crossing data of the most recent successful `rl_layout_guaranteed`.
+/// Pair map and crossing data of the most recent successful `rl_layout_guaranteed`.
+std::vector<int> g_last_pair_map;
 std::vector<std::pair<int, int>> g_last_crossing_pairs;
 std::vector<rna_layout::RoutedLine> g_last_crossing_lines;
+/// What the most recent successful `rl_parse_structure` read.
+rna_layout::io::StructureInput g_parsed;
+/// The table the most recent successful `rl_parse_reactivity` read.
+rna_layout::io::ReactivityData g_reactivity;
+/// Lines of text about that table, read back with `rl_reactivity_text`.
+enum ReactivityText { row_letters, reader_warnings, alignment_warnings, reactivity_text_count };
+std::array<std::string, reactivity_text_count> g_reactivity_text;
 
 int fail(const char* what) {
   g_last_error = what;
@@ -58,6 +74,101 @@ int engine_code(const std::string& engine_name) {
 /// A negative budget from JavaScript means unbounded.
 std::optional<double> budget_or_unbounded(double budget_s) {
   return budget_s < 0.0 ? std::nullopt : std::optional<double>(budget_s);
+}
+
+/// What a hand-edit entry point returns on failure (see `rl_last_error`).
+constexpr int rl_edit_failed = -2;
+
+/// Run @p call, turning an exception into `rl_edit_failed` with its message kept.
+template <typename Call>
+int guarded(Call&& call) {
+  g_last_error.clear();
+  try {
+    return call();
+  } catch (const std::exception& exc) {
+    g_last_error = exc.what();
+    return rl_edit_failed;
+  }
+}
+
+rna_layout::Coords drawing_of(const double* x, const double* y, int n) {
+  if (x == nullptr || y == nullptr || n <= 0) {
+    throw std::invalid_argument("null or empty drawing");
+  }
+  return {std::vector<double>(x, x + n), std::vector<double>(y, y + n)};
+}
+
+std::vector<int> pairs_of(const int* pair_map, int n) {
+  if (pair_map == nullptr || n <= 0) {
+    throw std::invalid_argument("null or empty pair map");
+  }
+  return std::vector<int>(pair_map, pair_map + n);
+}
+
+/// Apply @p edit to the drawing in the caller's buffers, in place.
+template <typename Edit>
+int edit_in_place(double* x, double* y, int n, Edit&& edit) {
+  return guarded([&] {
+    rna_layout::Coords coords = drawing_of(x, y, n);
+    edit(coords);
+    std::memcpy(x, coords.x.data(), sizeof(double) * coords.x.size());
+    std::memcpy(y, coords.y.data(), sizeof(double) * coords.y.size());
+    return n;
+  });
+}
+
+/// How `rl_parse_reactivity` is told the column of one role.
+enum ColumnChoice { sniffed_column, column_at_position, column_by_name };
+
+/// The column of one role: @p choice is (how, position), @p name the header name.
+std::optional<rna_layout::io::ColumnRef> column_ref(const int* choice, const char* name) {
+  switch (choice[0]) {
+    case column_at_position:
+      return choice[1];
+    case column_by_name:
+      return std::string(name);
+    default:
+      return std::nullopt;
+  }
+}
+
+/// The reading choices behind the @p choices and @p names of `rl_parse_reactivity`.
+rna_layout::io::ColumnSpec column_spec(const int* choices, const char* const* names) {
+  rna_layout::io::ColumnSpec spec;
+  spec.index = column_ref(choices, names[0]);
+  spec.value = column_ref(choices + 2, names[1]);
+  spec.error = column_ref(choices + 4, names[2]);
+  spec.sequence = column_ref(choices + 6, names[3]);
+  spec.delimiter = names[4];
+  if (choices[8] >= 0) {
+    spec.has_header = choices[8] != 0;
+  }
+  if (choices[9] != 0) {
+    spec.base = choices[10];
+  }
+  return spec;
+}
+
+/// Position of a resolved column, or -1 for a role the file has no column for.
+int column_position(const std::optional<rna_layout::io::ColumnRef>& role) {
+  return role ? std::get<int>(*role) : -1;
+}
+
+/// @p lines joined by line breaks, which none of them holds.
+template <typename Lines, typename Text>
+std::string joined_lines(const Lines& lines, Text&& text_of) {
+  std::string joined;
+  bool is_first = true;
+  for (const auto& line : lines) {
+    joined += is_first ? "" : "\n";
+    joined += text_of(line);
+    is_first = false;
+  }
+  return joined;
+}
+
+std::string joined_lines(const std::vector<std::string>& lines) {
+  return joined_lines(lines, [](const std::string& line) { return line; });
 }
 
 }  // namespace
@@ -168,6 +279,42 @@ int rl_check_overlaps_report(const double* x, const double* y, const int* pair_m
 }
 
 /**
+ * How many routed crossing lines overlap the drawing or an earlier line
+ * (`validate.check_routed_lines`). @p lines and @p points are laid out as
+ * `rl_last_crossing_lines` writes them: `(i, j, n_points)` per line, then
+ * every vertex as `x, y`.
+ *
+ * @return The number of such lines (`>= 0`), or `-1` on invalid input.
+ */
+int rl_check_routed_lines(const double* x, const double* y, const int* pair_map, int n,
+                          double node_r, double backbone_half_width, double pair_half_width,
+                          double tol, const int* lines, const double* points, int n_lines) {
+  g_last_error.clear();
+  if (x == nullptr || y == nullptr || pair_map == nullptr || n <= 0 || n_lines < 0 ||
+      (n_lines > 0 && (lines == nullptr || points == nullptr))) {
+    return fail("rl_check_routed_lines: null or empty input");
+  }
+  try {
+    std::vector<rna_layout::RoutedLine> routed;
+    std::size_t point = 0;
+    for (int k = 0; k < n_lines; ++k) {
+      rna_layout::RoutedLine line{lines[3 * k], lines[3 * k + 1], {}};
+      for (int v = 0; v < lines[3 * k + 2]; ++v, ++point) {
+        line.points.push_back({points[2 * point], points[2 * point + 1]});
+      }
+      routed.push_back(std::move(line));
+    }
+    const rna_layout::Coords coords{std::vector<double>(x, x + n), std::vector<double>(y, y + n)};
+    const rna_layout::pseudoknot::CleanLines clean = rna_layout::pseudoknot::clean_routed_lines(
+        coords, std::vector<int>(pair_map, pair_map + n), routed,
+        {node_r, backbone_half_width, pair_half_width, tol});
+    return n_lines - static_cast<int>(clean.lines.size());
+  } catch (const std::exception& exc) {
+    return fail(exc.what());
+  }
+}
+
+/**
  * The guaranteed pipeline with layout options (`layout_guaranteed`), same
  * semantics as Python's `layout_guaranteed_native`. Enums are their integer
  * values: @p exterior 0 auto, 1 line, 2 arc, 3 circle; @p diagram 0
@@ -195,6 +342,7 @@ int rl_layout_guaranteed(const char* structure, double node_r, int exterior, int
                          double compaction_budget_s, double area_min_budget_s,
                          double pseudoknot_budget_s, double* out_x, double* out_y, int* out_meta) {
   g_last_error.clear();
+  g_last_pair_map.clear();
   g_last_crossing_pairs.clear();
   g_last_crossing_lines.clear();
   if (structure == nullptr || out_x == nullptr || out_y == nullptr || out_meta == nullptr) {
@@ -236,12 +384,28 @@ int rl_layout_guaranteed(const char* structure, double node_r, int exterior, int
                           static_cast<int>(result.crossing_lines.size()),
                           static_cast<int>(n_points)};
     std::memcpy(out_meta, meta, sizeof(meta));
+    g_last_pair_map = std::move(result.pair_map);
     g_last_crossing_pairs = std::move(result.crossing_pairs);
     g_last_crossing_lines = std::move(result.crossing_lines);
     return n;
   } catch (const std::exception& exc) {
     return fail(exc.what());
   }
+}
+
+/**
+ * The pairs the last `rl_layout_guaranteed` drew as rungs (partner index or
+ * `-1`, @p n ints): the structure's pairs minus the pseudoknot tier's
+ * crossing pairs, including any it dropped.
+ *
+ * @return `n`, or `-1` if @p out is null or @p n is not the last layout's length.
+ */
+int rl_last_pair_map(int* out, int n) {
+  if (out == nullptr || n != static_cast<int>(g_last_pair_map.size())) {
+    return fail("rl_last_pair_map: null buffer or wrong length");
+  }
+  std::memcpy(out, g_last_pair_map.data(), sizeof(int) * g_last_pair_map.size());
+  return n;
 }
 
 /**
@@ -293,6 +457,230 @@ int rl_last_crossing_lines(int* out_lines, double* out_points, int max_lines, in
     }
   }
   return total;
+}
+
+/*===========================================================================
+ *  Hand edits (`edit.hpp`). Each returns `rl_edit_failed` on bad input.
+ *  @p pair_map is the nested one (pseudoknot pairs removed).
+ *==========================================================================*/
+
+/// `edit::parent_opener`: the 5' index of the pair around @p index, or -1 (exterior).
+int rl_parent_opener(const int* pair_map, int n, int index) {
+  return guarded([&] { return rna_layout::edit::parent_opener(pairs_of(pair_map, n), index); });
+}
+
+/// `edit::loop_ring` into @p out (room for @p n ints). @return How many were written.
+int rl_loop_ring(const int* pair_map, int n, int opener, int* out) {
+  return guarded([&] {
+    const std::vector<int> ring = rna_layout::edit::loop_ring(pairs_of(pair_map, n), opener);
+    std::memcpy(out, ring.data(), sizeof(int) * ring.size());
+    return static_cast<int>(ring.size());
+  });
+}
+
+/// `edit::loop_center` as `x, y` into @p out.
+int rl_loop_center(const double* x, const double* y, const int* pair_map, int n, int opener,
+                   double* out) {
+  return guarded([&] {
+    const rna_layout::Vec2 center =
+        rna_layout::edit::loop_center(drawing_of(x, y, n), pairs_of(pair_map, n), opener);
+    out[0] = center.x;
+    out[1] = center.y;
+    return 0;
+  });
+}
+
+/// `edit::swing_limits` as `reference, lowest, highest` into @p out.
+int rl_swing_limits(const double* x, const double* y, const int* pair_map, int n, int start,
+                    double pivot_x, double pivot_y, double* out) {
+  return guarded([&] {
+    const rna_layout::edit::Swing swing = rna_layout::edit::swing_limits(
+        drawing_of(x, y, n), pairs_of(pair_map, n), {start, {pivot_x, pivot_y}});
+    out[0] = swing.reference;
+    out[1] = swing.lowest;
+    out[2] = swing.highest;
+    return 0;
+  });
+}
+
+/// `edit::rotate_helix` within @p swing (as `rl_swing_limits` wrote it), then
+/// `edit::respace_loop` on the helix's loop about the pivot if @p respaces_loop.
+int rl_rotate_helix(double* x, double* y, const int* pair_map, int n, int start, double pivot_x,
+                    double pivot_y, const double* swing, double angle, int respaces_loop) {
+  return edit_in_place(x, y, n, [&](rna_layout::Coords& coords) {
+    const std::vector<int> pairs = pairs_of(pair_map, n);
+    const rna_layout::edit::Hinge hinge{start, {pivot_x, pivot_y}};
+    rna_layout::edit::rotate_helix(coords, pairs, hinge, {swing[0], swing[1], swing[2]}, angle);
+    if (respaces_loop != 0) {
+      rna_layout::edit::respace_loop(coords, pairs, rna_layout::edit::parent_opener(pairs, start),
+                                     hinge.pivot);
+    }
+  });
+}
+
+/// `edit::flip_helix`.
+int rl_flip_helix(double* x, double* y, const int* pair_map, int n, int start, double pivot_x,
+                  double pivot_y) {
+  return edit_in_place(x, y, n, [&](rna_layout::Coords& coords) {
+    rna_layout::edit::flip_helix(coords, pairs_of(pair_map, n), {start, {pivot_x, pivot_y}});
+  });
+}
+
+/// `edit::move_branch`.
+int rl_move_branch(double* x, double* y, const int* pair_map, int n, int start, double dx,
+                   double dy, int snaps_to_neighbors) {
+  return edit_in_place(x, y, n, [&](rna_layout::Coords& coords) {
+    rna_layout::edit::move_branch(coords, pairs_of(pair_map, n), start, {dx, dy},
+                                  snaps_to_neighbors != 0);
+  });
+}
+
+/// `edit::translate` of the @p count nucleotides in @p indices.
+int rl_translate(double* x, double* y, int n, const int* indices, int count, double dx, double dy) {
+  return edit_in_place(x, y, n, [&](rna_layout::Coords& coords) {
+    rna_layout::edit::translate(coords, std::vector<int>(indices, indices + count), {dx, dy});
+  });
+}
+
+/// `edit::flip_drawing`.
+int rl_flip_drawing(double* x, double* y, int n) {
+  return edit_in_place(x, y, n, rna_layout::edit::flip_drawing);
+}
+
+/// `edit::scale_drawing`.
+int rl_scale_drawing(double* x, double* y, int n, double factor) {
+  return edit_in_place(x, y, n, [&](rna_layout::Coords& coords) {
+    rna_layout::edit::scale_drawing(coords, factor);
+  });
+}
+
+/// `edit::principal_angle` into @p out. @return 1 when the drawing has a long axis, else 0.
+int rl_principal_angle(const double* x, const double* y, int n, double* out) {
+  return guarded([&] {
+    const std::optional<double> angle = rna_layout::edit::principal_angle(drawing_of(x, y, n));
+    *out = angle.value_or(0.0);
+    return angle ? 1 : 0;
+  });
+}
+
+/// `edit::orient_drawing`.
+int rl_orient_drawing(double* x, double* y, int n, double target_angle) {
+  return edit_in_place(x, y, n, [&](rna_layout::Coords& coords) {
+    rna_layout::edit::orient_drawing(coords, target_angle);
+  });
+}
+
+/**
+ * Read structure text (`structure_io.hpp`); the result is then read back
+ * field by field with `rl_parsed_field`.
+ *
+ * @param filename Picks the reader by extension; empty for pasted text,
+ *     which is read as dot-bracket / FASTA only.
+ * @return 0, or `rl_edit_failed` with the reason in `rl_last_error`.
+ */
+int rl_parse_structure(const char* text, const char* filename) {
+  return guarded([&] {
+    const std::string name = filename;
+    g_parsed = name.empty() ? rna_layout::io::parse_structure_text(text)
+                            : rna_layout::io::parse_structure_file(text, name);
+    return 0;
+  });
+}
+
+/// One field of the structure last read: 0 name, 1 sequence, 2 structure
+/// (empty when absent or @p field is none of these). Valid until the next read.
+const char* rl_parsed_field(int field) {
+  const std::string* fields[] = {&g_parsed.name, &g_parsed.sequence, &g_parsed.structure};
+  return field >= 0 && field < 3 ? fields[field]->c_str() : "";
+}
+
+/// `io::strict_pair_map` into @p out (one entry per character). @return The
+/// length, or `rl_edit_failed` with the reason in `rl_last_error`.
+int rl_strict_pair_map(const char* structure, int* out) {
+  return guarded([&] {
+    const std::vector<int> pair_map = rna_layout::io::strict_pair_map(structure);
+    std::copy(pair_map.begin(), pair_map.end(), out);
+    return static_cast<int>(pair_map.size());
+  });
+}
+
+/**
+ * Read a reactivity table (`reactivity_io.hpp`) and keep it for
+ * `rl_reactivity_table`, `rl_reactivity_text` and `rl_align_reactivity`.
+ *
+ * @param source  Name shown in error messages.
+ * @param choices Eleven ints. A pair (how, position) for each of the index,
+ *     value, error and sequence columns: how is 0 to sniff it, 1 for the
+ *     column at `position`, 2 for the column named in @p names. Then
+ *     has_header (-1 to sniff), whether a base is stated, and that base.
+ * @param names   Five strings: the header name of each of those four columns
+ *     (read when its how is 2), then the delimiter (empty to sniff).
+ * @return The number of rows, or `rl_edit_failed` with the reason in `rl_last_error`.
+ */
+int rl_parse_reactivity(const char* text, const char* source, const int* choices,
+                        const char* const* names) {
+  return guarded([&] {
+    g_reactivity = rna_layout::io::parse_reactivity(text, column_spec(choices, names), source);
+    g_reactivity_text[row_letters] =
+        joined_lines(g_reactivity.letters, [](const auto& entry) { return entry.second; });
+    g_reactivity_text[reader_warnings] = joined_lines(g_reactivity.warnings);
+    return static_cast<int>(g_reactivity.values.size());
+  });
+}
+
+/**
+ * The table last read.
+ *
+ * @param out_rows     Three doubles per row, ascending by index: the index,
+ *     the value and its standard error; `NaN` for a missing value or no error.
+ * @param out_resolved Eight ints saying what the reader decided: the column
+ *     of index, value, error and sequence (-1 for none), has_header (-1 when
+ *     it did not decide), whether the base is known, that base, and whether
+ *     the rows are in line order (a single-column file) instead of indexed.
+ * @return The number of rows.
+ */
+int rl_reactivity_table(double* out_rows, int* out_resolved) {
+  for (const auto& [index, value] : g_reactivity.values) {
+    const auto error = g_reactivity.errors.find(index);
+    *out_rows++ = static_cast<double>(index);
+    *out_rows++ = value;
+    *out_rows++ = error == g_reactivity.errors.end() ? std::nan("") : error->second;
+  }
+  const rna_layout::io::ColumnSpec& resolved = g_reactivity.resolved;
+  const int decided[] = {column_position(resolved.index),
+                         column_position(resolved.value),
+                         column_position(resolved.error),
+                         column_position(resolved.sequence),
+                         resolved.has_header ? static_cast<int>(*resolved.has_header) : -1,
+                         resolved.base ? 1 : 0,
+                         resolved.base.value_or(0),
+                         g_reactivity.is_in_line_order ? 1 : 0};
+  std::copy(std::begin(decided), std::end(decided), out_resolved);
+  return static_cast<int>(g_reactivity.values.size());
+}
+
+/// Lines about the table last read: 0 the sequence letter of each row (empty
+/// without a sequence column), 1 the reader's warnings, 2 the warnings of the
+/// latest `rl_align_reactivity`. Empty for any other @p which.
+const char* rl_reactivity_text(int which) {
+  return which >= 0 && which < reactivity_text_count ? g_reactivity_text[which].c_str() : "";
+}
+
+/**
+ * Fit the table last read to a structure (`io::align_to_structure`).
+ *
+ * @param sequence   The structure's sequence; empty for none.
+ * @param out_values @p length doubles; `NaN` where there is no measurement.
+ * @return 0, or `rl_edit_failed` with the reason in `rl_last_error`.
+ */
+int rl_align_reactivity(int length, const char* sequence, double* out_values) {
+  return guarded([&] {
+    const rna_layout::io::Alignment alignment =
+        rna_layout::io::align_to_structure(g_reactivity, length, sequence);
+    std::copy(alignment.values.begin(), alignment.values.end(), out_values);
+    g_reactivity_text[alignment_warnings] = joined_lines(alignment.warnings);
+    return 0;
+  });
 }
 
 }  // extern "C"

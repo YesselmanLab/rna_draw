@@ -12,8 +12,7 @@ machines; this section and the two plan files are the durable record.
 **State.** Phases 0, 1 and 2 are done. Phase 2 (port every Python layout tier to C++) was executed
 as work packages WP0–WP8 by Opus agents from `.claude/plans/phase2-engine-port-plan.md`; every WP
 has a "WP… results" section there with exact gate totals, deviations from the plan, and the files it
-touched. Phases 3–5 have not started. Nothing of Phase 3 exists yet (no `web/src`, no `package.json`);
-`web/spike/` holds only the WASM parity harness.
+touched. Phase 3 is done (see "Phase 3 done" below); Phases 4 and 5 have not started.
 
 **What exists now.**
 - One C++ entry `rna_layout::layout_guaranteed(structure, LayoutOptions)` (`include/rna_layout/
@@ -32,10 +31,8 @@ touched. Phases 3–5 have not started. Nothing of Phase 3 exists yet (no `web/s
   1 production, … 5 constructive, 6 pseudoknot (table in the header comment); `rl_last_crossing_pairs`,
   `rl_last_crossing_lines` for pseudoknot connectors; `rl_check_overlaps_count/_report`, `rl_last_error`.
   Harness: `node web/spike/harness.mjs $PWD/build-wasm/rna_layout.mjs web/spike/fixtures.json`.
-- GUI (PySide6, to be deleted in Phase 5) still works and is rebound: `EditorModel.from_ss` pins
-  exterior Line (`GUI_LAYOUT_OPTIONS`), Compact = relayout with exterior "arc". CLI default exterior is Auto.
-  `engine` field dropped from the document schema. Structure tree kept in `rna_draw/gui/model/
-  structure_tree.py` (GUI pair maps may hold PK-B pairs the C++ tree rejects).
+- The PySide6 editor is deleted (Phase 5). The pure-Python structure tree it held moved to
+  `benchmarks/structure_tree.py`, its one remaining user (`benchmarks/layout_defaults.py`).
 - Mockups (approved 2026-10-28): `.claude/mockups/web_editor_template.html` + `web_editor_scenes.json`
   (keys `trna`, `big`, `pk`, `layouts`) → `web_editor_batch3.html`. Design decisions in "Decisions" below
   and Phase 4.
@@ -71,11 +68,132 @@ WASM runs at native speed.
 - Leanness debt: provenance comments in `bindings.cpp` ("C++ port of rna_draw.layout.X") refer to deleted
   modules.
 
-**Next step: Phase 3** (below). Start with `web/` scaffolding (Vite + TypeScript + vitest, Svelte per
-"Decisions"), load the WASM module from `build-wasm`, port `rna_draw/gui/model/` module by module with
-golden fixtures exported from the Python model, and gate on the never-silent invariant through the WASM
-checker. The same agent pattern as Phase 2 (one detailed WP plan, one Opus agent per WP, each gated by
-tests, agents never commit) worked well.
+**Update 2026-11-27 (branch `web-editor`, uncommitted).** Repo hygiene: `numpy`/`scipy`/`gui` extra
+declared, ruff clean, `.github/workflows/ci.yml` replaces Travis (not yet run on GitHub), finished plan
+files removed. `web/` now exists: Vite + Svelte 5 + TypeScript + vitest; `src/engine/core.ts` (typed
+wrapper over the flat C ABI, parity-tested against `web/spike/fixtures.json`), `src/engine/worker.ts`
+(layout off the UI thread), `src/io/parse.ts`, `src/render/paint.ts` (Canvas2D, level of detail),
+`src/App.svelte` (a viewer: paste/open/drop, examples, Drawing / Exterior / Orientation, pan, zoom,
+verdict). Test host, tailnet only: https://mac-studio.tail2813f4.ts.net:8771 (LaunchAgent
+`com.jyesselman.rna-draw` serves `web/dist` on 127.0.0.1:8771; refresh with `npm run build`).
+Found: the engine silently drops unmatched brackets (`((..)` lays out); the TS parser rejects them.
+Speed (measure with `npm run bench` in `web/`, headless Chromium): drawing holds 60 fps at 5,000 nt;
+layout was the cost. Three engine changes: the post-pass no longer skips layouts with more than 20
+witnesses (`LayoutOptions::postpass_max_witnesses`, default none; the golden parity tests pass 20 to
+match Python), `SpatialHash` is a sorted flat array, and `overlap::OverlapTracker::check_moved`
+re-checks only what a trial move displaced (same report as `check_overlaps`; also the check to use
+per frame while dragging). Large rRNA (3,995 nt) 2.7 s → 0.7 s in the browser, synthetic 5,000 nt
+2.2 s → 0.44 s; hard set 1200–4000 nt clean 55 → 72 of 92.
+Appearance: `src/render/color.ts` (color by base, pairing, structure element, position, pasted data,
+plain; one palette slot per nucleotide plus a legend) and four styles in `paint.ts` (disks, rings,
+letters, trace). Rendering tests: `src/render/paint.test.ts` (recorded canvas: every structure ×
+coloring × style × theme × zoom draws each visible nucleotide once in its color), `color.test.ts`
+(palette contrast per theme) and `npm run test:render` (`bench/render.mjs`, real pixels in headless
+Chromium plus zoom, pan, hover, resize, files, bad input; reads `window.rnaDraw`). The post-pass now nudges single unpaired
+nucleotides when no rigid move helps (`nudge_depth_multiples`, off under `postpass_max_witnesses`
+for Python parity): hard set 415 → 428 of 450 on the production tier, the 3,995-nt rRNA included.
+Open: 12 hard-set structures with an empty hairpin `()` still go to the constructive tier, whose
+layouts are ~100× too spread out.
+
+**Phase 3 done 2026-11-27 (uncommitted).** The editor model is in TypeScript and checked against the
+Python model's recorded behaviour. The fixtures are frozen: the script that wrote them
+(`web/spike/export_model_fixtures.py`, in git history) went with the Python model in Phase 5. They are
+`web/src/model/model_fixtures.json` (9 structures, 2,114 model calls, state after each as a delta) and
+`web/src/io/format_fixtures.json` (CT, BPSEQ, pair lists, 452 reactivity texts each fitted to 14
+structures). Each slice was mutation-checked: deliberate breaks of the port must fail a test.
+- `web/src/model/`: `model.ts` (`EditorModel`: selection and scopes, rotate / translate / nudge / flip /
+  reset, whole-drawing moves, relayout, pair symbols, undo, `loadReactivity`), `tree.ts`, `geometry.ts`,
+  `hinge.ts`, `annotations.ts` (sequence, view settings, colors, highlights, pair symbols), `pairs.ts`
+  (20 pair symbols), `numbers.ts`, `document.ts` (`.rnadoc.json` read and write; Python opens a
+  web-written document).
+- `web/src/io/`: `parse.ts` (dot-bracket, FASTA-like, CT, BPSEQ), `reactivity.ts` (sniffing loader and
+  `alignToStructure`, same refusals and messages as Python).
+- Engine: `rl_check_routed_lines` in the WASM ABI (`Engine.dirtyLines`); one nucleotide with an arc or
+  circle exterior no longer gives NaN (`curl_exterior_onto_arc`).
+- Deliberate differences from Python: the model flags routed pseudoknot lines that a move left running
+  through the drawing (`staleLines`; Python moves stay silent about them); a pseudoknot pair drawn as a
+  rung no longer overflows the stack (Python's GUI model recurses forever on
+  `((([[[[.....<<{]]]]))).>>}`); a column override outside the file is refused with a message.
+- Not ported, because Phase 4 replaces them: `scene.py` as such (`drawnPairs`, `numberLabels` and
+  `color.ts` cover what the canvas needs), `style_presets.py` beyond the view defaults, Matplotlib
+  colormaps (the web ramps in `color.ts` stand in).
+- Open for Phase 4: reroute or visibly mark stale pseudoknot lines after a move; replace
+  `parseValues` with the loader when the data panel is built.
+
+### Phase 4 in progress (2026-11-27, uncommitted)
+
+Done and tested (`npm test` 106, `node bench/render.mjs edit` 127 checks, full `test:render`):
+- `App.svelte` holds an `EditorModel` for standard drawings; `toDrawing()` in `paint.ts` is the one
+  place y is flipped (engine y up, screen y down), `toEngine()` maps a pointer back.
+- Mode switch (Stylize / Arrange / Build, default Arrange) with per-mode accent, dock header,
+  selection line and status-bar mode + hint. Gestures gated per the Qt flags: Stylize = click
+  ladder, breadcrumb, shift-click, box, no moves; Arrange = Select by Nucleotide / Helix / Motif,
+  rotate-drag, residue drag, arrow nudges, Flip / Reset / Undo / Redo; Build = pan only.
+- Painter: selection rings + pivot, highlight bands, custom fills (`withFills` in `color.ts`),
+  pair symbols at level of detail 2 (double line, wide rung, cis/trans markers), numbers from
+  `numberLabels`. Stylize dock paints the selection: Color, Highlight, Pair symbol.
+- Arrange "Helix" selects the slice from the clicked pair inward (same as Qt `_select_helix`);
+  click the outermost pair to turn the whole arm. Undo and redo clear the selection (as in Qt).
+
+- Layers panel on `annotations.view` (Circles / Letters / Backbone / Pairs / Numbers; a slider
+  drag is one undo step). Arrange: Re-layout (keeps paint and undo), Mirror, Lay flat, Stand up,
+  Tighter / Looser.
+- Data file loader (`model.loadReactivity`: source, coverage, range, Remove); pasted list kept.
+- Header Open / Save: `.rnadoc.json` round trip (`document.ts`), dot-bracket / FASTA / CT /
+  BPSEQ open, flagged documents say so. Export SVG and PNG (`render/svg.ts`, one painter for
+  screen and file; overlap halos kept, selection marks dropped).
+
+Still to do in Phase 4: version snapshots (History), style presets + `.rnastyle.json`, data
+range (vmin/vmax) and column mapping, pair popover on canvas, pseudoknot re-route after moves.
+(Done since: landing screen, warn card, zoom to selection, Build "ok line".)
+
+**Drag a piece next to another: done 2026-11-28 (uncommitted).** Shift-drag in Arrange moves a
+helix from its base with everything beyond it (`EditorModel.dragSelection`, measured from the
+drawing at press so the path does not matter). The loop bases joining it to its neighbours turn
+and stretch with the gap (not `redistributeLoop`: that needs a round loop); a free tail moves
+along. It snaps to one backbone step from another piece it arrives near (not one it started
+near). Overlaps mark live; one undo step.
+
+**Editing geometry is C++ (2026-11-28, uncommitted):** `include/rna_layout/edit.hpp` /
+`edit.cpp` (loop queries, turn / flip / move a helix, whole-drawing moves), reached through
+`rl_*` entry points in `bindings_wasm.cpp` and `Edits` in `web/src/engine/core.ts`.
+`web/src/model/{geometry,hinge,tree}.ts` are deleted; `model.ts` keeps only selection state.
+Structure parsers are C++ (`structure_io.hpp`, 2026-11-28; Python's `io_formats.py` calls it too). Still TypeScript besides the renderer: reactivity reader, document format
+(each duplicated in Python), number labels, pair symbols.
+
+Known rough edges: number labels can touch each other (30/40 on the tRNA); selection is kept
+across a mode switch but an Arrange helix selection widens oddly on the first Stylize click;
+custom fills are not shown in circle / arc plots.
+
+Layout space work (2026-11-27/28, uncommitted): exterior curl fixed and fitted per side of
+each domain (`fitted_domain_spreads`), stretched loops pulled back in (`tighten_loops.cpp`,
+`LayoutOptions::tighten_loops`, off in the Python parity tests). Left: loops a neighbouring
+branch blocks (needs coordinated moves), and the sparse constructive tier.
+
+**Profiled 2026-11-28:** the overlap check's candidate-pair sort was 60% of the rRNA layout; `spatial_hash.cpp` now orders by counting, not sorting (native 770 → 322 ms, browser 935 → 460 ms). Both builds were already `-O3`; WASM link-time optimization gave only 5% and was left off. What is left is the same drawing being fully re-checked about seven times by successive pipeline stages.
+
+**Document format stays out of C++:** it is JSON mapped onto each side's own objects, so C++ would add a JSON library and marshalling and remove nothing; `model.test.ts` already holds the TypeScript reader/writer to Python's documents.
+
+**Next step:** History snapshots. The reactivity reader is C++ since 2026-11-29 (`reactivity_io.hpp`; `Engine.alignReactivity` in the web editor, `rna_draw.reactivity` in Python); `parseValues` stays TypeScript.
+
+### Phase 5 mostly done (2026-11-27, uncommitted)
+
+- `electron/` (plain CommonJS, no build step): `main.cjs` serves `web/dist` from `app://rna-draw/`
+  (so the WASM engine and its worker load as on a web server), native menus, File ▸ Open through
+  the native dialog, Save / Export through the page's downloads with a native save dialog,
+  window size and last folder kept in `userData/settings.json` (no `electron-store`).
+  `preload.cjs` exposes one thing, `window.rnaDrawHost.onCommand`; `App.svelte` maps the
+  commands (`COMMANDS`). When hosted, the menu owns the ⌘ shortcuts (the page skips them).
+- `npm test` in `electron/` = `smoke.mjs` (Playwright drives the real shell: draw, open, modes,
+  undo, save, export, settings). `node smoke.mjs <executable>` checks a packaged build;
+  `npm run dist` packages (unsigned; default icon).
+- Deleted: `rna_draw/gui/` (all of it), the 33 Qt / model test files, the `gui` extra and
+  `rna-draw-gui` script, the fixture generator. CI no longer installs Qt; it runs the shell smoke
+  test under xvfb (not yet seen green on GitHub).
+- Deviations from the plan above: no root npm workspace (two small packages, `web/` and
+  `electron/`); shell in JavaScript, not TypeScript; no `electron-store`.
+- Left: app icon, code signing / notarization, installers built in CI, GitHub Pages deploy,
+  recent files, file associations.
 
 ## Goal
 
@@ -326,7 +444,7 @@ silent contract is asserted in C++ tests and re-asserted from Python.
 Gate: `benchmarks/hard_gate.py` numbers unchanged (clean rate per size bucket); Python
 layout package reduced to bindings + types.
 
-### Phase 3 — TypeScript editor model (2–3 sessions)
+### Phase 3 — TypeScript editor model (2–3 sessions) — DONE 2026-11-27
 
 Port `rna_draw/gui/model/` + `hinge.py` module by module (same names: `selection`,
 `transform`, `arrange`, `style`, `history`, `io`, `reactivity`, `pairs`/`basepair`,

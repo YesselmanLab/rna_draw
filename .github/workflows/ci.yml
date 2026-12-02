@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: [master, cpp-layout-core, web-editor]
+  pull_request:
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - name: C++ unit tests
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+      - run: pytest -q -n auto
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the WebAssembly engine
+        run: |
+          emcmake cmake -B build-wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-wasm
+      - name: Native vs WASM parity
+        run: node web/spike/harness.mjs "$PWD/build-wasm/rna_layout.mjs" web/spike/fixtures.json
+      - name: Web app tests and build
+        working-directory: web
+        run: |
+          mkdir -p src/engine/wasm && cp ../build-wasm/rna_layout.mjs ../build-wasm/rna_layout.wasm src/engine/wasm/
+          npm ci
+          npm run check
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run test:render
+      - name: Desktop shell
+        working-directory: electron
+        run: |
+          npm ci
+          xvfb-run -a npm test
