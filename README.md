@@ -6,6 +6,10 @@
 </p>
 
 <p align="center">
+  <a href="https://yesselmanlab.github.io/rna_draw/"><b>Open the editor in your browser</b></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/YesselmanLab/rna_draw/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/YesselmanLab/rna_draw/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
   <img alt="C++17" src="https://img.shields.io/badge/C%2B%2B-17-00599c">
@@ -59,6 +63,9 @@ columns `sequence`, `name` and `data` (or `reactivity`, `dms`, `shape`) are used
 may be a list of rows or any orientation written by `pandas.DataFrame.to_json`.
 
 ### Run it
+
+The editor is published at <https://yesselmanlab.github.io/rna_draw/>. Nothing is uploaded: files
+are read and drawn in the browser. To run it locally:
 
 ```shell
 cd web

@@ -51,3 +51,23 @@ jobs:
         run: |
           npm ci
           xvfb-run -a npm test
+      - name: Package the editor for GitHub Pages
+        if: github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  # Publishes the editor the wasm job just built and tested.
+  pages:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [native, wasm]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
