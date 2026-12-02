@@ -37,6 +37,8 @@ requires_native = pytest.mark.skipif(
 # The goldens were frozen on macOS; another platform's libm drifts by up to
 # ~2e-7 over thousands of trig calls (electron-migration-plan.md Phase 1).
 COORD_TOL = 1e-6
+# Two frozen goldens compared with each other: no platform drift.
+GOLDEN_TOL = 1e-9
 PORTED_TIERS = {"production", "pseudoknot", "fallback", "empty"}
 # pipeline.json constructive rows whose coordinates Python's wall-clock
 # compaction / area-min budgets truncated (they differ from every
@@ -107,9 +109,9 @@ def test_constructive_tier_matches_golden(row: dict) -> None:
     assert _max_abs_diff(cpp["y"], golden["y"]) <= COORD_TOL
     pipeline_diff = max(_max_abs_diff(row["x"], golden["x"]), _max_abs_diff(row["y"], golden["y"]))
     if row["id"] in TIME_TRUNCATED_IDS:
-        assert pipeline_diff > COORD_TOL, "no longer truncated: drop it from TIME_TRUNCATED_IDS"
+        assert pipeline_diff > GOLDEN_TOL, "no longer truncated: drop it from TIME_TRUNCATED_IDS"
     else:
-        assert pipeline_diff <= COORD_TOL
+        assert pipeline_diff <= GOLDEN_TOL
 
 
 @requires_native
