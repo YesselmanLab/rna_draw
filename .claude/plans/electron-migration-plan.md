@@ -301,8 +301,7 @@ parallel; Phase 3 needs Phase 1; Phase 4 needs the mockups.
 
 ### Phase 0 — Mockup sprint (1–2 sessions, no code)
 
-Seed: `.claude/mockups/modes_interactive.html`, `stylize_redesign.html`,
-`stylize_styles.html` (authoritative tokens and the Stylize spec). Produce, as interactive
+Seed: the Qt-era mockups (since deleted; see git history). Produce, as interactive
 HTML Artifacts for sign-off:
 
 1. App shell × 3 modes (Stylize / Arrange / Build) at desktop width, dark and light.
@@ -482,7 +481,7 @@ Gate: parity checklist (below) ticked against the Qt build on the same `.rnadoc.
 2. `git rm -r rna_draw/gui/` (desktop + model + hinge: all 56 files), the 29 Qt test files
    and the 5 model-only test files (their logic now lives in TS fixtures), `rna-draw-gui`
    script, PySide6 anywhere. `pyproject.toml`: no new extras needed (no server, no widget).
-3. README / ROADMAP / memory updated; CI added (ruff, mypy, pytest, ctest, `npm test`,
+3. README / memory updated; CI added (ruff, mypy, pytest, ctest, `npm test`,
    wasm build, Playwright smoke, electron build).
 
 Gate: `git grep -i -E "pyside|qtcore|qtwidgets|anywidget|fastapi"` empty; Python test suite

@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "rna_draw"
 version = "0.1.0"
-description = "A minimal python package for drawing nucleic acid secondary structures."
+description = "Draw nucleic acid secondary structures with layouts that are checked for overlaps."
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{ name = "Joe Yesselman", email = "jyesselm@unl.edu" }]
@@ -49,7 +49,6 @@ select = ["E", "F", "I"]
 # `from ...colorer import *` star-imports plus pre-existing import ordering.
 "rna_draw/draw.py" = ["F403", "F405", "I001"]
 "rna_draw/colorer.py" = ["I001"]
-"generate_readme.py" = ["E741", "F401", "I001"]
 "tests/test_colorer.py" = ["F401", "F841", "I001"]
 "tests/test_data.py" = ["F841", "I001"]
 "tests/test_render.py" = ["I001"]

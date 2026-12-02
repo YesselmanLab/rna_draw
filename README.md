@@ -1,149 +1,176 @@
-# rna_draw
+<h1 align="center">rna_draw</h1>
 
-[![CI](https://github.com/YesselmanLab/rna_draw/actions/workflows/ci.yml/badge.svg)](https://github.com/YesselmanLab/rna_draw/actions/workflows/ci.yml)
+<p align="center">
+  Draw, edit and compare nucleic acid secondary structures.<br>
+  One C++ layout engine behind an interactive editor, a Python library and a command line.
+</p>
 
-A Python package for drawing nucleic acid secondary structures. Layouts come from a C++ engine
-(`src/layout_core`) and every drawing is overlap-checked: it is either clean or explicitly flagged.
+<p align="center">
+  <a href="https://github.com/YesselmanLab/rna_draw/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/YesselmanLab/rna_draw/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
+  <img alt="C++17" src="https://img.shields.io/badge/C%2B%2B-17-00599c">
+  <img alt="WebAssembly" src="https://img.shields.io/badge/engine-WebAssembly-654ff0">
+</p>
 
-## Install
+![The rna_draw editor showing tRNA-Phe colored by base](docs/images/editor.png)
 
-Needs a C++17 compiler and CMake (the engine is built on install).
+## Why rna_draw
+
+- **No hidden overlaps.** Every layout is tested by an independent overlap checker. A drawing is
+  either clean or visibly flagged; this holds from a 13 nt hairpin to a 4,000 nt rRNA and for
+  pseudoknots.
+- **One engine everywhere.** The layout code is C++17. It is built natively for Python and as
+  WebAssembly for the editor, so the editor, the library and the command line draw the same picture.
+- **Fast.** A typical structure is laid out in milliseconds, and the editor runs entirely in the
+  browser with no server.
+- **Made for data.** Color by base, pairing, structural element, position or per-nucleotide values
+  such as DMS and SHAPE reactivity.
+
+## The editor
+
+A static web app (`web/`) that also runs as a desktop app (`electron/`).
+
+| | |
+|---|---|
+| **Edit** | Type a sequence or dot-bracket structure and the drawing follows. Add or remove pairs and nucleotides on the canvas. Full undo and redo. |
+| **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change. |
+| **Style** | Disks, rings, letters or a trace; six colorings; numbering, backbone and pair styles; light and dark themes. |
+| **Export** | SVG and PNG figures. Drawings save as `.rnadoc.json` and reopen exactly as left. |
+
+### Tables of structures
+
+Open a table with one structure per row and page through it, search it, or view many rows at once at
+a shared scale. A reactivity column colors each drawing, and sequence shared by every row (for
+example primer sites) can be trimmed.
+
+![Twelve designs from a CSV file drawn side by side and colored by reactivity](docs/images/table-grid.png)
+
+### Files it reads
+
+| Kind | Formats |
+|---|---|
+| Structure | dot-bracket (`.dbn`, `.db`, `.txt`), FASTA, CT, BPSEQ |
+| Drawing | `.rnadoc.json` |
+| Table | CSV, TSV, JSON, JSON Lines, Parquet |
+| Reactivity | `.shape`, `.map`, ShapeMapper profiles, delimited text |
+
+A table needs a `structure` column (also read: `dot_bracket`, `secondary_structure`, `ss`). The
+columns `sequence`, `name` and `data` (or `reactivity`, `dms`, `shape`) are used when present. JSON
+may be a list of rows or any orientation written by `pandas.DataFrame.to_json`.
+
+### Run it
+
+```shell
+cd web
+npm install
+npm run wasm     # builds the engine; needs Emscripten
+npm run dev      # http://localhost:5173
+```
+
+For the desktop app, build the web app first (`npm run build` in `web/`), then:
+
+```shell
+cd electron
+npm install
+npm start
+```
+
+## Python library and command line
+
+Install from GitHub. The engine is compiled during installation, so a C++17 compiler and CMake are
+required.
 
 ```shell
 python -m pip install git+https://github.com/YesselmanLab/rna_draw.git
 ```
 
-Development setup, tests and the web editor: see [ROADMAP.md](ROADMAP.md).
+Each call below has the same form on the command line and in Python, and writes a PNG.
 
-## Usage
+```shell
+rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -render_type res_type -out hairpin
+```
 
-There are two ways to call rna_draw. First is the command line exe that was installed with the package 
+```python
+import rna_draw as rd
 
-## How to: 
+rd.rna_draw(ss="(((((....)))))", seq="GGGACUUCGGUCCC", render_type="res_type", out="hairpin")
+```
 
-- [basic usage](#basic-usage)
-	- [just secondary structure](#just-secondary-structure)
-	- [supplying a sequence](#supplying-a-sequence)
-	- [adding render type](#adding-render-type)
-	- [second render type example](#second-render-type-example)
-	- [supplying custom colors](#supplying-custom-colors)
-- [coloring examples](#coloring-examples)
-	- [using single color codes](#using-single-color-codes)
-	- [changing default color](#changing-default-color)
-	- [using xkcd colors](#using-xkcd-colors)
-	- [overwriting render type colors](#overwriting-render-type-colors)
-- [using experimental data](#using-experimental-data)
-	- [basic coloring with data](#basic-coloring-with-data)
-	- [ignoring data by restype](#ignoring-data-by-restype)
-	- [setting min and max values](#setting-min-and-max-values)
-## basic usage
-### just secondary structure
-all that is needed is to supply a secondary structure
-```shell
-rna_draw -ss ".(((.....)))." 
-```
+| `render_type="res_type"` | `render_type="paired"` | `data_str=...` |
+|:---:|:---:|:---:|
+| ![tRNA colored by base](docs/images/python-base.png) | ![tRNA colored by pairing](docs/images/python-paired.png) | ![tRNA colored by reactivity](docs/images/python-data.png) |
+
+### Options
+
+| Option | Purpose |
+|---|---|
+| `ss`, `seq` | Dot-bracket structure and sequence. Pseudoknots use `[]`, `{}` and `<>`. |
+| `out` | Output file name, without the `.png` extension. |
+| `render_type` | Color scheme: `res_type`, `paired`, `motif` or `none`. |
+| `color_str` | Explicit colors, which override the scheme. Ranges such as `1-5:r;6-13:b`, or one code per nucleotide such as `rrrrbbbbbgggg`. Accepts the codes `r g b y c m w e o` and any [xkcd color name](https://xkcd.com/color/rgb/). |
+| `default_color` | Color for nucleotides nothing else colors. |
+| `data_str`, `data_file` | Per-nucleotide values, given inline separated by `;` or read from a reactivity file. |
+| `data_palette`, `data_vmin`, `data_vmax` | Matplotlib palette and the value range it spans. |
+| `data_ignore_restype` | Bases whose values are not drawn, for example `GU` for DMS. |
+| `exterior` | Shape of the exterior loop: `auto`, `line`, `arc` or `circle`. |
+| `diagram` | `standard`, `circle_plot` or `arc_plot`. |
+| `orientation` | `auto`, `wide` or `tall`. |
+| `doc`, `save_doc` | Draw from, or write, a `.rnadoc.json` drawing shared with the editor. |
+
+`rna_draw -h` lists every option.
+
+### Layout without drawing
+
 ```python
-rd.rna_draw(ss='.(((.....))).')
+from rna_draw import check_overlaps, layout_guaranteed
+
+result = layout_guaranteed("((((....))))..((((....))))")
+result.flagged   # False: the layout passed the overlap check
 ```
-![](resources/imgs/test_0.png)
-### supplying a sequence
-sequence identity can be supplied through -seq option. Any letter can be supplied.
+
+## How the layout works
+
+Structures pass through up to four engines, most compact first, and the first result that passes the
+overlap checker is used:
+
+1. an RNApuzzler-style layout with loop-inflation repair,
+2. a constructive layout that is free of overlaps by construction,
+3. a pseudoknot layout that draws crossing pairs over a nested drawing,
+4. a circle, which always succeeds and is always flagged.
+
+[docs/layout_algorithm.md](docs/layout_algorithm.md) describes each stage and the measurements behind
+it.
+
+## Development
+
 ```shell
-rna_draw -ss ".(((.....)))." -seq AUGANNNNNUCAA 
+pip install -e ".[dev]"                 # builds the Python extension
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+ctest --test-dir build                  # C++ unit tests
+pytest -q -n auto                       # Python tests, including C++ parity checks
+ruff check .
+
+cd web && npm test                      # editor model, file readers, rendering
+npm run check                           # type check
+npm run build && npm run test:render    # the built app in headless Chromium
+cd ../electron && npm test              # desktop app smoke test
 ```
-```python
-rd.rna_draw(ss='.(((.....))).', seq='AUGANNNNNUCAA')
-```
-![](resources/imgs/test_1.png)
-### adding render type
-can supply a render type to color with a specific style. res_type, colors by residue color.
-```shell
-rna_draw -ss ".(((.....)))." -seq AUGANNNNNUCAA -render_type res_type 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', seq='AUGANNNNNUCAA', render_type='res_type')
-```
-![](resources/imgs/test_2.png)
-### second render type example
-there are different types of render types, here is showing "paired", which colors by whether a residue is in a basepair.
-```shell
-rna_draw -ss ".(((.....)))." -seq AUGANNNNNUCAA -render_type paired 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', seq='AUGANNNNNUCAA', render_type='paired')
-```
-![](resources/imgs/test_3.png)
-### supplying custom colors
-The user can supply any set of colors as long as they are not overlapping. The format is resnum_min-resnum_max:color. You also do a single resnum in the format resnum:color. In this case we are using single letter codes. The available codes are red (r), greeen (g), blue (b), yellow (y), cyan (c), magenta (m), white (w), gray (e), orange(o)
-```shell
-rna_draw -ss ".(((.....)))." -seq AUGANNNNNUCAA -color_str 1-5:r;6-13:b 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', seq='AUGANNNNNUCAA', color_str='1-5:r;6-13:b')
-```
-![](resources/imgs/test_4.png)
-## coloring examples
-### using single color codes
-using the single color codes its one can specify a color string with the same length as the secondary structure. The available codes are red (r), greeen (g), blue (b), yellow (y), cyan (c), magenta (m), white (w), gray (e), orange(o).
-```shell
-rna_draw -ss ".(((.....)))." -color_str rrrrbbbbbgggg 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', color_str='rrrrbbbbbgggg')
-```
-![](resources/imgs/test_5.png)
-### changing default color
-if the color string does not cover all residues the default color will be used for the rest. You can change this color.
-```shell
-rna_draw -ss ".(((.....)))." -color_str 1-5:r -default_color y 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', color_str='1-5:r', default_color='y')
-```
-![](resources/imgs/test_6.png)
-### using xkcd colors
-colors can be a mixture of single character codes and xkcd colors (https://xkcd.com/color/rgb/)
-```shell
-rna_draw -ss ".(((.....)))." -color_str purple;green;blue;pink;brown;red;fuchsia;hunter green;mustard yellow;eggplant;off white;r;r 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', color_str='purple;green;blue;pink;brown;red;fuchsia;hunter green;mustard yellow;eggplant;off white;r;r')
-```
-![](resources/imgs/test_7.png)
-### overwriting render type colors
-color_str always overrides render type colors, to allow for more flexibility in coloring.d xkcd colors (https://xkcd.com/color/rgb/). Here we changed the color of residue 5 to 9 which would of been gray but instead is aqua blue.
-```shell
-rna_draw -ss ".(((.....)))." -seq AUGANNNNNUCAA -color_str 5-9:aqua blue -render_type res_type 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', seq='AUGANNNNNUCAA', color_str='5-9:aqua blue', render_type='res_type')
-```
-![](resources/imgs/test_8.png)
-## using experimental data
-### basic coloring with data
-data can be supplied directly using ; to seperate each data point
-```shell
-rna_draw -ss ".(((.....)))." -seq AUGAAAAAAUCAA -data_str 0;1;2;3;4;5;6;7;8;9;10;11;12 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', seq='AUGAAAAAAUCAA', data_str='0;1;2;3;4;5;6;7;8;9;10;11;12')
-```
-![](resources/imgs/test_9.png)
-### ignoring data by restype
-Specific data can be ignored if its not applicable. For example G and U for DMS chemical mapping.
-```shell
-rna_draw -ss ".(((.....)))." -seq AUGAAAAAAUCAA -data_str 0;1;2;3;4;5;6;7;8;9;10;11;12 -data_ignore_restype GU 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', seq='AUGAAAAAAUCAA', data_str='0;1;2;3;4;5;6;7;8;9;10;11;12', data_ignore_restype='GU')
-```
-![](resources/imgs/test_10.png)
-### setting min and max values
-Can set the min and max value for coloring. Anything below or equal to vmin will be colored as the min value with the palette.
-```shell
-rna_draw -ss ".(((.....)))." -seq AUGAAAAAAUCAA -data_str 0;1;2;3;4;5;6;7;8;9;10;11;12 -data_vmin 3 -data_vmax 9 
-```
-```python
-rd.rna_draw(ss='.(((.....))).', seq='AUGAAAAAAUCAA', data_str='0;1;2;3;4;5;6;7;8;9;10;11;12', data_vmin=3, data_vmax=9)
-```
-![](resources/imgs/test_11.png)
+
+Continuous integration runs all of the above on Linux for every push.
+
+### Repository layout
+
+| Path | Contents |
+|---|---|
+| `include/rna_layout/`, `src/layout_core/` | C++ layout engine, overlap checker, Python and WebAssembly bindings, unit tests |
+| `rna_draw/` | Python package: rendering, coloring, reactivity readers, command line |
+| `web/` | Editor (Svelte 5, TypeScript, Vite) |
+| `electron/` | Desktop shell around the built editor |
+| `tests/`, `benchmarks/` | Python tests and the layout quality and speed benchmarks |
+| `docs/` | Layout algorithm notes and README images |
+
+## Credits
+
+Developed by the [Yesselman Lab](https://github.com/YesselmanLab) at the University of
+Nebraska–Lincoln. The primary layout follows the RNApuzzler algorithm (Wiegreffe et al., 2019),
+reimplemented here in C++.
