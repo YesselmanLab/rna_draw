@@ -13,6 +13,7 @@ constructive layout C++ returns is checker-clean.
 
 from __future__ import annotations
 
+import math
 import pytest
 from conftest import load_fixture, random_structure
 
@@ -132,7 +133,8 @@ def _assert_steps(cpp: list, golden: list) -> None:
     assert len(cpp) == len(golden)
     for (c_opener, c_value, c_kept), (g_opener, g_value, g_kept) in zip(cpp, golden):
         assert (c_opener, c_kept) == (g_opener, g_kept)
-        assert abs(c_value - g_value) <= COORD_TOL
+        # The value is a bounding-box area, so its size sets the tolerance.
+        assert math.isclose(c_value, g_value, rel_tol=1e-9, abs_tol=COORD_TOL)
 
 
 def _assert_envelope(cpp: dict, golden: dict) -> None:
