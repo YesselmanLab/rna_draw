@@ -109,6 +109,8 @@ if(NOT EMSCRIPTEN)
 endif()
 
 add_library(rna_layout_core STATIC ${RNA_LAYOUT_CORE_SOURCES})
+# The Python extension is a shared module: on Linux its static inputs must be position independent.
+set_target_properties(rna_layout_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(rna_layout_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_options(rna_layout_core PRIVATE ${RNA_DRAW_FP_FLAGS})
 
