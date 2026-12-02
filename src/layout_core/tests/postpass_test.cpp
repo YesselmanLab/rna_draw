@@ -8,6 +8,7 @@
 
 #include "rna_layout/postpass.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <random>

@@ -9,6 +9,7 @@
 
 #include "rna_layout/pseudoknot_engine.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>

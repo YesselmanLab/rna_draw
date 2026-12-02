@@ -3,6 +3,7 @@
 // mockup's 241-nt `line` layout (seven domains); Python parity on the 60 golden fixtures
 // lives in `tests/test_layout_options_parity.py`.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
