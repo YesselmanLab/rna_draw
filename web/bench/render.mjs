@@ -754,6 +754,7 @@ async function paging(page) {
   await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 3 && [...document.querySelectorAll(".gallery canvas")].every((tile) => tile.width > 0));
   const inked = await page.evaluate(() => [...document.querySelectorAll(".gallery canvas")].every((tile) => new Set(tile.getContext("2d").getImageData(0, 0, tile.width, tile.height).data).size > 8));
   expect(inked && (await page.locator(".pager output").textContent()) === "1–3 of 3", "the grid draws every row of the table at once");
+  expect((await page.locator("header .doc").textContent()) === "set.csv" && (await page.getByLabel("Sequence", { exact: true }).count()) === 0, "the grid names the table, not one row, and hides the one row's lines");
   await page.locator(".gallery button", { hasText: "three" }).click();
   now = await shown();
   expect(now.name === "three" && (await page.locator(".gallery").count()) === 0, "a click on a tile opens that row in the editor");

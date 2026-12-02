@@ -288,6 +288,8 @@
 
   /** The structures of an opened table, to page through; `tableAt` is the one drawn. */
   let table = $state.raw<Entry[]>([]);
+  /** The file the table came from, named in place of one drawing while the grid shows many. */
+  let tableName = $state("");
   let tableAt = $state(0);
   let tableQuery = $state("");
   /** Whether each is drawn without the ends every sequence in the table shares. */
@@ -346,7 +348,7 @@
         : parsed && !parsed.schema ? readFrame(parsed)
         : null;
       if (rows && !rows.length) throw new Error("no row holds a structure");
-      [table, tableAt, tableQuery] = [rows ?? [], 0, ""];
+      [table, tableName, tableAt, tableQuery] = [rows ?? [], file.name, 0, ""];
       if (rows) showEntry(0);
       else if (parsed) openDrawing(await checker, parsed, label);
       else {
@@ -917,8 +919,13 @@
     <b class="brand">rna_draw</b>
     <div class="anchor">
       <button class="docchip" class:on={popover === "structure"} aria-expanded={popover === "structure"} onclick={() => (popover = "structure")} title="Name, sequence and structure">
-        <span class="doc">{structure ? name || "untitled" : "No structure open"}</span>
-        {#if drawing}<small>{drawing.x.length.toLocaleString()} nt</small>{/if}
+        {#if gridSize && table.length}
+          <span class="doc">{tableName}</span>
+          <small>{table.length.toLocaleString()} structures</small>
+        {:else}
+          <span class="doc">{structure ? name || "untitled" : "No structure open"}</span>
+          {#if drawing}<small>{drawing.x.length.toLocaleString()} nt</small>{/if}
+        {/if}
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
       </button>
       {#if popover === "structure"}
@@ -978,6 +985,7 @@
   </header>
 
   <div class="strip" role="group" aria-label="Sequence and structure">
+    {#if !(gridSize && table.length)}
     <label for="typed-sequence">Sequence</label>
     <input
       id="typed-sequence"
@@ -1005,6 +1013,7 @@
       onscroll={() => (sequenceField!.scrollLeft = structureField!.scrollLeft)}
     />
     {#if typedNote}<span class="okline bad">✕ {typedNote}</span>{/if}
+    {/if}
     {#if table.length}
       {@const { here, start, end } = tablePage}
       <span class="label">Table</span>

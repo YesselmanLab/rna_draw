@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Many structures drawn side by side, each fitted to its tile; a click opens one in the editor.
+  // Many structures drawn side by side at one scale; a click opens one in the editor.
   import type { Engine, LayoutOptions, LayoutResult } from "./engine/core";
   import type { Entry } from "./io/table";
   import { parseValues } from "./io/parse";
@@ -47,53 +47,61 @@
     return layout;
   }
 
-  /** Tiles waiting to be drawn, one per turn of the event loop so the page stays live. */
-  const waiting = new Map<HTMLCanvasElement, () => void>();
-  function drawNext() {
-    const [first] = waiting;
-    if (!first) return;
-    waiting.delete(first[0]);
-    first[1]();
-    if (waiting.size) setTimeout(drawNext);
+  const canvases = $state<HTMLCanvasElement[]>([]);
+
+  /**
+   * Draw every tile at one scale, the largest at which each fits its tile, so
+   * nucleotides are the same size across the window and all show the same
+   * detail. What cannot be drawn says why.
+   */
+  function drawAll() {
+    const theme = themeOf(root!, dark);
+    const ready = tiles.map(({ entry }) => {
+      try {
+        const { structure, sequence } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
+        const layout = layoutOf(structure);
+        const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
+        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, overlapping: [] }), coloring: colorize(colorMode, { pairMap: layout.pairMap, sequence, values }, dark) };
+      } catch (err) {
+        return err instanceof Error ? err.message : String(err);
+      }
+    });
+    const ratio = window.devicePixelRatio || 1;
+    const fits = ready.map((tile, k) => (typeof tile === "string" ? null : fitView(tile.drawing, canvases[k].clientWidth, canvases[k].clientHeight, TILE_MARGIN)));
+    const scale = Math.min(...fits.flatMap((fit) => (fit ? [fit.scale] : [])));
+    ready.forEach((tile, k) => {
+      const canvas = canvases[k], fit = fits[k];
+      const context = canvas.getContext("2d")!;
+      const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+      [canvas.width, canvas.height] = [w * ratio, h * ratio];
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      if (typeof tile === "string" || !fit) {
+        canvas.title = String(tile);
+        context.fillStyle = theme.red;
+        context.font = "12px ui-sans-serif, system-ui, sans-serif";
+        context.fillText("cannot be drawn (hover for why)", 10, 20);
+        return;
+      }
+      canvas.title = "";
+      // The same point stays at the tile's centre as the scale drops from this tile's own fit to the shared one.
+      const shrink = scale / fit.scale;
+      const view = { scale, ox: w / 2 - (w / 2 - fit.ox) * shrink, oy: h / 2 - (h / 2 - fit.oy) * shrink };
+      paint(context, tile.drawing, view, theme, w, h, { coloring: tile.coloring, style, settings });
+    });
   }
 
-  /** Draw `entry` on its canvas, now and whenever it or the look changes; what cannot be drawn says why. */
-  function drawn(canvas: HTMLCanvasElement, tile: { entry: Entry; look: unknown }) {
-    const queue = ({ entry }: { entry: Entry; look: unknown }) => {
-      if (!waiting.size) setTimeout(drawNext);
-      waiting.set(canvas, () => {
-        const context = canvas.getContext("2d")!;
-        const ratio = window.devicePixelRatio || 1;
-        const [w, h] = [canvas.clientWidth, canvas.clientHeight];
-        [canvas.width, canvas.height] = [w * ratio, h * ratio];
-        context.setTransform(ratio, 0, 0, ratio, 0, 0);
-        const theme = themeOf(canvas, dark);
-        try {
-          const { structure, sequence } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
-          const layout = layoutOf(structure);
-          const drawing = toDrawing(layout, layout.x, layout.y, { sequence, overlapping: [] });
-          const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
-          const coloring = colorize(colorMode, { pairMap: layout.pairMap, sequence, values }, dark);
-          paint(context, drawing, fitView(drawing, w, h, TILE_MARGIN), theme, w, h, { coloring, style, settings });
-          canvas.title = "";
-        } catch (err) {
-          context.clearRect(0, 0, w, h);
-          canvas.title = err instanceof Error ? err.message : String(err);
-          context.fillStyle = theme.red;
-          context.font = "12px ui-sans-serif, system-ui, sans-serif";
-          context.fillText("cannot be drawn (hover for why)", 10, 20);
-        }
-      });
-    };
-    queue(tile);
-    return { update: queue, destroy: () => void waiting.delete(canvas) };
-  }
+  // Redraw after the page has laid the tiles out, whenever the rows, the look or the room changes.
+  $effect(() => {
+    void [tiles, colorMode, style, settings, dark, options, width, height, columns];
+    const timer = setTimeout(drawAll);
+    return () => clearTimeout(timer);
+  });
 </script>
 
 <div class="gallery" bind:this={root} style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}>
-  {#each tiles as { at, entry } (at)}
+  {#each tiles as { at, entry }, k (at)}
     <button onclick={() => onpick(at)} title={entry.detail ?? "Open in the editor"}>
-      <canvas use:drawn={{ entry, look: [colorMode, style, settings, dark, options, width, height, columns] }}></canvas>
+      <canvas bind:this={canvases[k]}></canvas>
       <span>{entry.label}<small>{entry.structure.length.toLocaleString()} nt</small></span>
     </button>
   {/each}
