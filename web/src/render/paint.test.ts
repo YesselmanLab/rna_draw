@@ -498,6 +498,13 @@ describe("annotations", () => {
     const middle = [(X(1) + X(8)) / 2, (Y(1) + Y(8)) / 2];
     expect(Math.hypot(circle.x - middle[0], circle.y - middle[1])).toBeCloseTo(1.3 * circle.r, 6);
     expect(Math.hypot(circle.x - X(1), circle.y - Y(1))).toBeLessThan(Math.hypot(circle.x - X(8), circle.y - Y(8))); // first marker toward the 5′ side
+    // Between two letters the markers shrink to fit: the outer edge of each stays short of its letter.
+    const lettered = hairpin({ pairs, sequence: "GGGAAAACCC" });
+    const fitted = record(lettered, 16);
+    const ring = fitted.rec.fills.find((f) => f.style === theme.canvas)!.path.arcs[0];
+    const span = Math.hypot(lettered.x[8] - lettered.x[1], lettered.y[8] - lettered.y[1]) * fitted.view.scale;
+    expect(ring.r).toBeLessThan(circle.r);
+    expect(1.3 * ring.r + ring.r).toBeLessThan(span / 2 - 0.34 * 1.15 * 16);
     d.pairs![1].symbol = "ww_cis";
     const cis = record(d, 16).rec;
     expect(cis.fills.find((f) => f.style === theme.canvas)!.path.arcs).toEqual([]);
