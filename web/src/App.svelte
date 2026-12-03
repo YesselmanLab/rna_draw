@@ -800,6 +800,7 @@
     window.rnaDrawHost?.onCommand((command, file) => COMMANDS[command]?.(file));
     // A link can carry a drawing after the #, which is how `rna_draw.editor` opens one in a notebook.
     const linked = new URLSearchParams(location.hash.slice(1));
+    if (linked.get("theme")) dark = linked.get("theme") === "dark";
     if (linked.get("structure")) {
       text = [linked.get("sequence"), linked.get("structure")].filter(Boolean).join("\n");
       void draw(linked.get("name") ?? "");

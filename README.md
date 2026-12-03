@@ -91,6 +91,12 @@ required.
 python -m pip install git+https://github.com/YesselmanLab/rna_draw.git
 ```
 
+On Linux (and so in Google Colab) a prebuilt wheel installs in seconds, with no compiler:
+
+```shell
+python -m pip install rna_draw --find-links https://github.com/YesselmanLab/rna_draw/releases/expanded_assets/wheels
+```
+
 ### In a notebook
 
 [Open the demo notebook in Google Colab](https://colab.research.google.com/github/YesselmanLab/rna_draw/blob/main/examples/rna_draw_demo.ipynb): figures, colors, data, strands, grids and the editor, with nothing to install on your computer.
@@ -135,7 +141,8 @@ rd.grid(structures, sequences, names=names, columns=4, color="element")
 
 `rna_draw.editor` opens a structure in the interactive editor, inside the notebook. It runs in
 the browser from the published page, so it needs an internet connection; `url=` points it at a local
-copy instead.
+copy instead. It opens in light colors to match the page; `dark=True` opens it dark, and the button at
+its top right switches.
 
 ```python
 rd.editor("(((((....)))))", "GGGACUUCGGUCCC")

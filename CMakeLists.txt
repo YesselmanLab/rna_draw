@@ -144,7 +144,12 @@ else()
 
   install(TARGETS _layout_core DESTINATION rna_draw)
 
-  # ctest unit tests: pure C++, no Python/pybind11 in the loop.
+  # ctest unit tests: pure C++, no Python/pybind11 in the loop. A pip install
+  # (scikit-build-core sets SKBUILD) builds the module only: the 42 test
+  # programs took most of the time of an install from source.
+  if(SKBUILD)
+    return()
+  endif()
   foreach(rna_layout_test_name geometry_test config_test turtle_test tree_test
                                bounding_boxes_test config_tree_test bounding_wedge_test
                                intersections_test intersect_tree_test puzzler_test

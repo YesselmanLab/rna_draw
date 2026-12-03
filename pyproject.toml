@@ -37,6 +37,8 @@ testpaths = ["tests"]
 [tool.ruff]
 target-version = "py39"
 line-length = 100
+# The demo notebook's install line is one long shell command.
+extend-exclude = ["examples/*.ipynb"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]

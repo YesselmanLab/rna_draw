@@ -221,6 +221,7 @@ def editor(
     sequence: str = "",
     *,
     name: str = "",
+    dark: bool = False,
     height: int = 640,
     url: str = EDITOR_URL,
 ) -> Editor:
@@ -233,6 +234,8 @@ def editor(
         structure: Dot-bracket structure, as for `figure`.
         sequence: One letter per nucleotide, or empty.
         name: Title shown above the drawing.
+        dark: Open the editor in its dark colors. The default is light, like a notebook page;
+            the button at the top right of the editor switches between the two.
         height: Height of the editor in pixels.
         url: Where the editor is served. The default needs an internet connection; pass the
             address of a local copy (`web/dist` behind any file server) to work without one.
@@ -241,5 +244,6 @@ def editor(
         The editor; `url` also opens it in a browser tab.
     """
     given = {"structure": structure, "sequence": sequence, "name": name}
+    given["theme"] = "dark" if dark else "light"
     link = urlencode({key: value for key, value in given.items() if value}, quote_via=quote)
     return Editor(f"{url}#{link}", height)

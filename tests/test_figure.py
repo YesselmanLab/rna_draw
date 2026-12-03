@@ -77,8 +77,9 @@ def test_editor_is_a_frame_whose_link_carries_the_drawing():
     opened = rd.editor("((((+))))", "GGCC+GGCC", name="duplex 1", url="http://localhost:8771/")
     assert opened.url == (
         "http://localhost:8771/#structure=%28%28%28%28%2B%29%29%29%29"
-        "&sequence=GGCC%2BGGCC&name=duplex%201"
+        "&sequence=GGCC%2BGGCC&name=duplex%201&theme=light"
     )
+    assert rd.editor("(((...)))", dark=True).url.endswith("&theme=dark")
     assert f'<iframe src="{opened.url}"' in opened._repr_html_()
 
 
