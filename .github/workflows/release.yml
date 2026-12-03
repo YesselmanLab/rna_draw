@@ -1,5 +1,6 @@
-# Builds the Python package for Linux, macOS and Windows. A published GitHub release sends it to
-# PyPI (trusted publishing, no token); a manual run only builds, to try the wheels first.
+# Builds the Python package and the desktop app for Linux, macOS and Windows. A published GitHub
+# release sends the package to PyPI (trusted publishing, no token) and attaches the installers to the
+# release; a manual run only builds, to try them first.
 name: Release
 on:
   release:
@@ -30,6 +31,63 @@ jobs:
         with:
           name: sdist
           path: dist/*.tar.gz
+
+  # The editor is built once; each system then wraps it in its own installer.
+  editor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          emcmake cmake -B build-wasm -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-wasm
+          mkdir -p web/src/engine/wasm && cp build-wasm/rna_layout.mjs build-wasm/rna_layout.wasm web/src/engine/wasm/
+          cd web && npm ci && npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editor
+          path: web/dist
+
+  desktop:
+    needs: [editor]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: editor
+          path: web/dist
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - working-directory: electron
+        run: npm ci && npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            electron/dist/*.dmg
+            electron/dist/*.exe
+            electron/dist/*.AppImage
+            electron/dist/*.deb
+            electron/dist/*.rpm
+      - name: Attach the installers to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" $(ls electron/dist/*.{dmg,exe,AppImage,deb,rpm} 2>/dev/null) --clobber
 
   pypi:
     if: github.event_name == 'release'

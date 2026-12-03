@@ -4,7 +4,9 @@
   "private": true,
   "version": "0.1.0",
   "description": "Desktop shell for the rna_draw editor",
-  "author": "Yesselman Lab",
+  "author": { "name": "Yesselman Lab", "email": "jyesselm@unl.edu" },
+  "homepage": "https://github.com/YesselmanLab/rna_draw",
+  "license": "MIT",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
@@ -21,8 +23,8 @@
     "files": ["main.cjs", "preload.cjs", "icon.png"],
     "icon": "icon.png",
     "extraResources": [{ "from": "../web/dist", "to": "web" }],
-    "mac": { "target": ["dmg", "zip"], "category": "public.app-category.education" },
-    "linux": { "target": ["AppImage"], "category": "Science" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "category": "public.app-category.education" },
+    "linux": { "target": ["AppImage", "deb", "rpm"], "category": "Science" },
     "win": { "target": ["nsis"] }
   },
   "overrides": { "tar": "^8.1.1", "minimatch@>=7 <11.0.10": "^11.0.10" }
