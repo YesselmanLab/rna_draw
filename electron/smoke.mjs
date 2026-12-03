@@ -29,8 +29,7 @@ const saved = async (id, name) => {
   return existsSync(target) ? readFile(target, "utf8") : "";
 };
 
-// The editor starts on its landing screen and the engine (WebAssembly in a worker) draws.
-await page.locator(".landing button.link").first().click();
+// The editor opens on its first example and the engine (WebAssembly in a worker) draws.
 await page.waitForFunction(() => document.querySelector(".verdict.ok"));
 expect((await app()).n === 76, "the first example draws in the shell");
 

@@ -1052,9 +1052,8 @@ for (const run of [
   { tag: "small@3x", options: { colorScheme: "dark", deviceScaleFactor: 3, viewport: { width: 700, height: 560 } }, structures: STRUCTURES.slice(0, 3) },
 ]) {
   if ((ONLY_EDITING || ONLY_TOUR) && !run.interact) continue;
-  const { page, errors, landing, close } = await openApp(run.options);
-  expect(!landing.drawn && landing.card.includes("Open a structure") && landing.status.includes("No structure open"), `${run.tag}: the app starts on the landing screen with nothing drawn`);
-  expect((await page.locator(".landing").count()) === 0, `${run.tag}: the landing screen goes once a structure is open`);
+  const { page, errors, start, close } = await openApp(run.options);
+  expect(!start.landing && start.status.includes("tRNA-Phe"), `${run.tag}: the app opens on tRNA-Phe, not an empty editor`);
   if (!ONLY_EDITING && !ONLY_TOUR) await matrix(page, run.tag, run);
   if (run.interact && !ONLY_EDITING) await touring(page);
   if (run.interact && !ONLY_TOUR) {

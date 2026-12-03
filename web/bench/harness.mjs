@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 
-/** @returns the page on the app's first drawing, the errors it logs, and `close`. */
+/** @returns the page on the app's opening drawing, the errors it logs, and `close`. */
 export async function openApp(options = {}) {
   const server = createServer(async (request, response) => {
     const path = join(DIST, request.url === "/" ? "index.html" : request.url.split("?")[0]);
@@ -26,11 +26,10 @@ export async function openApp(options = {}) {
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  // The app starts with nothing open; the landing's first example gets it going.
-  const landing = { card: await page.locator(".landing").textContent(), status: await page.locator("header .doc").textContent(), drawn: await page.evaluate(() => !!window.rnaDraw.drawing) };
-  await page.locator(".landing button.link").first().click();
+  // The app opens on its first example.
   await page.waitForFunction(() => document.querySelector(".verdict"));
-  return { page, errors, landing, close: () => browser.close().then(() => server.close()) };
+  const start = { landing: await page.locator(".landing").count(), status: await page.locator("header .doc, .docchip").first().textContent() };
+  return { page, errors, start, close: () => browser.close().then(() => server.close()) };
 }
 
 /** Two animation frames: what was asked for is on screen. */

@@ -157,9 +157,9 @@ function measure() {
     const ratio = contrast(over(el.getAttribute("fill") ?? "#000", opacity(el), under), under);
     if (ratio < 3) defect("text-low-contrast", `${el.getAttribute("fill")} on ${disk ? disk.getAttribute("fill") : "canvas"}: ${ratio.toFixed(1)}`, (3 - ratio) * R);
   }
-  // A stroke around a filled shape is that shape's rim, not a line on the canvas.
-  const rims = new Set(filled.map((shape) => shape.getAttribute("d")));
-  for (const el of strokes.filter((line) => !rims.has(line.getAttribute("d")))) {
+  // A stroke that starts on a filled shape is that shape's rim, not a line on the canvas.
+  const onShape = (line) => filled.some((shape) => shape.isPointInFill(line.getPointAtLength(0)));
+  for (const el of strokes.filter((line) => !onShape(line))) {
     const ratio = contrast(over(el.getAttribute("stroke"), +(el.getAttribute("opacity") ?? 1) * +(el.getAttribute("stroke-opacity") ?? 1), canvas), canvas);
     if (ratio < 3) defect("line-low-contrast", `${el.getAttribute("stroke")}: ${ratio.toFixed(1)}`, (3 - ratio) * R);
   }

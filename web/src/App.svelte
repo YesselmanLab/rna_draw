@@ -28,10 +28,10 @@
    * Edit changes the molecule itself.
    */
   const TOOLS = {
-    select: { name: "Select", key: "V", hint: "Click a nucleotide; click again to widen. Shift-click adds, Shift-drag boxes." },
-    move: { name: "Move", key: "M", hint: "Drag a helix to move it, with everything beyond it; near another piece it settles one step away. Arrows nudge." },
-    rotate: { name: "Rotate", key: "R", hint: "Drag a helix to turn it about its junction. Arrows nudge." },
-    edit: { name: "Edit", key: "E", hint: "Drag from one nucleotide to another to pair them. Click one to change its letter, unpair, insert or delete." },
+    select: { color: "#3b82f6", icon: "M3.5 2.5l9 4.6-3.9 1.2-1.3 3.9z", tip: "click a nucleotide, click again to widen", name: "Select", key: "V", hint: "Click a nucleotide; click again to widen. Shift-click adds, Shift-drag boxes." },
+    move: { color: "#16a34a", icon: "M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2", tip: "drag a helix next to another piece", name: "Move", key: "M", hint: "Drag a helix to move it, with everything beyond it; near another piece it settles one step away. Arrows nudge." },
+    rotate: { color: "#f59e0b", icon: "M13 8a5 5 0 11-1.6-3.7M13 2.5v3h-3", tip: "drag a helix to turn it about its junction", name: "Rotate", key: "R", hint: "Drag a helix to turn it about its junction. Arrows nudge." },
+    edit: { color: "#e0457b", icon: "M2.5 13.5l.6-3L10.6 3a1.4 1.4 0 012 0l.4.4a1.4 1.4 0 010 2L5.5 12.9zM9.5 4.1l2.4 2.4", tip: "drag between two nucleotides to pair them; change letters, unpair, insert, delete", name: "Edit", key: "E", hint: "Drag from one nucleotide to another to pair them. Click one to change its letter, unpair, insert or delete." },
   } as const;
   type Tool = keyof typeof TOOLS;
   const BASES = ["A", "C", "G", "U"];
@@ -716,7 +716,7 @@
     if (linked.get("structure")) {
       text = [linked.get("sequence"), linked.get("structure")].filter(Boolean).join("\n");
       void draw(linked.get("name") ?? "");
-    }
+    } else if (!structure) void loadExample(examples[0]); // never an empty editor: it opens on tRNA-Phe
   }
 
   function onKey(event: KeyboardEvent) {
@@ -1294,20 +1294,13 @@
 
     {#if model && !viewer}
       <div class="rail" role="group" aria-label="Tool">
-        <button class:on={tool === "select"} aria-pressed={tool === "select"} aria-label="Select" title="Select (V): click a nucleotide, click again to widen" onclick={() => (tool = "select")}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5l9 4.6-3.9 1.2-1.3 3.9z" /></svg>
-        </button>
-        <button class:on={tool === "move"} aria-pressed={tool === "move"} aria-label="Move" title="Move (M): drag a helix next to another piece" onclick={() => (tool = "move")}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" /></svg>
-        </button>
-        <button class:on={tool === "rotate"} aria-pressed={tool === "rotate"} aria-label="Rotate" title="Rotate (R): drag a helix to turn it about its junction" onclick={() => (tool = "rotate")}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 11-1.6-3.7M13 2.5v3h-3" /></svg>
-        </button>
-        <button class:on={tool === "edit"} aria-pressed={tool === "edit"} aria-label="Edit" title="Edit (E): drag between two nucleotides to pair them; change letters, unpair, insert, delete" onclick={() => (tool = "edit")}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l.6-3L10.6 3a1.4 1.4 0 012 0l.4.4a1.4 1.4 0 010 2L5.5 12.9zM9.5 4.1l2.4 2.4" /></svg>
-        </button>
+        {#each Object.entries(TOOLS) as [key, { name, key: shortcut, tip, icon, color }]}
+          <button class:on={tool === key} style:--tool={color} aria-pressed={tool === key} aria-label={name} title="{name} ({shortcut}): {tip}" onclick={() => (tool = key as Tool)}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={icon} /></svg>
+          </button>
+        {/each}
       </div>
-      {#if !selectionText}<p class="toolhint"><b>{TOOLS[tool].name}</b> {TOOLS[tool].hint}</p>{/if}
+      {#if !selectionText}<p class="toolhint" style:--tool={TOOLS[tool].color}><b>{TOOLS[tool].name}</b> {TOOLS[tool].hint}</p>{/if}
     {/if}
 
     {#if model && selectionText && barSpot && !viewer}
@@ -1500,7 +1493,7 @@
     </div>
   </div>
 
-  <aside>
+  <aside class:arranging={tool === "move" || tool === "rotate"} style:--tool={TOOLS[tool].color}>
     <section>
       <h2>Color</h2>
       <div class="seg wrap" role="group" aria-label="Color by">
@@ -1811,6 +1804,11 @@
   }
   section { padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
   section:last-child { border-bottom: 0; }
+  /* The sections the tool in hand works with come first, under headings in its color. */
+  aside { display: flex; flex-direction: column; }
+  aside section { flex: none; }
+  aside.arranging section.layout { order: -1; }
+  aside.arranging section.layout h2, aside:not(.arranging) section:not(.layout) h2 { color: var(--tool); }
   h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
   .fileline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 8px; font-size: 12.5px; }
   .fileline b { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }
@@ -1848,10 +1846,12 @@
 
   .rail, .selbar, .chip, .zoom, .corner > .icon { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--float); }
   .rail { position: absolute; left: 12px; top: 12px; display: grid; gap: 2px; padding: 3px; border-radius: 10px; }
-  .rail button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-color: transparent; background: none; color: var(--muted); }
-  .rail button.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-  .toolhint { position: absolute; left: 60px; top: 12px; right: 270px; margin: 0; padding: 7px 0; color: var(--faint); font-size: 12px; pointer-events: none; }
-  .toolhint b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+  .rail button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border-color: transparent; background: none; color: var(--tool); }
+  .rail button svg { width: 24px; height: 24px; }
+  .rail button:hover { background: color-mix(in srgb, var(--tool) 10%, transparent); }
+  .rail button.on { border-color: var(--tool); background: color-mix(in srgb, var(--tool) 22%, transparent); }
+  .toolhint { position: absolute; left: 72px; top: 12px; right: 270px; margin: 0; padding: 7px 0; color: var(--faint); font-size: 12px; pointer-events: none; }
+  .toolhint b { color: var(--tool); font-weight: 600; margin-right: 4px; }
 
   .selbar { position: absolute; z-index: 2; display: grid; gap: 6px; padding: 5px; border-radius: 10px; width: max-content; }
   .selbar.away { visibility: hidden; }
