@@ -33,4 +33,20 @@ export async function openApp(options = {}) {
   return { page, errors, landing, close: () => browser.close().then(() => server.close()) };
 }
 
+/** Two animation frames: what was asked for is on screen. */
+export const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+export const click = (page, name) => page.getByRole("button", { name, exact: true }).click();
+export const setTool = (page, name) => page.getByRole("group", { name: "Tool" }).getByRole("button", { name }).click();
+/** Opens the structure sheet under the drawing's name, if it is not open already. */
+export const openSheet = async (page) => (await page.locator(".sheet").count()) || page.locator(".docchip").click();
+/** Draws `text` from the structure sheet, then picks `tool`. */
+export async function draw(page, text, tool = "Select") {
+  await openSheet(page);
+  await page.locator("textarea").first().fill(text);
+  await click(page, "Draw");
+  await page.waitForFunction(() => !document.querySelector(".busy"));
+  await setTool(page, tool);
+  await frames(page);
+}
+
 export const examples = JSON.parse(await readFile(new URL("../src/examples.json", import.meta.url), "utf8"));

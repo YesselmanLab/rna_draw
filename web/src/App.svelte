@@ -792,6 +792,8 @@
         flagged: model?.flagged ?? false,
         overlaps: model?.overlaps ?? [],
         canUndo: model?.canUndo ?? false,
+        /** The SVG export of what is drawn and the frame that places it, for bench/audit.mjs. */
+        exported: () => (drawing && coloring ? { svg: toSvg(drawing, { coloring, style, settings }, theme(), null), ...exportFrame(drawing) } : null),
       }),
     });
     dark = !window.matchMedia("(prefers-color-scheme: light)").matches;

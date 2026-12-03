@@ -91,7 +91,7 @@ const EXPORT_NODE_R = 10;
 export function exportFrame(d: Drawing): { view: View; width: number; height: number } {
   const scale = d.x.length ? EXPORT_NODE_R / d.nodeR : 1;
   const box = d.x.length ? extent(d) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  const pad = 4.5 * EXPORT_NODE_R; // room for number labels (2.2 radii out) and their digits
+  const pad = 4.5 * EXPORT_NODE_R; // room for number labels beside the outermost nucleotides
   const width = Math.ceil((box.maxX - box.minX) * scale + 2 * pad), height = Math.ceil((box.maxY - box.minY) * scale + 2 * pad);
   return { view: { scale, ox: pad - box.minX * scale, oy: pad - box.minY * scale }, width, height };
 }

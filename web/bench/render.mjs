@@ -6,7 +6,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { examples, openApp } from "./harness.mjs";
+import { click, draw, examples, frames, openApp, openSheet, setTool } from "./harness.mjs";
 
 /** `node bench/render.mjs edit` runs only the interaction and editing checks. */
 const ONLY_EDITING = process.argv[2] === "edit";
@@ -108,27 +108,12 @@ function inspect() {
   };
 }
 
-const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-const click = (page, name) => page.getByRole("button", { name, exact: true }).click();
 const state = (page) => page.evaluate(() => {
   const { view, lod, width, height, drawing } = window.rnaDraw;
   return { view, lod, width, height, n: drawing.x.length, x: [...drawing.x.slice(0, 50)], y: [...drawing.y.slice(0, 50)], nodeR: drawing.nodeR };
 });
 
-const setTool = (page, name) => page.getByRole("group", { name: "Tool" }).getByRole("button", { name }).click();
-/** Opens the structure sheet under the drawing's name, if it is not open already. */
-const openSheet = async (page) => (await page.locator(".sheet").count()) || page.locator(".docchip").click();
 const choose = (page, setting, value) => page.locator(`#layout-${setting}`).selectOption(value);
-
-/** Draws `text` from the structure sheet, then picks `tool`. */
-async function draw(page, text, tool = "Select") {
-  await openSheet(page);
-  await page.locator("textarea").first().fill(text);
-  await click(page, "Draw");
-  await page.waitForFunction(() => !document.querySelector(".busy"));
-  await setTool(page, tool);
-  await frames(page);
-}
 
 /** Everything the editing checks read: screen positions of all nucleotides plus the selection and verdict. */
 const editState = (page) => page.evaluate(() => {

@@ -172,22 +172,28 @@ function besideOf(d: Drawing): Beside {
   let placed = besides.get(d.y);
   if (placed && placed.key.every((value, k) => value === key[k])) return placed;
   const marks = crossingMarks(d, d.crossingPairs, d.routedLines);
+  const breaks = d.strandEnds ?? [];
+  // Every line drawn, for labels to keep off: pseudoknot marks, backbone, pairs.
   const lines = segmentsOf(marks);
+  for (let i = 0; i < n; i++) {
+    if (i + 1 < n && !breaks.includes(i)) lines.push([d.x[i], d.y[i], d.x[i + 1], d.y[i + 1]]);
+    if (d.pairMap[i] > i) lines.push([d.x[i], d.y[i], d.x[d.pairMap[i]], d.y[d.pairMap[i]]]);
+  }
   const ends: Beside["ends"] = [];
   // An end label points away from its strand unless a nucleotide, a line or another end label is in the way.
-  const field = { x: d.x, y: d.y, nodeR: R, labels: ends, lines, reach: R * 5, enough: R * 2 };
+  const field = { x: d.x, y: d.y, nodeR: R, labels: ends, lines };
   const end = (i: number, toward: number, text: string) => {
     const dx = d.x[i] - d.x[toward], dy = d.y[i] - d.y[toward], length = Math.hypot(dx, dy) || 1;
-    ends.push({ ...clearestSpot(field, i, R * 2.3, dx / length, dy / length), text });
+    const { x, y } = clearestSpot(field, i, text.length, dx / length, dy / length);
+    ends.push({ x, y, text });
   };
-  const breaks = d.strandEnds ?? [];
   // A strand of one nucleotide has no direction to label.
   [-1, ...breaks].forEach((before, k) => {
     const first = before + 1, last = breaks[k] ?? n - 1;
     if (last > first) end(first, first + 1, "5′"), end(last, last - 1, "3′");
   });
   // The ends carry 5′ and 3′, so only the interval is numbered.
-  const numbers = numberLabels(d.x, d.y, R, every, start, ends, lines).filter((label) => (label.index + start) % every === 0);
+  const numbers = numberLabels(d.x, d.y, R, every, start, ends, lines);
   besides.set(d.y, (placed = { key, marks, ends, numbers }));
   return placed;
 }

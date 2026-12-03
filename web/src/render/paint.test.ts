@@ -531,7 +531,10 @@ describe("annotations", () => {
     numbers.forEach((label) => {
       const i = Number(label.text) - 5;
       const sx = d.x[i] * view.scale + view.ox, sy = d.y[i] * view.scale + view.oy;
-      expect(Math.hypot(label.x - sx, label.y - sy)).toBeCloseTo(2.2 * d.nodeR * view.scale, 6);
+      // The label's box sits 0.6 radii off the disk, so its center is 2 to 2.3 radii from the nucleotide's.
+      const away = Math.hypot(label.x - sx, label.y - sy) / (d.nodeR * view.scale);
+      expect(away).toBeGreaterThan(1.95);
+      expect(away).toBeLessThan(2.3);
       for (let j = 0; j < d.x.length; j++) {
         expect(Math.hypot(label.x - (d.x[j] * view.scale + view.ox), label.y - (d.y[j] * view.scale + view.oy))).toBeGreaterThan(d.nodeR * view.scale);
       }

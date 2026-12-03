@@ -11,7 +11,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
     "bench": "node bench/speed.mjs",
-    "test:render": "node bench/render.mjs"
+    "test:render": "node bench/render.mjs",
+    "test:audit": "node bench/audit.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",

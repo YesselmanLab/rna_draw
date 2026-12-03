@@ -29,10 +29,17 @@ namespace {
 constexpr double pi = 3.14159265358979323846;
 /// Radius of a nucleotide in the figure: large enough for letters and numbers.
 constexpr double radius_px = 10.0;
-/// Margin around the drawing: number labels sit 2.2 radii out, plus their digits.
+/// Margin around the drawing: room for number labels beside the outermost nucleotides.
 constexpr double margin_px = 4.5 * radius_px;
 constexpr int label_directions = 16;
-constexpr double label_offset_radii = 2.2;
+/// Half the width of a label per character, and half its height, in radii.
+constexpr double label_half_character = 0.29;
+constexpr double label_half_height = 0.4;
+/// Gaps tried between a nucleotide and its label, in radii: the next only when the one before
+/// leaves no clear spot.
+constexpr std::array<double, 3> label_gaps = {0.6, 1.4, 2.2};
+/// A label with this much room around it, in radii, is clear.
+constexpr double label_clear = 0.15;
 constexpr int ramp_steps = 32;
 
 /// A color for each page: `[dark, light]`.
@@ -730,15 +737,20 @@ struct EndLabel {
   const char* text;
 };
 
-/// What a label keeps clear of, and how it is scored.
+/// What a label keeps clear of.
 struct LabelField {
   const std::vector<double>& x;  ///< Nucleotide centers.
   const std::vector<double>& y;
   double node_r;
-  const std::vector<Vec2>& labels;  ///< Labels already placed.
-  const std::vector<Line>& lines;   ///< Pseudoknot lines.
-  /// Clearance beyond this is not worth more, so the preferred direction decides.
-  double enough;
+  const std::vector<Vec2>&
+      labels;  ///< Labels already placed, by their centers; each counts as a disk.
+  const std::vector<Line>& lines;  ///< Every line drawn: backbone, pairs, pseudoknot marks.
+};
+
+/// Where a label goes, and whether it is clear of everything there.
+struct LabelSpot {
+  Vec2 at;
+  bool clear;
 };
 
 double distance_to(const Line& line, double px, double py) {
@@ -752,53 +764,97 @@ double distance_to(const Line& line, double px, double py) {
   return std::hypot(px - line.first.x - dx * along, py - line.first.y - dy * along);
 }
 
-/// How far the point is from everything in @p field but nucleotide @p i itself.
-double clearance(const LabelField& field, std::size_t i, double px, double py) {
-  double clear = field.enough;
-  // Only what is this close to the nucleotide can touch its label.
-  const double reach = field.enough + field.node_r * 3;
-  for (std::size_t j = 0; j < field.x.size(); ++j) {
-    if (j != i && std::abs(field.x[j] - field.x[i]) < reach &&
-        std::abs(field.y[j] - field.y[i]) < reach) {
-      clear = std::min(clear, std::hypot(px - field.x[j], py - field.y[j]));
-    }
-  }
-  // A label is wider than a disk, so a placed label counts as a radius nearer.
-  for (const Vec2& placed : field.labels) {
-    clear = std::min(clear, std::hypot(px - placed.x, py - placed.y) - field.node_r);
-  }
-  for (const Line& line : field.lines) {
-    clear = std::min(clear, distance_to(line, px, py));
-  }
-  return clear;
-}
-
 /**
- * The clearest of 16 spots @p offset from nucleotide @p i. Among spots about
- * as clear, the one nearest the direction @p prefer wins; @p weight is what
- * that is worth, in radii.
+ * Where the label of nucleotide @p i, @p characters long, goes: one of 16
+ * directions, its box the nearest gap from the disk that leaves it clear of
+ * the other disks, the placed labels and the lines. Among spots about as
+ * clear (a radius of room is as good as more), the one nearest the direction
+ * @p prefer wins. When every spot touches something, the one touching least.
  */
-Vec2 clearest_spot(const LabelField& field, std::size_t i, double offset, const Vec2& prefer,
-                   double weight) {
-  Vec2 best{field.x[i] + prefer.x * offset, field.y[i] + prefer.y * offset};
-  double best_score = -std::numeric_limits<double>::infinity();
-  for (int k = 0; k < label_directions; ++k) {
-    const double angle = 2 * pi * k / label_directions;
-    const Vec2 spot{field.x[i] + std::cos(angle) * offset, field.y[i] + std::sin(angle) * offset};
-    const double score =
-        clearance(field, i, spot.x, spot.y) +
-        field.node_r * weight * (std::cos(angle) * prefer.x + std::sin(angle) * prefer.y);
-    if (score > best_score) {
-      best_score = score;
-      best = spot;
+LabelSpot clearest_spot(const LabelField& field, std::size_t i, std::size_t characters,
+                        const Vec2& prefer) {
+  const double r = field.node_r;
+  const double half_width = r * label_half_character * static_cast<double>(characters);
+  const double half_height = r * label_half_height;
+  const double reach = r * (4 + label_gaps.back()) + 2 * half_width;
+  const double cx = field.x[i];
+  const double cy = field.y[i];
+  // Only what is this close to the nucleotide can touch its label.
+  std::vector<Vec2> disks;
+  for (std::size_t j = 0; j < field.x.size(); ++j) {
+    if (j != i && std::abs(field.x[j] - cx) < reach && std::abs(field.y[j] - cy) < reach) {
+      disks.push_back({field.x[j], field.y[j]});
     }
   }
-  return best;
+  for (const Vec2& placed : field.labels) {
+    if (std::abs(placed.x - cx) < reach && std::abs(placed.y - cy) < reach) {
+      disks.push_back(placed);
+    }
+  }
+  std::vector<const Line*> lines;
+  for (const Line& line : field.lines) {
+    if (std::min(line.first.x, line.second.x) < cx + reach &&
+        std::max(line.first.x, line.second.x) > cx - reach &&
+        std::min(line.first.y, line.second.y) < cy + reach &&
+        std::max(line.first.y, line.second.y) > cy - reach) {
+      lines.push_back(&line);
+    }
+  }
+  LabelSpot fallback{{cx + prefer.x * r * 2, cy + prefer.y * r * 2}, false};
+  double clearest = -std::numeric_limits<double>::infinity();
+  for (const double gap : label_gaps) {
+    Vec2 spot = fallback.at;
+    double best = -std::numeric_limits<double>::infinity();
+    double room = best;
+    for (int k = 0; k < label_directions; ++k) {
+      const double angle = 2 * pi * k / label_directions;
+      const double dx = std::cos(angle);
+      const double dy = std::sin(angle);
+      const double out = r * (1 + gap) + half_width * std::abs(dx) + half_height * std::abs(dy);
+      const Vec2 at{cx + dx * out, cy + dy * out};
+      double clear = r;
+      for (const Vec2& disk : disks) {
+        clear = std::min(clear, std::hypot(std::max(std::abs(disk.x - at.x) - half_width, 0.0),
+                                           std::max(std::abs(disk.y - at.y) - half_height, 0.0)) -
+                                    r);
+      }
+      for (const Line* line : lines) {
+        clear = std::min(clear, std::min({distance_to(*line, at.x, at.y),
+                                          distance_to(*line, at.x - half_width, at.y),
+                                          distance_to(*line, at.x + half_width, at.y)}) -
+                                    half_height);
+      }
+      const double score = clear + r * 0.5 * (dx * prefer.x + dy * prefer.y);
+      if (score > best) {
+        best = score;
+        room = clear;
+        spot = at;
+      }
+    }
+    if (room >= r * label_clear) {
+      return {spot, true};
+    }
+    if (room > clearest) {
+      clearest = room;
+      fallback.at = spot;
+    }
+  }
+  return fallback;
 }
 
-/// Every straight piece of the pseudoknot marks, for labels to keep off.
-std::vector<Line> lines_of(const CrossingMarks& marks) {
+/// Every line drawn, for labels to keep off: pseudoknot marks, backbone, pairs.
+std::vector<Line> lines_of(const Scene& scene, const CrossingMarks& marks) {
   std::vector<Line> lines;
+  const std::vector<int>& pair_map = scene.layout->pair_map;
+  for (std::size_t i = 0; i < scene.size(); ++i) {
+    if (i + 1 < scene.size() && !scene.has_break_after(i)) {
+      lines.emplace_back(Vec2{scene.x[i], scene.y[i]}, Vec2{scene.x[i + 1], scene.y[i + 1]});
+    }
+    if (pair_map[i] > static_cast<int>(i)) {
+      const auto j = static_cast<std::size_t>(pair_map[i]);
+      lines.emplace_back(Vec2{scene.x[i], scene.y[i]}, Vec2{scene.x[j], scene.y[j]});
+    }
+  }
   for (const std::vector<Polyline>* group : {&marks.runs, &marks.links}) {
     for (const Polyline& line : *group) {
       for (std::size_t k = 0; k + 1 < line.size(); ++k) {
@@ -817,10 +873,11 @@ std::vector<EndLabel> strand_end_labels(const Scene& scene, const std::vector<Li
   const std::size_t count = scene.size();
   std::vector<EndLabel> labels;
   std::vector<Vec2> placed;
-  const LabelField field{scene.x, scene.y, radius_px, placed, lines, radius_px * 2.0};
+  const LabelField field{scene.x, scene.y, radius_px, placed, lines};
   const auto label = [&](std::size_t at, std::size_t toward, const char* text) {
     const Vec2 away = unit({scene.x[toward], scene.y[toward]}, {scene.x[at], scene.y[at]});
-    const Vec2 spot = clearest_spot(field, at, radius_px * 2.3, away, 0.5);
+    // The prime is three bytes of one character.
+    const Vec2 spot = clearest_spot(field, at, 2, away).at;
     labels.push_back({spot, text});
     placed.push_back(spot);
   };
@@ -941,18 +998,21 @@ std::vector<NumberLabel> number_labels(const Coords& coords, double node_r,
     center_y += y[i] / static_cast<double>(count);
   }
   const int step = std::max(1, numbering.interval);
-  const double offset = node_r * label_offset_radii;
   std::vector<Vec2> placed = numbering.avoid;
-  const LabelField field{x, y, node_r, placed, numbering.lines, offset + node_r * 2};
+  const LabelField field{x, y, node_r, placed, numbering.lines};
   std::vector<NumberLabel> labels;
   for (std::size_t i = 0; i < count; ++i) {
     if ((static_cast<int>(i) + start) % step != 0) {
       continue;
     }
     const Vec2 outward = unit({center_x, center_y}, {x[i], y[i]});
-    const Vec2 spot = clearest_spot(field, i, offset, outward, 0.5);
-    labels.push_back({static_cast<int>(i), spot.x, spot.y});
-    placed.push_back(spot);
+    const std::size_t digits = std::to_string(static_cast<int>(i) + start).size();
+    const LabelSpot spot = clearest_spot(field, i, digits, outward);
+    if (!spot.clear) {
+      continue;
+    }
+    labels.push_back({static_cast<int>(i), spot.at.x, spot.at.y});
+    placed.push_back(spot.at);
   }
   return labels;
 }
@@ -1013,7 +1073,7 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
       draw_nucleotides(svg, scene, fills);
       draw_letters(svg, scene, fills);
     }
-    const std::vector<Line> lines = lines_of(marks);
+    const std::vector<Line> lines = lines_of(scene, marks);
     const std::vector<EndLabel> ends = strand_end_labels(scene, lines);
     draw_numbers(svg, scene, ends, lines);
     draw_strand_ends(svg, ends, options.dark);

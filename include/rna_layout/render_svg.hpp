@@ -71,15 +71,15 @@ struct Numbering {
   int start = 1;      ///< The number of the first nucleotide.
   /// Other labels already beside the drawing (5' and 3'), which a number stays off.
   std::vector<Vec2> avoid;
-  /// Lines of the drawing a number stays off: the pseudoknot marks.
+  /// Lines of the drawing a number stays off: backbone, pairs, pseudoknot marks.
   std::vector<Line> lines;
 };
 
 /**
  * Labels for every nucleotide whose number is a multiple of the interval. Each
- * sits 2.2 radii from its nucleotide, in whichever of 16 directions is
- * farthest from the neighbouring disks and from the labels already placed;
- * pointing away from the drawing's centroid breaks ties.
+ * sits beside its nucleotide, as near as leaves it clear of the neighbouring
+ * disks, the labels already placed and the lines, pointing away from the
+ * drawing's centroid when it can. A number with no clear spot is left out.
  *
  * @param coords    Nucleotide centers.
  * @param node_r    Disk radius, in the units of @p coords.
