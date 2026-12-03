@@ -14,6 +14,7 @@ picture.
 | See what a sequence folds into | **Fold** in [the editor](editor.md) | Nothing installed |
 | Make figures in a script or notebook | [`rd.figure` and `rd.grid`](python.md) | `pip install` |
 | Look through hundreds of designs | A CSV or Parquet [table in the editor](editor.md) | Nothing installed |
+| Draw structures from your own JavaScript | The [`rna-draw` npm package](javascript.md) | `npm install` |
 | Show a structure on your web page | The [`<rna-draw>` element or a link](embed.md) | One `<script>` line |
 | Work offline, or on files on your disk | The desktop app, or the editor run locally ([Run it](editor.md)) | Node.js |
 | Have a coding agent set it up or change it | [AGENTS.md](https://github.com/YesselmanLab/rna_draw/blob/main/AGENTS.md) in the repository | The agent |

@@ -8,6 +8,7 @@
     "wasm:fold": "cd .. && src/fold_wasm/build.sh",
     "dev": "vite",
     "build": "vite build",
+    "build:lib": "vite build -c vite.lib.config.ts && tsc -p tsconfig.lib.json",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",

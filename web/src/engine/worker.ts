@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 // Layout runs here so a multi-second layout of a large structure never freezes the UI.
-import { createEngine, droppedPairs, type Engine, type LayoutOptions, type LayoutResult } from "./core";
+import { createEngine, drawnLayout, type Engine, type LayoutOptions, type LayoutResult } from "./core";
 import createRnaLayout from "./wasm/rna_layout.mjs";
 
 export interface LayoutRequest {
@@ -20,14 +20,9 @@ self.onmessage = async (event: MessageEvent<LayoutRequest>) => {
     engine ??= createRnaLayout().then(createEngine);
     const e = await engine;
     const t0 = performance.now();
-    const result = e.layout(structure, options);
+    const { result, overlapping } = drawnLayout(e, structure, options);
     const seconds = (performance.now() - t0) / 1000;
     const pairMap = result.pairMap;
-    // Left-out pseudoknot pairs still show, as straight dashed connectors (the drawing is flagged).
-    result.crossingPairs.push(...droppedPairs(e.pairMap(structure), result));
-    const standard = result.diagram === "standard";
-    const overlapping =
-      standard && result.numOverlaps > 0 ? e.overlappingNucleotides(result.x, result.y, pairMap, result.nodeR) : [];
     const reply: LayoutReply = { id, ok: true, result, pairMap, overlapping, seconds };
     self.postMessage(reply);
   } catch (err) {

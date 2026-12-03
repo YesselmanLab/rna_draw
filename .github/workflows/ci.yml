@@ -45,6 +45,7 @@ jobs:
           npm run check
           npm test
           npm run build
+          npm run build:lib
           npx playwright install --with-deps chromium
           npm run test:render
       - name: Desktop shell

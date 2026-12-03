@@ -15,6 +15,7 @@ also the desktop app and the embeddable `<rna-draw>` element).
 | A figure of a structure | [Draw a figure](#draw-a-figure). Nothing to build if a wheel exists for their platform. |
 | To use the editor | Send them to <https://yesselmanlab.github.io/rna_draw/>. No setup. A link can open a drawing: `…/rna_draw/#structure=((..))&sequence=GGCC`. |
 | The editor running on their own computer or server | [Run the editor locally](#run-the-editor-locally). |
+| Drawings made by their own JavaScript | `npm install rna-draw`; `docs/javascript.md`. |
 | A structure shown on their web page | `docs/embed.md`: one `<script>` line and an `<rna-draw>` tag. To serve it themselves, build the editor and copy `web/dist/`. |
 | A change to the code | [Set up for development](#set-up-for-development), then [Rules for changes](#rules-for-changes). |
 
@@ -85,6 +86,7 @@ cd web
 npm run check                           # type check
 npm test                                # editor model, file readers, rendering
 npm run build && npm run test:render    # the built app in headless Chromium, about 2 minutes
+npm run build:lib                       # the npm package, into web/npm/dist/
 cd ../electron && npm install && npm test   # desktop app smoke test
 ```
 
@@ -102,6 +104,7 @@ a slower visual audit, run by hand. `uvx mkdocs build --strict` checks the docum
 | `rna_draw/` | Python package: `figure.py` (figures, grids, the notebook editor), the matplotlib PNG renderer, reactivity readers, command line |
 | `web/src/` | Editor (Svelte 5, TypeScript, Vite): `App.svelte` (the interface), `engine/` (WebAssembly and workers), `model/` (the drawing and its edits), `render/` (canvas and SVG), `io/` (file readers), `help.ts` (in-app help and tour) |
 | `web/public/embed.js` | The `<rna-draw>` element |
+| `web/src/lib.ts`, `web/npm/` | The `rna-draw` npm package: its API, and its `package.json` and README. `npm run build:lib` builds it into `web/npm/dist/` |
 | `web/bench/` | Browser tests against the built app |
 | `electron/` | Desktop shell around the built editor |
 | `tests/`, `benchmarks/` | Python tests; layout quality and speed benchmarks |
@@ -126,5 +129,7 @@ a slower visual audit, run by hand. `uvx mkdocs build --strict` checks the docum
   `web/bench/render.mjs`.
 - Run the tests for what you touched before reporting it done; C++ changes need both the native
   build and `npm run wasm`. Format touched C++ files with `clang-format -i`; do not reformat others.
-- Do not push, publish a release, or change CI without the maintainer's say-so. Pushing to `main`
+- An option added to the Python `figure` is added to `draw` in `web/src/lib.ts` too, under the same
+  name in camelCase, and to `docs/javascript.md`.
+- Do not push, publish a release or an npm version, or change CI without the maintainer's say-so. Pushing to `main`
   publishes the editor and the documentation.

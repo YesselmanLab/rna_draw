@@ -553,3 +553,14 @@ export function droppedPairs(structurePairMap: Int32Array, result: LayoutResult)
   });
   return dropped;
 }
+
+/**
+ * A layout with everything a renderer shows beside it: pseudoknot pairs the layout left out are
+ * added to its `crossingPairs`, and the nucleotides in an overlap are listed for their red rings.
+ */
+export function drawnLayout(engine: Engine, structure: string, options: LayoutOptions = {}): { result: LayoutResult; overlapping: number[] } {
+  const result = engine.layout(structure, options);
+  result.crossingPairs.push(...droppedPairs(engine.pairMap(structure), result));
+  const checked = result.diagram === "standard" && result.numOverlaps > 0;
+  return { result, overlapping: checked ? engine.overlappingNucleotides(result.x, result.y, result.pairMap, result.nodeR) : [] };
+}

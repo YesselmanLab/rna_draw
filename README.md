@@ -43,6 +43,7 @@
 | Draw or edit a structure now | [The editor](https://yesselmanlab.github.io/rna_draw/) in a browser; nothing is installed or uploaded. **Fold** predicts a structure from a sequence. ([guide](docs/editor.md)) |
 | Make figures in a script or notebook | The Python library: `rd.figure`, `rd.grid`, `rd.editor`. ([guide](docs/python.md)) |
 | Look through hundreds of designs | Open a CSV, TSV, JSON or Parquet table in the editor. ([guide](docs/editor.md)) |
+| Draw structures from your own JavaScript, in a browser or Node | The `rna-draw` npm package: `draw(structure)` returns an SVG. ([guide](docs/javascript.md)) |
 | Show a structure on your web page | The `<rna-draw>` element, or a link that carries the drawing. ([guide](docs/embed.md)) |
 | Work offline | The desktop app (`electron/`), or the editor run locally. ([guide](docs/editor.md)) |
 | Have a coding agent set it up or change it | Point it at [AGENTS.md](AGENTS.md). |
