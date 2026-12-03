@@ -26,6 +26,7 @@ test.png.png
 # Notebooks / scratch
 .ipynb_checkpoints/
 *.ipynb
+!examples/*.ipynb
 scratchpad/
 .git_bak/
 
