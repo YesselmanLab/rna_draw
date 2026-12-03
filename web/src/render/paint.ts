@@ -21,7 +21,7 @@ export interface Look {
 /** The saved display settings the painter honors. */
 export type Settings = Pick<
   ViewSettings,
-  "sphere_pct" | "letter_pct" | "backbone_pct" | "pair_pct" | "show_spheres" | "show_backbone" | "show_pairs" | "backbone_style" | "letter_font" | "letter_bold"
+  "sphere_pct" | "letter_pct" | "backbone_pct" | "pair_pct" | "show_spheres" | "show_letters" | "show_backbone" | "show_pairs" | "backbone_style" | "letter_font" | "letter_bold"
 >;
 
 export interface Drawing {
@@ -284,8 +284,8 @@ export function paint(
     return px > -R && px < width + R && py > -R && py < height + R;
   };
 
-  // Letters need a sequence and room; without either they fall back to disks.
-  const lettered = d.sequence !== undefined && lod > 1 && R > 4.5;
+  // Letters need to be switched on, a sequence and room; without any of them they fall back to disks.
+  const lettered = set.show_letters && d.sequence !== undefined && lod > 1 && R > 4.5;
   // With the circles off, the letters stand alone (or only the backbone is left).
   const wanted: Style = set.show_spheres || look.style === "trace" ? look.style : "letters";
   const style: Style = wanted === "letters" && !lettered ? "disks" : wanted;

@@ -5,8 +5,8 @@ type Entry = readonly [name: string, keys: readonly string[], text: string];
 
 export const REFERENCE: readonly (readonly [group: string, entries: readonly Entry[]])[] = [
   ["Tools", [
-    ["Select", ["V"], "Click a nucleotide; click again for its helix or loop, then everything. Shift-click adds one. It never moves anything."],
-    ["Move", ["M"], "Drag a helix to move it with everything beyond it; near another piece it settles one step away. Drag a loop nucleotide to move it. Arrow keys nudge the selection."],
+    ["Style", ["V"], "Click a nucleotide; click again for its helix or loop, then everything. Shift-click adds one. It never moves anything. The side panel holds Color, Data and Layers."],
+    ["Move", ["M"], "Drag a helix to move it with everything beyond it; near another piece it settles one step away. Drag a loop nucleotide to move it. Arrow keys nudge the selection. The side panel holds Layout."],
     ["Rotate", ["R"], "Drag a helix to turn it about its junction."],
     ["Edit", ["E"], "Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Add pair stacks a new pair on the selected one; Insert takes a typed piece such as GAAA or ((((....)))). Colors and marks follow their nucleotides."],
     ["Box", [], "Shift-drag on empty canvas selects what the box covers."],
@@ -18,12 +18,12 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Pair symbol", [], "Give the selected pairs a Leontis–Westhof or other symbol; symbols show when zoomed in."],
     ["Flip, Reset", [], "Mirror a helix at a strand end, or put the selection back where the layout drew it."],
   ]],
-  ["Look", [
+  ["Look (Style tool)", [
     ["Color", [], "By base, pairing, element, position, strand or your own data; Plain leaves only the colors you gave."],
     ["Shape", [], "Disks, rings, letters alone, or a trace of the backbone for large molecules."],
     ["Data", [], "Open a table with a value per nucleotide (SHAPE, DMS) or paste the values. Missing values stay grey."],
     ["Layers", [], "Size and show the circles, letters, backbone, pair marks and numbers."],
-    ["Layout", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
+    ["Layout (Move or Rotate tool)", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
   ]],
   ["View", [
     ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom."],
@@ -43,7 +43,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
 /** The steps of the tour; the editor carries each one out on an example as it is shown. */
 export const TOUR = [
   { key: "open", title: "Open a structure", text: "Paste dot-bracket, open a file, or drop one on the canvas. This is tRNA-Phe. Every drawing is checked for nucleotides that touch; the badge at the lower left reports it." },
-  { key: "select", title: "Select", text: "Click a nucleotide, then click again to widen to its helix, then to everything. Here one helix is selected, and the bar beside it shows what can be done with it." },
+  { key: "select", title: "Select and style", text: "With the Style tool, click a nucleotide, then click again to widen to its helix, then to everything. Here one helix is selected, and the bar beside it shows what can be done with it." },
   { key: "color", title: "Color and highlight", text: "Color fills the selected nucleotides; Highlight wraps them in a band. Both stay with their nucleotides through every later change." },
   { key: "move", title: "Move and rotate", text: "With the Rotate tool, drag a helix to turn it about its junction, as was just done here; the Move tool drags it. Reset puts it back, and every step can be undone." },
   { key: "edit", title: "Edit the molecule", text: "With the Edit tool, drag between two nucleotides to pair them, or click one to change its letter, unpair, add a pair to its helix, insert a nucleotide or a typed hairpin, or delete. Typing in the Sequence and Structure lines does the same." },

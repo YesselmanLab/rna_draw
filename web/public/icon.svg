@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="112" fill="#0e1513"/>
+<path d="M206.0 430.0 L206.0 355.0 L206.0 280.0 L164.7 225.1 L170.9 156.7 L221.6 110.4 L290.3 110.4 L341.0 156.7 L347.4 225.0 L306.0 280.0 L306.0 355.0 L306.0 430.0" fill="none" stroke="#5d6b66" stroke-width="12" stroke-linejoin="round"/>
+<path d="M206 280H306" stroke="#5d6b66" stroke-width="12"/>
+<path d="M206 355H306" stroke="#5d6b66" stroke-width="12"/>
+<path d="M206 430H306" stroke="#5d6b66" stroke-width="12"/>
+<circle cx="206.0" cy="430.0" r="31" fill="#2fb86a"/>
+<circle cx="206.0" cy="355.0" r="31" fill="#2fb86a"/>
+<circle cx="206.0" cy="280.0" r="31" fill="#ea5a7a"/>
+<circle cx="164.7" cy="225.1" r="31" fill="#2fb86a"/>
+<circle cx="170.9" cy="156.7" r="31" fill="#3b9cf0"/>
+<circle cx="221.6" cy="110.4" r="31" fill="#3b9cf0"/>
+<circle cx="290.3" cy="110.4" r="31" fill="#3b9cf0"/>
+<circle cx="341.0" cy="156.7" r="31" fill="#3b9cf0"/>
+<circle cx="347.4" cy="225.0" r="31" fill="#e8a530"/>
+<circle cx="306.0" cy="280.0" r="31" fill="#2fb86a"/>
+<circle cx="306.0" cy="355.0" r="31" fill="#ea5a7a"/>
+<circle cx="306.0" cy="430.0" r="31" fill="#ea5a7a"/>
+</svg>

@@ -6,7 +6,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { click, draw, examples, frames, openApp, openSheet, setTool } from "./harness.mjs";
+import { click, draw, examples, frames, openApp, openSheet, setTool, withTool } from "./harness.mjs";
 
 /** `node bench/render.mjs edit` runs only the interaction and editing checks; `tour` only the help's tour. */
 const ONLY_EDITING = process.argv[2] === "edit", ONLY_TOUR = process.argv[2] === "tour";
@@ -114,7 +114,7 @@ const state = (page) => page.evaluate(() => {
   return { view, lod, width, height, n: drawing.x.length, x: [...drawing.x.slice(0, 50)], y: [...drawing.y.slice(0, 50)], nodeR: drawing.nodeR };
 });
 
-const choose = (page, setting, value) => page.locator(`#layout-${setting}`).selectOption(value);
+const choose = (page, setting, value) => withTool(page, "Move", () => page.locator(`#layout-${setting}`).selectOption(value));
 
 /** Everything the editing checks read: screen positions of all nucleotides plus the selection and verdict. */
 const editState = (page) => page.evaluate(() => {
@@ -291,7 +291,7 @@ async function editing(page) {
   await press("Control+z");
   expect((await layer("Circles").locator("output").textContent()) === "100%" && (await inked()) === full, "one more undo takes back the whole slider drag");
   await layer("Numbers").locator("summary").click();
-  await page.getByRole("group", { name: "Number every" }).getByRole("button", { name: "None" }).click();
+  await page.getByLabel("Show numbers").uncheck();
   await frames(page);
   expect((await inked()) < full, "turning numbers off paints less");
   await page.getByRole("group", { name: "Number every" }).getByRole("button", { name: "Auto" }).click();
@@ -425,12 +425,12 @@ async function editing(page) {
   };
   const gap = (s) => Math.hypot(s.sx[0] - s.sx[40], s.sy[0] - s.sy[40]);
   st = await editState(page);
-  await click(page, "Looser");
+  await withTool(page, "Move", () => click(page, "Looser"));
   let whole = await settled();
   expect(Math.abs(gap(whole) / gap(st) - 1.1) < 1e-6 && whole.canUndo, "Looser spreads the drawing by 10%");
-  await click(page, "Tighter");
+  await withTool(page, "Move", () => click(page, "Tighter"));
   expect(Math.abs(gap(await settled()) / gap(st) - 1) < 1e-6, "Tighter takes it back");
-  await click(page, "Mirror");
+  await withTool(page, "Move", () => click(page, "Mirror"));
   whole = await settled();
   const axis = whole.sx[0] + st.sx[0]; // twice the mirror line's x
   expect(whole.sx.every((x, i) => Math.abs(x + st.sx[i] - axis) < 1e-6 && Math.abs(whole.sy[i] - st.sy[i]) < 1e-6) && Math.abs(whole.sx[0] - st.sx[0]) > 1, "Mirror reflects left to right");
@@ -438,7 +438,7 @@ async function editing(page) {
   expect(same(await editState(page), st) && !(await editState(page)).canUndo, "three undos take back the three moves");
 
   // A new layout keeps what was painted, and undo steps back to the old one.
-  await setTool(page, "Select");
+  await setTool(page, "Style");
   await clickNt(paired);
   await page.getByRole("button", { name: "Color #009e73" }).click();
   await press("Escape");
@@ -458,7 +458,7 @@ async function editing(page) {
   expect(same(await editState(page), st, 1e-3), "back on Auto the layout is the first one again");
   await clickNt(loose);
   await press("ArrowRight");
-  await click(page, "Re-layout");
+  await withTool(page, "Move", () => click(page, "Re-layout"));
   whole = await settled();
   await press("f");
   expect(same(await editState(page), st, 1e-3) && (await colored()) === "#009e73", "Re-layout drops the manual move and keeps the color");
@@ -492,7 +492,7 @@ async function filing(page, { paired, loose, clickNt, press }) {
   // A drawing with a manual move, a color, a highlight, a pair symbol and changed settings.
   await clickNt(loose);
   await press("ArrowRight");
-  await setTool(page, "Select");
+  await setTool(page, "Style");
   await press("Escape");
   await clickNt(paired);
   await clickNt(paired);
@@ -548,7 +548,7 @@ async function filing(page, { paired, loose, clickNt, press }) {
   // Exports: the whole drawing, readable as an image, without the selection.
   await page.locator("input.structure-file").setInputFiles({ name: file.name, mimeType: "application/json", buffer: file.body });
   await page.waitForFunction(() => window.rnaDraw.drawing?.x.length === 76);
-  await setTool(page, "Select");
+  await setTool(page, "Style");
   await clickNt(paired);
   const svg = await saved("Export SVG");
   const read = await page.evaluate(async (text) => {
@@ -589,7 +589,7 @@ async function filing(page, { paired, loose, clickNt, press }) {
 /** The Edit tool changes the molecule and what is painted on it follows; overlap warnings can be switched off. */
 /** Fold predicts the structure of the sequence, undoes like any edit, and follows the sequence when asked to. */
 async function folding(page) {
-  await draw(page, "GGGGAAAACCCC\n............", "Select");
+  await draw(page, "GGGGAAAACCCC\n............", "Style");
   const structure = () => page.locator("#typed-structure").inputValue();
   const foldedTo = (brackets) => page.waitForFunction((want) => document.querySelector("#typed-structure").value === want && !document.querySelector(".busy"), brackets, { timeout: 20000 }).then(() => true, () => false);
   await click(page, "Fold");
@@ -601,11 +601,30 @@ async function folding(page) {
   await page.locator("#typed-sequence").fill("GGGCAAAAGCCC");
   expect(await foldedTo("((((....))))"), "fold: with refolding on, a changed sequence is folded again");
   await page.getByLabel("as I edit").uncheck();
-  await draw(page, "GGGAAACCC&GGGAAACCC\n(((...)))&(((...)))", "Select");
+  await draw(page, "GGGAAACCC&GGGAAACCC\n(((...)))&(((...)))", "Style");
   expect(await page.getByRole("button", { name: "Fold", exact: true }).isDisabled(), "fold: two strands cannot be folded");
 }
 
 /** The <rna-draw> element (public/embed.js) shows a drawing as a figure in a frame, and follows its attributes. */
+/** Each tool brings its own side panel, and every control on screen says what it does on hover. */
+async function panels(page) {
+  await draw(page, STRUCTURES[0].text);
+  for (const [tool, headings] of [["Style", "Color,Data,Layers"], ["Move", "Layout"], ["Rotate", "Layout"], ["Edit", "Edit"]]) {
+    await setTool(page, tool);
+    await frames(page);
+    const shown = await page.locator("aside h2").allTextContents();
+    expect(shown.join() === headings, `${tool}: the side panel shows ${headings} (${shown.join()})`);
+    const untitled = await page.evaluate(() => {
+      for (const details of document.querySelectorAll("aside details")) details.open = true;
+      return [...document.querySelectorAll("button, select, input, textarea, summary")]
+        .filter((el) => el.getClientRects().length && !el.closest("[title]") && !(el.id && document.querySelector(`label[for="${el.id}"][title]`)))
+        .map((el) => (el.getAttribute("aria-label") || el.textContent || el.id).trim().slice(0, 30));
+    });
+    expect(untitled.length === 0, `${tool}: controls without hover text: ${untitled.join(", ")}`);
+  }
+  await setTool(page, "Style");
+}
+
 async function embedding(page) {
   await page.evaluate(async () => {
     await import(new URL("embed.js", location.href).href);
@@ -622,7 +641,7 @@ async function embedding(page) {
 }
 
 async function reshaping(page) {
-  await draw(page, STRUCTURES[0].text, "Select");
+  await draw(page, STRUCTURES[0].text, "Style");
   await page.keyboard.press("f");
   await frames(page);
   const box = await page.locator("canvas").boundingBox();
@@ -720,11 +739,11 @@ async function reshaping(page) {
   await click(page, "Stop warning about overlaps");
   await frames(page);
   expect((await molecule()).halos === 0 && (await page.locator(".warncard").count()) === 0 && (await page.locator(".verdict").count()) === 0 && (await editState(page)).flagged, "switched off, nothing on screen mentions the overlap");
-  await page.getByLabel("Overlap warnings").check();
+  await withTool(page, "Style", () => page.getByLabel("Overlap warnings").check());
   await frames(page);
   expect((await molecule()).halos > 0 && (await page.locator(".warncard").count()) === 1, "switched back on, the warning returns");
   await press("Control+z");
-  await setTool(page, "Select");
+  await setTool(page, "Style");
 
   // The lines above the drawing retype the molecule: letters at once, a new structure laid out with its colors kept.
   const before = await molecule();
@@ -1035,7 +1054,7 @@ async function touring(page) {
     await page.screenshot({ path: join(SHOTS, `tour-${String(at + 1).padStart(2, "0")}.png`) });
     await page.locator(".tour").getByRole("button", { name: at + 1 < steps ? "Next" : "Done", exact: true }).click();
   }
-  expect(seen["Select"]?.selected > 1, "tour: the Select step selects a helix");
+  expect(seen["Select and style"]?.selected > 1, "tour: the Select step selects a helix");
   expect(seen["Move and rotate"]?.tool === "rotate" && seen["Edit the molecule"]?.tool === "edit", "tour: the tool steps pick their tools");
   expect(seen["Color by data"]?.legend.includes("no data") || /\d/.test(seen["Color by data"]?.legend ?? ""), "tour: the data step colors by value");
   expect(seen["Shapes and layers"]?.style === "letters", "tour: the layers step draws letters");
@@ -1061,6 +1080,7 @@ for (const run of [
     await editing(page);
     await folding(page);
     await embedding(page);
+    await panels(page);
     await reshaping(page);
     await paging(page);
   }

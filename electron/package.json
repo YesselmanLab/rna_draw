@@ -18,7 +18,8 @@
   },
   "build": {
     "appId": "org.yesselmanlab.rna-draw",
-    "files": ["main.cjs", "preload.cjs"],
+    "files": ["main.cjs", "preload.cjs", "icon.png"],
+    "icon": "icon.png",
     "extraResources": [{ "from": "../web/dist", "to": "web" }],
     "mac": { "target": ["dmg", "zip"], "category": "public.app-category.education" },
     "linux": { "target": ["AppImage"], "category": "Science" },

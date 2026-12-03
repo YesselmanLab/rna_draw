@@ -49,6 +49,7 @@ for (const tool of ["move", "rotate", "edit", "select"]) {
 const before = (await app()).dark;
 await menu("theme");
 await page.waitForFunction((before) => window.rnaDraw.dark !== before, before);
+await page.getByRole("group", { name: "Tool" }).getByRole("button", { name: "Move" }).click(); // the Layout panel comes with it
 await page.getByRole("button", { name: "Mirror", exact: true }).click();
 expect((await app()).canUndo, "an edit can be undone");
 await menu("undo");

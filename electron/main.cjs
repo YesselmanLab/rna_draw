@@ -76,7 +76,7 @@ function menu() {
     {
       label: "View",
       submenu: [
-        item("Select Tool", "CmdOrCtrl+1", "tool-select"),
+        item("Style Tool", "CmdOrCtrl+1", "tool-select"),
         item("Move Tool", "CmdOrCtrl+2", "tool-move"),
         item("Rotate Tool", "CmdOrCtrl+3", "tool-rotate"),
         item("Edit Tool", "CmdOrCtrl+4", "tool-edit"),
@@ -97,6 +97,7 @@ function menu() {
 
 function createWindow() {
   window = new BrowserWindow({
+    icon: path.join(__dirname, "icon.png"),
     width: 1440,
     height: 900,
     minWidth: 900,
@@ -131,6 +132,7 @@ function createWindow() {
 protocol.registerSchemesAsPrivileged([{ scheme: "app", privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 app.whenReady().then(() => {
+  app.dock?.setIcon(path.join(__dirname, "icon.png")); // the Dock shows Electron's own icon when run unpackaged
   settings = readSettings();
   // Serve web/dist from app://rna-draw/ so the WebAssembly engine and its worker load as on a web server.
   protocol.handle("app", (request) => {

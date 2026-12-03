@@ -36,10 +36,19 @@ export async function openApp(options = {}) {
 export const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 export const click = (page, name) => page.getByRole("button", { name, exact: true }).click();
 export const setTool = (page, name) => page.getByRole("group", { name: "Tool" }).getByRole("button", { name }).click();
+/** Runs `action` with `name` in hand (the side panel holds only that tool's controls), then takes the earlier tool back. */
+export async function withTool(page, name, action) {
+  const before = await page.evaluate(() => window.rnaDraw.tool);
+  await setTool(page, name);
+  const result = await action();
+  await page.waitForFunction(() => !document.querySelector(".busy") && document.querySelector(".rail"));
+  await setTool(page, { select: "Style", move: "Move", rotate: "Rotate", edit: "Edit" }[before]);
+  return result;
+}
 /** Opens the structure sheet under the drawing's name, if it is not open already. */
 export const openSheet = async (page) => (await page.locator(".sheet").count()) || page.locator(".docchip").click();
 /** Draws `text` from the structure sheet, then picks `tool`. */
-export async function draw(page, text, tool = "Select") {
+export async function draw(page, text, tool = "Style") {
   await openSheet(page);
   await page.locator("textarea").first().fill(text);
   await click(page, "Draw");

@@ -28,12 +28,22 @@
    * Edit changes the molecule itself.
    */
   const TOOLS = {
-    select: { color: "#3b82f6", icon: "M3.5 2.5l9 4.6-3.9 1.2-1.3 3.9z", tip: "click a nucleotide, click again to widen", name: "Select", key: "V", hint: "Click a nucleotide; click again to widen. Shift-click adds, Shift-drag boxes." },
+    select: { color: "#3b82f6", icon: "M3.5 2.5l9 4.6-3.9 1.2-1.3 3.9z", tip: "select nucleotides to color, highlight and mark; set how the drawing looks", name: "Style", key: "V", hint: "Click a nucleotide; click again to widen, then color, highlight or mark it. Shift-click adds, Shift-drag boxes." },
     move: { color: "#16a34a", icon: "M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2", tip: "drag a helix next to another piece", name: "Move", key: "M", hint: "Drag a helix to move it, with everything beyond it; near another piece it settles one step away. Arrows nudge." },
     rotate: { color: "#f59e0b", icon: "M13 8a5 5 0 11-1.6-3.7M13 2.5v3h-3", tip: "drag a helix to turn it about its junction", name: "Rotate", key: "R", hint: "Drag a helix to turn it about its junction. Arrows nudge." },
     edit: { color: "#e0457b", icon: "M2.5 13.5l.6-3L10.6 3a1.4 1.4 0 012 0l.4.4a1.4 1.4 0 010 2L5.5 12.9zM9.5 4.1l2.4 2.4", tip: "drag between two nucleotides to pair them; change letters, unpair, insert, delete", name: "Edit", key: "E", hint: "Drag from one nucleotide to another to pair them. Click one to change its letter, unpair, insert or delete." },
   } as const;
   type Tool = keyof typeof TOOLS;
+  /** What the Edit tool does and how, shown in the side panel while it is in hand. */
+  const EDITS = [
+    ["Pair", "Drag from one nucleotide to another."],
+    ["Change a letter", "Click a nucleotide, then press A, C, G or U."],
+    ["Unpair, add a pair", "Click a paired nucleotide and use the bar beside it."],
+    ["Insert", "Click a nucleotide, type a piece such as GAAA or ((((....)))) in the bar, then Insert."],
+    ["Delete", "Click a nucleotide, or box several, then press Delete."],
+    ["Retype", "Type in the Sequence and Structure lines above; the drawing follows."],
+    ["Fold", "Predicts the structure of the sequence."],
+  ];
   const BASES = ["A", "C", "G", "U"];
   /** Where the choice to hide overlap warnings is kept between visits. */
   const WARNINGS_KEY = "rna_draw.overlap_warnings";
@@ -42,7 +52,22 @@
   const COLOR_NAMES: Record<ColorMode, string> = {
     base: "Base", paired: "Pairing", element: "Element", position: "Position", strand: "Strand", data: "Data", plain: "Plain",
   };
+  const COLOR_TIPS: Record<ColorMode, string> = {
+    base: "Color each nucleotide by its letter: A, C, G or U",
+    paired: "Color paired and unpaired nucleotides differently",
+    element: "Color by structural element: helix, hairpin, internal loop, multiloop, exterior",
+    position: "Color along the sequence, from the 5′ end to the 3′ end",
+    strand: "Give each strand its own color",
+    data: "Color by a value per nucleotide, such as SHAPE or DMS reactivity",
+    plain: "One neutral color; only the colors you gave stand out",
+  };
   const STYLE_NAMES: Record<Style, string> = { disks: "Disks", rings: "Rings", letters: "Letters", trace: "Trace" };
+  const STYLE_TIPS: Record<Style, string> = {
+    disks: "A filled circle per nucleotide, with its letter when there is room",
+    rings: "An outlined circle per nucleotide",
+    letters: "Letters alone, with pair marks between them",
+    trace: "The backbone as one line, for large molecules",
+  };
   const ENGINE_NAMES: Record<string, string> = {
     production: "standard layout",
     constructive: "constructive layout",
@@ -746,7 +771,7 @@
     else if (event.key === "0" || event.key === "f") fit();
     else if (event.key === "z" && model?.selected.size) zoomTo(model.selected);
     else if (table.length && (event.key === "PageDown" || event.key === "PageUp")) page(event.key === "PageDown" ? 1 : -1);
-    else if (event.key === "v") tool = "select";
+    else if (event.key === "v" || event.key === "s") tool = "select";
     else if (event.key === "m") tool = "move";
     else if (event.key === "r") tool = "rotate";
     else if (event.key === "e") tool = "edit";
@@ -939,15 +964,7 @@
       m.annotations.view[key] = value;
     });
   }
-  const PAIR_MARKS = [["auto", "Auto"], ["line", "Rung"], ["classic", "By base"], ["none", "None"]] as const;
-  const pairMark = $derived(settings.show_pairs ? settings.pair_style : "none");
-  function setPairMark(mark: (typeof PAIR_MARKS)[number][0]) {
-    edit((m) => {
-      m.pushUndo();
-      m.annotations.view.show_pairs = mark !== "none";
-      if (mark !== "none") m.annotations.view.pair_style = mark;
-    });
-  }
+  const PAIR_MARKS = [["auto", "Auto"], ["line", "Rung"], ["classic", "By base"]] as const;
 
   function setStyle(option: Style) {
     style = option;
@@ -986,7 +1003,7 @@
     const { key } = TOUR[at];
     tourAt = at;
     [table, tableAt, tableQuery, gridSize, valuesText, numberEvery, swatchRow] = [[], 0, "", 0, "", undefined, null];
-    [tool, colorMode, style] = [key === "edit" ? "edit" : key === "move" ? "rotate" : "select", "base", key === "layers" ? "letters" : "disks"];
+    [tool, colorMode, style] = [key === "edit" ? "edit" : key === "move" ? "rotate" : key === "pseudoknot" || key === "layout" ? "move" : "select", "base", key === "layers" ? "letters" : "disks"];
     diagram = key === "layout" ? "arc_plot" : "standard";
     if (key === "table") [table, tableName, gridSize] = [examples.slice(0, 3), "examples", GRID_SIZES[0]];
     await loadExample(examples[key === "pseudoknot" || key === "layout" ? 1 : 0]);
@@ -1103,7 +1120,7 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L13.5 7 10 10.5M13 7H6.5a3.5 3.5 0 000 7H9" /></svg>
     </button>
     <div class="anchor">
-      <button class="primary" disabled={!drawing} aria-expanded={popover === "export"} onclick={() => (popover = "export")}>Export</button>
+      <button class="primary" disabled={!drawing} aria-expanded={popover === "export"} onclick={() => (popover = "export")} title="Write the drawing as an SVG or PNG file">Export</button>
       {#if popover === "export"}
         <div class="pop end" role="dialog" aria-label="Export">
           <div class="row first">
@@ -1128,6 +1145,7 @@
     <label for="typed-sequence">Sequence</label>
     <input
       id="typed-sequence"
+      title="The letters of the molecule; the drawing follows as you type"
       type="text"
       spellcheck="false"
       autocomplete="off"
@@ -1145,6 +1163,7 @@
     <label for="typed-structure">Structure</label>
     <input
       id="typed-structure"
+      title="The pairing in dot-bracket notation; square brackets write a pseudoknot, + or &amp; separates strands"
       type="text"
       spellcheck="false"
       autocomplete="off"
@@ -1225,8 +1244,8 @@
     </div>
   {/snippet}
 
-  {#snippet choice(id: string, label: string, value: string, options: string[][], pick: (value: string) => void, disabled = false)}
-    <label class="ctl" for={id}><span>{label}</span>
+  {#snippet choice(id: string, label: string, tip: string, value: string, options: string[][], pick: (value: string) => void, disabled = false)}
+    <label class="ctl" for={id} title={tip}><span>{label}</span>
       <select {id} {value} {disabled} onchange={(e) => pick(e.currentTarget.value)}>
         {#each options as [key, title]}<option value={key}>{title}</option>{/each}
       </select>
@@ -1292,7 +1311,7 @@
       />
     {/if}
 
-    {#if model && !viewer}
+    {#if drawing && !viewer}
       <div class="rail" role="group" aria-label="Tool">
         {#each Object.entries(TOOLS) as [key, { name, key: shortcut, tip, icon, color }]}
           <button class:on={tool === key} style:--tool={color} aria-pressed={tool === key} aria-label={name} title="{name} ({shortcut}): {tip}" onclick={() => (tool = key as Tool)}>
@@ -1419,7 +1438,7 @@
           <button onclick={undo} disabled={!model.canUndo}>Undo</button>
           <button onclick={() => zoomTo(verdict.overlaps)}>Show me</button>
         </div>
-        <button class="link" onclick={() => (overlapWarnings = false)} title="Turn them back on under Layers">Stop warning about overlaps</button>
+        <button class="link" onclick={() => (overlapWarnings = false)} title="Turn them back on under Layers, with the Style tool">Stop warning about overlaps</button>
       </div>
     {/if}
     {#if hoverText}<div class="readout">{hoverText}</div>{/if}
@@ -1493,7 +1512,8 @@
     </div>
   </div>
 
-  <aside class:arranging={tool === "move" || tool === "rotate"} style:--tool={TOOLS[tool].color}>
+  <aside style:--tool={TOOLS[tool].color}>
+    {#if tool === "select"}
     <section>
       <h2>Color</h2>
       <div class="seg wrap" role="group" aria-label="Color by">
@@ -1501,7 +1521,7 @@
           <button
             class:on={shownMode === mode}
             disabled={mode === "base" && !sequence}
-            title={mode === "base" && !sequence ? "Base colors need a sequence" : undefined}
+            title={mode === "base" && !sequence ? "Base colors need a sequence" : COLOR_TIPS[mode]}
             onclick={() => (colorMode = mode)}>{COLOR_NAMES[mode]}</button>
         {/each}
       </div>
@@ -1510,7 +1530,7 @@
       {/if}
       <div class="seg shape" role="group" aria-label="Shape">
         {#each STYLES as option}
-          <button class:on={style === option} onclick={() => setStyle(option)}>{STYLE_NAMES[option]}</button>
+          <button class:on={style === option} title={STYLE_TIPS[option]} onclick={() => setStyle(option)}>{STYLE_NAMES[option]}</button>
         {/each}
       </div>
       {#if style === "letters" && drawing && !drawing.sequence}
@@ -1551,12 +1571,12 @@
     {#if model}
       <section class="layers">
         <h2>Layers</h2>
-        <details>
+        <details title="Show the circles and set their size">
           <summary><input type="checkbox" aria-label="Show circles" checked={settings.show_spheres} onchange={(e) => setView("show_spheres", e.currentTarget.checked)} />Circles<span>{settings.sphere_pct}%</span></summary>
           {@render slider("Size", "sphere_pct", 40, 160)}
         </details>
-        <details>
-          <summary>Letters<span>{settings.letter_font === "mono" ? "Mono" : "Sans"} · {settings.letter_pct}%</span></summary>
+        <details title="The font, weight and size of the letters">
+          <summary><input type="checkbox" aria-label="Show letters" checked={settings.show_letters} onchange={(e) => setView("show_letters", e.currentTarget.checked)} />Letters<span>{settings.letter_font === "mono" ? "Mono" : "Sans"} · {settings.letter_pct}%</span></summary>
           <div class="ctl"><span>Font</span>
             <div class="seg" role="group" aria-label="Letter font">
               <button class:on={settings.letter_font === "sans"} onclick={() => setView("letter_font", "sans")}>Sans</button>
@@ -1566,7 +1586,7 @@
           <label class="ctl"><span>Bold</span><input type="checkbox" checked={settings.letter_bold} onchange={(e) => setView("letter_bold", e.currentTarget.checked)} /></label>
           {@render slider("Size", "letter_pct", 50, 160)}
         </details>
-        <details>
+        <details title="Show the backbone line and set its width and dash">
           <summary><input type="checkbox" aria-label="Show backbone" checked={settings.show_backbone} onchange={(e) => setView("show_backbone", e.currentTarget.checked)} />Backbone<span>{settings.backbone_pct}%</span></summary>
           {@render slider("Width", "backbone_pct", 25, 300)}
           <div class="ctl"><span>Line</span>
@@ -1577,19 +1597,19 @@
             </div>
           </div>
         </details>
-        <details>
-          <summary>Pairs<span>{PAIR_MARKS.find(([key]) => key === pairMark)?.[1] ?? "Custom"}</span></summary>
+        <details title="The mark drawn between paired nucleotides and its width">
+          <summary><input type="checkbox" aria-label="Show pair marks" checked={settings.show_pairs} onchange={(e) => setView("show_pairs", e.currentTarget.checked)} />Pairs<span>{settings.show_pairs ? (PAIR_MARKS.find(([key]) => key === settings.pair_style)?.[1] ?? "Custom") : "off"}</span></summary>
           <div class="seg" role="group" aria-label="Pair mark" title="Auto draws a rung between circles and GC ═, AU ─, GU ○ between letters">
             {#each PAIR_MARKS as [key, label]}
-              <button class:on={pairMark === key} onclick={() => setPairMark(key)}>{label}</button>
+              <button class:on={settings.pair_style === key} onclick={() => setView("pair_style", key)}>{label}</button>
             {/each}
           </div>
           {@render slider("Width", "pair_pct", 25, 300)}
         </details>
-        <details>
-          <summary>Numbers<span>{numberEvery === undefined ? "auto" : numberEvery ? `every ${numberEvery}` : "none"}</span></summary>
+        <details title="Which nucleotides carry a number, and the number of the first one">
+          <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => (numberEvery = e.currentTarget.checked ? undefined : 0)} />Numbers<span>{numberEvery === undefined ? "auto" : numberEvery ? `every ${numberEvery}` : "off"}</span></summary>
           <div class="seg" role="group" aria-label="Number every">
-            {#each [[undefined, "Auto"], [5, "5"], [10, "10"], [20, "20"], [0, "None"]] as const as [every, label]}
+            {#each [[undefined, "Auto"], [5, "5"], [10, "10"], [20, "20"]] as const as [every, label]}
               <button class:on={numberEvery === every} onclick={() => (numberEvery = every)}>{label}</button>
             {/each}
           </div>
@@ -1600,11 +1620,19 @@
         <label class="ctl" title="Mark nucleotides that touch, and say so on the canvas"><input type="checkbox" bind:checked={overlapWarnings} />Overlap warnings</label>
       </section>
     {/if}
+    {:else if tool === "edit"}
+    <section>
+      <h2>Edit</h2>
+      <dl class="guide">
+        {#each EDITS as [what, how]}<dt>{what}</dt><dd>{how}</dd>{/each}
+      </dl>
+    </section>
+    {:else}
     <section class="layout">
       <h2>Layout</h2>
-      {@render choice("layout-drawing", "Drawing", diagram, [["standard", "Standard"], ["circle_plot", "Circle plot"], ["arc_plot", "Arc plot"]], (v) => setOption(diagram, v as Diagram, (next) => (diagram = next)))}
-      {@render choice("layout-exterior", "Exterior loop", exterior, [["auto", "Auto"], ["line", "Line"], ["arc", "Arc"], ["circle", "Circle"]], (v) => setOption(exterior, v as Exterior, (next) => (exterior = next)), diagram !== "standard")}
-      {@render choice("layout-orientation", "Orientation", orientation, [["auto", "Auto"], ["wide", "Wide"], ["tall", "Tall"]], (v) => setOption(orientation, v as Orientation, (next) => (orientation = next)))}
+      {@render choice("layout-drawing", "Drawing", "The standard drawing, the sequence on a circle with pairs as chords, or on a line with pairs as arcs", diagram, [["standard", "Standard"], ["circle_plot", "Circle plot"], ["arc_plot", "Arc plot"]], (v) => setOption(diagram, v as Diagram, (next) => (diagram = next)))}
+      {@render choice("layout-exterior", "Exterior loop", "How the unpaired outer strand is drawn: on a line, an arc or a circle", exterior, [["auto", "Auto"], ["line", "Line"], ["arc", "Arc"], ["circle", "Circle"]], (v) => setOption(exterior, v as Exterior, (next) => (exterior = next)), diagram !== "standard")}
+      {@render choice("layout-orientation", "Orientation", "Turn the drawing so it is wider than tall, or taller than wide", orientation, [["auto", "Auto"], ["wide", "Wide"], ["tall", "Tall"]], (v) => setOption(orientation, v as Orientation, (next) => (orientation = next)))}
       <label class="ctl" title="Move each pseudoknot strand next to its partner and draw the pairs as a helix; the linkers either side stretch"><input type="checkbox" checked={dockPseudoknots} onchange={(e) => setOption(dockPseudoknots, e.currentTarget.checked, (next) => (dockPseudoknots = next))} />Pseudoknots as helices</label
       ><label class="ctl" title="Distance between the two strands of every helix; wider leaves room for pair symbols"><span>Helix width</span>
         <input type="range" min="100" max="250" step="10" value={helixWidth * 100} disabled={diagram !== "standard"} onchange={(e) => setOption(helixWidth, e.currentTarget.valueAsNumber / 100, (next) => (helixWidth = next))} />
@@ -1621,6 +1649,7 @@
         <button disabled={!structure} onclick={relayout} title="Lay the structure out again, dropping every manual move (undo brings them back)">Re-layout</button>
       </div>
     </section>
+    {/if}
   </aside>
 </div>
 
@@ -1804,11 +1833,11 @@
   }
   section { padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
   section:last-child { border-bottom: 0; }
-  /* The sections the tool in hand works with come first, under headings in its color. */
-  aside { display: flex; flex-direction: column; }
-  aside section { flex: none; }
-  aside.arranging section.layout { order: -1; }
-  aside.arranging section.layout h2, aside:not(.arranging) section:not(.layout) h2 { color: var(--tool); }
+  /* The side panel holds what the tool in hand works with, under headings in its color. */
+  aside h2 { color: var(--tool); }
+  .guide { margin: 0; font-size: 12.5px; }
+  .guide dt { font-weight: 600; }
+  .guide dd { margin: 1px 0 9px; color: var(--muted); line-height: 1.4; }
   h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
   .fileline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 8px; font-size: 12.5px; }
   .fileline b { font-family: var(--mono); font-weight: 600; overflow-wrap: anywhere; }

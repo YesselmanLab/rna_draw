@@ -32,6 +32,7 @@ export const DEFAULT_VIEW = {
   bond_gap_pct: 100,
   pair_gap_pct: 100,
   show_spheres: true,
+  show_letters: true,
   show_backbone: true,
   show_pairs: true,
   pair_style: "auto" as "large" | "auto" | "circle" | "lw" | "classic" | "line",

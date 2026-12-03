@@ -52,7 +52,7 @@ to the fold. Fold works on one strand; a fold is one undo step.
 
 ## Helix width and pair symbols
 
-Selected pairs can carry a Leontis–Westhof or other symbol. *Helix width*, under Layout, moves the
+Selected pairs can carry a Leontis–Westhof or other symbol. *Helix width*, under Layout (shown with the Move or Rotate tool), moves the
 two strands of every helix further apart to make room for them.
 
 ## Run it
