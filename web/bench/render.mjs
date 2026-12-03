@@ -222,11 +222,11 @@ async function editing(page) {
   await frames(page);
   let marked = await marks();
   expect(marked.fills.every((color, i) => (helix.includes(i) ? color === "#d55e00" : color === plain.fills[i])), "a color swatch fills exactly the selection");
-  // The disk of a filled nucleotide, sampled off-center (clear of its letter), shows the color.
+  // The disk of a filled nucleotide, sampled off-center (clear of its letter and of its rim), shows the color.
   const diskColor = (i) => page.evaluate((i) => {
     const { drawing, view } = window.rnaDraw;
     const canvas = document.querySelector("canvas"), ratio = canvas.width / canvas.clientWidth;
-    const reach = 0.66 * drawing.nodeR * view.scale;
+    const reach = 0.6 * drawing.nodeR * view.scale;
     const x = Math.round((drawing.x[i] * view.scale + view.ox - reach) * ratio), y = Math.round((drawing.y[i] * view.scale + view.oy - reach) * ratio);
     return [...canvas.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)];
   }, i);
