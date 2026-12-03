@@ -3,6 +3,8 @@
  * (`src/layout_core/bindings_wasm.cpp`). Runs in a worker in the app and
  * directly under Node in the tests.
  */
+import { withStrands } from "../model/structure";
+
 /** The part of the Emscripten module this wrapper uses. */
 export interface RnaLayoutModule {
   cwrap(name: string, returns: string | null, args: string[]): (...args: unknown[]) => number;
@@ -40,6 +42,8 @@ export interface LayoutOptions {
   diagram?: Diagram;
   orientation?: Orientation;
   budgets?: Budgets;
+  /** Last nucleotide of every strand but the final one; a blunt duplex end is then laid out as a pair. */
+  strandEnds?: readonly number[];
 }
 
 /** A crossing pair drawn as a routed polyline: `points` is `x0, y0, x1, y1, ...`. */
@@ -444,7 +448,7 @@ export function createEngine(M: RnaLayoutModule): Engine {
       const py = M._malloc(8 * Math.max(n, 1));
       const pm = M._malloc(4 * META);
       const rc = guaranteed(
-        structure,
+        withStrands(structure, options.strandEnds ?? []),
         options.nodeR ?? 10,
         EXTERIORS.indexOf(options.exterior ?? "auto"),
         DIAGRAMS.indexOf(options.diagram ?? "standard"),

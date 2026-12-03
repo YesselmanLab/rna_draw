@@ -181,4 +181,23 @@ struct LayoutResult {
 [[nodiscard]] LayoutResult layout_guaranteed(const std::string& structure,
                                              const LayoutOptions& options = {});
 
+/**
+ * `layout_guaranteed` for a chain of several strands.
+ *
+ * A hairpin needs three loop nucleotides to close. A strand break inside a
+ * shorter loop -- the blunt end of a duplex, `((((+))))` -- leaves the two
+ * ends the same room: the loop is laid out as if it held three, and the
+ * stand-ins are dropped from the result. A break anywhere else changes
+ * nothing, and neither does a circle or arc plot.
+ *
+ * @param structure   Dot-bracket chain without strand separators.
+ * @param strand_ends Last nucleotide of every strand but the final one
+ *     (0-based, ascending), as `io::split_strands` returns it.
+ * @param options     As for `layout_guaranteed`.
+ * @return The result for the nucleotides of @p structure only.
+ */
+[[nodiscard]] LayoutResult layout_strands(const std::string& structure,
+                                          const std::vector<int>& strand_ends,
+                                          const LayoutOptions& options = {});
+
 }  // namespace rna_layout

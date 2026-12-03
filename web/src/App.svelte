@@ -278,7 +278,7 @@
     if (!structure) return;
     busy = true;
     error = "";
-    const request: LayoutRequest = { id: ++requestId, structure, options: { exterior, diagram, orientation } };
+    const request: LayoutRequest = { id: ++requestId, structure, options: { exterior, diagram, orientation, strandEnds } };
     worker.postMessage(request);
   }
 
@@ -798,6 +798,12 @@
     });
     dark = !window.matchMedia("(prefers-color-scheme: light)").matches;
     window.rnaDrawHost?.onCommand((command, file) => COMMANDS[command]?.(file));
+    // A link can carry a drawing after the #, which is how `rna_draw.editor` opens one in a notebook.
+    const linked = new URLSearchParams(location.hash.slice(1));
+    if (linked.get("structure")) {
+      text = [linked.get("sequence"), linked.get("structure")].filter(Boolean).join("\n");
+      void draw(linked.get("name") ?? "");
+    }
     return () => {
       observer.disconnect();
       worker.terminate();

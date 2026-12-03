@@ -62,7 +62,7 @@ void test_elements() {
 
 void test_number_labels() {
   const LayoutResult layout = layout_guaranteed(std::string(40, '.'));
-  const std::vector<NumberLabel> labels = number_labels(layout.coords, layout.node_r, 10, 1);
+  const std::vector<NumberLabel> labels = number_labels(layout.coords, layout.node_r, {10, 1, {}});
   expect_true(labels.size() == 4, "every tenth of 40 positions is labelled");
   expect_true(labels.front().index == 9, "labels go by number, not index");
   bool clear = true;

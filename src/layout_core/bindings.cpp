@@ -703,7 +703,7 @@ py::tuple render_figure_binding(const FigureArgs& args, const LayoutOptionNames&
   std::string svg;
   {
     py::gil_scoped_release release_gil;
-    layout = rna_layout::layout_guaranteed(strands.structure, layout_options);
+    layout = rna_layout::layout_strands(strands.structure, strands.strand_ends, layout_options);
     svg = render::render_svg(layout, strands.sequence, figure);
   }
   return py::make_tuple(svg, layout.flagged, layout.engine_name, layout.num_overlaps);

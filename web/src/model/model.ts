@@ -100,8 +100,10 @@ export class EditorModel {
     this.adopt(layout);
   }
 
-  static fromStructure(engine: Engine, structure: string, options: LayoutOptions = {}): EditorModel {
-    return new EditorModel(engine, structure, engine.layout(structure, { nodeR: TARGET_NODE_R, ...options }));
+  static fromStructure(engine: Engine, structure: string, options: LayoutOptions = {}, strandEnds: readonly number[] = []): EditorModel {
+    const model = new EditorModel(engine, structure, engine.layout(structure, { nodeR: TARGET_NODE_R, ...options, strandEnds }));
+    model.annotations.strandEnds = strandEnds;
+    return model;
   }
 
   get nodeR(): number {
@@ -144,7 +146,7 @@ export class EditorModel {
   }
 
   relayout(options: LayoutOptions = {}): Result {
-    return this.adopt(this.engine.layout(this.structure, { nodeR: TARGET_NODE_R, ...options }));
+    return this.adopt(this.engine.layout(this.structure, { nodeR: TARGET_NODE_R, ...options, strandEnds: this.annotations.strandEnds }));
   }
 
   // -- selecting ------------------------------------------------------------

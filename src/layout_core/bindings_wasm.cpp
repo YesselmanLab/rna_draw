@@ -366,7 +366,9 @@ int rl_layout_guaranteed(const char* structure, double node_r, int exterior, int
     options.exterior = static_cast<rna_layout::Exterior>(exterior);
     options.diagram = static_cast<rna_layout::Diagram>(diagram);
     options.orientation = static_cast<rna_layout::Orientation>(orientation);
-    rna_layout::LayoutResult result = rna_layout::layout_guaranteed(structure, options);
+    const rna_layout::io::Strands strands = rna_layout::io::split_strands(structure);
+    rna_layout::LayoutResult result =
+        rna_layout::layout_strands(strands.structure, strands.strand_ends, options);
     const int n = static_cast<int>(result.coords.x.size());
     std::memcpy(out_x, result.coords.x.data(), sizeof(double) * result.coords.x.size());
     std::memcpy(out_y, result.coords.y.data(), sizeof(double) * result.coords.y.size());

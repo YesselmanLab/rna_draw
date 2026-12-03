@@ -619,4 +619,116 @@ LayoutResult layout_guaranteed(const std::string& structure, const LayoutOptions
   return result;
 }
 
+namespace {
+
+/// Loop nucleotides a hairpin needs to close, and so a break inside one.
+constexpr int min_hairpin_loop = 3;
+
+/**
+ * Stand-in nucleotides to add after the strand end @p end: what the hairpin
+ * loop around the break lacks, or none when the break is not in a hairpin.
+ */
+int break_padding(const std::vector<int>& pair_map, int end) {
+  const int n = static_cast<int>(pair_map.size());
+  int left = end;
+  while (left >= 0 && pair_map[left] < 0) {
+    --left;
+  }
+  int right = end + 1;
+  while (right < n && pair_map[right] < 0) {
+    ++right;
+  }
+  if (left < 0 || right >= n || pair_map[left] != right) {
+    return 0;
+  }
+  return std::max(0, min_hairpin_loop - (right - left - 1));
+}
+
+/// @p index of the padded chain in the original one, -1 for a stand-in.
+struct Unpadded {
+  std::vector<int> original;
+
+  [[nodiscard]] int at(int index) const { return original[static_cast<std::size_t>(index)]; }
+
+  /// Whether @p id is drawn from real nucleotides only.
+  [[nodiscard]] bool keeps(const overlap::PrimId& id) const {
+    if (id.kind == overlap::PrimKind::pkline) {
+      return true;
+    }
+    const bool is_backbone = id.kind == overlap::PrimKind::bb;
+    return at(id.index) >= 0 && (!is_backbone || at(id.index + 1) >= 0);
+  }
+
+  [[nodiscard]] overlap::PrimId renamed(overlap::PrimId id) const {
+    if (id.kind != overlap::PrimKind::pkline) {
+      id.index = at(id.index);
+    }
+    return id;
+  }
+};
+
+/// @p padded without its stand-ins, every index renamed to the original chain.
+LayoutResult without_padding(LayoutResult padded, const Unpadded& map) {
+  LayoutResult result = std::move(padded);
+  Coords coords;
+  std::vector<int> pair_map;
+  for (std::size_t i = 0; i < map.original.size(); ++i) {
+    if (map.original[i] < 0) {
+      continue;
+    }
+    coords.x.push_back(result.coords.x[i]);
+    coords.y.push_back(result.coords.y[i]);
+    const int partner = result.pair_map[i];
+    pair_map.push_back(partner < 0 ? -1 : map.at(partner));
+  }
+  result.coords = std::move(coords);
+  result.pair_map = std::move(pair_map);
+  for (std::pair<int, int>& pair : result.crossing_pairs) {
+    pair = {map.at(pair.first), map.at(pair.second)};
+  }
+  for (RoutedLine& line : result.crossing_lines) {
+    line.i = map.at(line.i);
+    line.j = map.at(line.j);
+  }
+  std::vector<overlap::Witness> witnesses;
+  for (overlap::Witness& witness : result.witnesses) {
+    if (map.keeps(witness.id_a) && map.keeps(witness.id_b)) {
+      witness.id_a = map.renamed(witness.id_a);
+      witness.id_b = map.renamed(witness.id_b);
+      witnesses.push_back(witness);
+    }
+  }
+  result.num_overlaps -= static_cast<int>(result.witnesses.size() - witnesses.size());
+  result.witnesses = std::move(witnesses);
+  result.aspect = bbox_aspect(result.coords, result.node_r);
+  return result;
+}
+
+}  // namespace
+
+LayoutResult layout_strands(const std::string& structure, const std::vector<int>& strand_ends,
+                            const LayoutOptions& options) {
+  if (strand_ends.empty() || options.diagram != Diagram::Standard) {
+    return layout_guaranteed(structure, options);
+  }
+  const std::vector<int> pair_map = bracket_pair_map(structure);
+  std::string padded;
+  Unpadded map;
+  std::size_t next_end = 0;
+  for (int i = 0; i < static_cast<int>(structure.size()); ++i) {
+    padded += structure[static_cast<std::size_t>(i)];
+    map.original.push_back(i);
+    if (next_end < strand_ends.size() && strand_ends[next_end] == i) {
+      const int padding = break_padding(pair_map, i);
+      padded.append(static_cast<std::size_t>(padding), '.');
+      map.original.insert(map.original.end(), static_cast<std::size_t>(padding), -1);
+      ++next_end;
+    }
+  }
+  if (padded.size() == structure.size()) {
+    return layout_guaranteed(structure, options);
+  }
+  return without_padding(layout_guaranteed(padded, options), map);
+}
+
 }  // namespace rna_layout

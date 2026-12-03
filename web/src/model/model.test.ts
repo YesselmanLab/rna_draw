@@ -274,6 +274,14 @@ describe("documents", () => {
     expect([...model.x]).toEqual([...fresh.x]);
   });
 
+  it("lays out a blunt duplex end as a clean pair, not a flagged empty hairpin", () => {
+    expect(EditorModel.fromStructure(engine, "(((())))").flagged).toBe(true);
+    const duplex = EditorModel.fromStructure(engine, "(((())))", {}, [3]);
+    expect(duplex.x.length).toBe(8);
+    expect(duplex.flagged).toBe(false);
+    expect(duplex.relayout().flagged).toBe(false);
+  });
+
   it("keeps the strands through save and open, and writes none for one strand", () => {
     const duplex = EditorModel.fromStructure(engine, "(((())))");
     expect(toDocument(duplex).source.structure).not.toHaveProperty("strand_ends");

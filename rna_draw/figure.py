@@ -1,17 +1,28 @@
-"""SVG figures drawn by the C++ engine, shown inline by Jupyter."""
+"""SVG figures drawn by the C++ engine and the interactive editor, both shown inline by Jupyter."""
 
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from html import escape
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 from rna_draw import _layout_core
 
 # `numbers=` values the engine reads: pick the interval from the length, or none.
 _BY_LENGTH = -1
 _NO_NUMBERS = 0
+
+# Grid tiles: space around each drawing, the height of a name under it, and the name's size.
+_TILE_GAP = 16
+_NAME_HEIGHT = 22
+_NAME_SIZE = 13
+_SIZE = re.compile(r'width="(\d+)" height="(\d+)"')
+
+EDITOR_URL = "https://yesselmanlab.github.io/rna_draw/"
 
 
 @dataclass(frozen=True)
@@ -99,3 +110,136 @@ def figure(
         orientation=orientation,
     )
     return Figure(svg, flagged, engine_name, num_overlaps)
+
+
+def grid(
+    structures: Sequence[str | Figure],
+    sequences: Sequence[str] = (),
+    *,
+    names: Sequence[str] = (),
+    columns: int = 4,
+    width: int = 960,
+    **options,
+) -> Figure:
+    """Draw several structures in one figure, in rows of `columns`.
+
+    Every tile is drawn at the same scale, so a larger structure takes a larger tile.
+
+    Args:
+        structures: Dot-bracket structures, or figures already drawn by `figure`.
+        sequences: One sequence per structure, or none.
+        names: One name per structure, written under its tile, or none.
+        columns: Tiles in a row.
+        width: The most the grid may be wide, in pixels; a wider grid is scaled down.
+        **options: Passed to `figure` for every structure, e.g. `color` or `dark`.
+
+    Returns:
+        One figure. `flagged` is true if any tile is, and `num_overlaps` is the total.
+
+    Raises:
+        ValueError: `sequences` or `names` do not match `structures` in number, `columns` is
+            below 1, or a structure cannot be drawn.
+    """
+    for label, given in (("sequences", sequences), ("names", names)):
+        if given and len(given) != len(structures):
+            raise ValueError(f"{len(given)} {label} for {len(structures)} structures")
+    if columns < 1:
+        raise ValueError("columns must be at least 1")
+    tiles = [
+        item
+        if isinstance(item, Figure)
+        else figure(item, sequences[i] if sequences else "", **options)
+        for i, item in enumerate(structures)
+    ]
+    sizes = [tuple(map(int, _SIZE.search(tile.svg).groups())) for tile in tiles]
+    rows = [
+        range(start, min(start + columns, len(tiles))) for start in range(0, len(tiles), columns)
+    ]
+    column_widths = [
+        max(sizes[i][0] for i in range(c, len(tiles), columns)) + _TILE_GAP
+        for c in range(min(columns, len(tiles)))
+    ]
+    name_height = _NAME_HEIGHT if names else 0
+    ink = "#e8ecea" if options.get("dark") else "#1a1f1d"
+    parts, top = [], 0
+    for row in rows:
+        row_height = max(sizes[i][1] for i in row) + _TILE_GAP
+        left = 0
+        for i in row:
+            tile_width, tile_height = sizes[i]
+            x = left + (column_widths[i % columns] - tile_width) // 2
+            y = top + (row_height - tile_height) // 2
+            parts.append(tiles[i].svg.replace("<svg ", f'<svg x="{x}" y="{y}" ', 1))
+            if names:
+                middle = left + column_widths[i % columns] / 2
+                parts.append(
+                    f'<text x="{middle:g}" y="{top + row_height + _NAME_SIZE}" fill="{ink}" '
+                    f'font-size="{_NAME_SIZE}" text-anchor="middle" '
+                    f'font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif">'
+                    f"{escape(names[i])}</text>\n"
+                )
+            left += column_widths[i % columns]
+        top += row_height + name_height
+    full_width = sum(column_widths)
+    shown = min(1.0, width / full_width) if full_width else 1.0
+    background = options.get("background", "")
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {full_width} {top}" '
+        f'width="{round(full_width * shown)}" height="{round(top * shown)}">\n'
+        + (
+            f'<rect width="{full_width}" height="{top}" fill="{background}"/>\n'
+            if background
+            else ""
+        )
+        + "".join(parts)
+        + "</svg>\n"
+    )
+    return Figure(
+        svg,
+        any(tile.flagged for tile in tiles),
+        "grid",
+        sum(tile.num_overlaps for tile in tiles),
+    )
+
+
+@dataclass(frozen=True)
+class Editor:
+    """The interactive editor on one structure, shown by a notebook cell that ends in it."""
+
+    url: str
+    height: int
+
+    def _repr_html_(self) -> str:
+        return (
+            f'<iframe src="{self.url}" width="100%" height="{self.height}" '
+            'style="border: 1px solid #8884; border-radius: 6px" allow="clipboard-write"></iframe>'
+        )
+
+
+def editor(
+    structure: str,
+    sequence: str = "",
+    *,
+    name: str = "",
+    height: int = 640,
+    url: str = EDITOR_URL,
+) -> Editor:
+    """Open a structure in the interactive editor inside a notebook.
+
+    The editor is the web application, which runs in the browser: the structure travels after
+    the `#` of the address, which a browser never sends to the server.
+
+    Args:
+        structure: Dot-bracket structure, as for `figure`.
+        sequence: One letter per nucleotide, or empty.
+        name: Title shown above the drawing.
+        height: Height of the editor in pixels.
+        url: Where the editor is served. The default needs an internet connection; pass the
+            address of a local copy (`web/dist` behind any file server) to work without one.
+
+    Returns:
+        The editor; `url` also opens it in a browser tab.
+    """
+    given = {"structure": structure, "sequence": sequence, "name": name}
+    link = urlencode({key: value for key, value in given.items() if value}, quote_via=quote)
+    return Editor(f"{url}#{link}", height)

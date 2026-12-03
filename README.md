@@ -93,6 +93,8 @@ python -m pip install git+https://github.com/YesselmanLab/rna_draw.git
 
 ### In a notebook
 
+[Open the demo notebook in Google Colab](https://colab.research.google.com/github/YesselmanLab/rna_draw/blob/main/examples/rna_draw_demo.ipynb): figures, colors, data, strands, grids and the editor, with nothing to install on your computer.
+
 `rna_draw.figure` lays out a structure and draws it as SVG in C++. A Jupyter cell that ends in a
 figure shows it inline.
 
@@ -123,6 +125,20 @@ and Structure fields, with a Strand color mode.
 
 ```python
 rd.figure("((((((....+....))))))", "GGCAGCAAAA+AAAAGCUGCC", color="strand")
+```
+
+`rna_draw.grid` draws several structures in one figure, all at one scale, with a name under each.
+
+```python
+rd.grid(structures, sequences, names=names, columns=4, color="element")
+```
+
+`rna_draw.editor` opens a structure in the interactive editor, inside the notebook. It runs in
+the browser from the published page, so it needs an internet connection; `url=` points it at a local
+copy instead.
+
+```python
+rd.editor("(((((....)))))", "GGGACUUCGGUCCC")
 ```
 
 ### PNG figures from the command line

@@ -790,6 +790,8 @@ async function matrix(page, tag, { structures, shots }) {
       if (zoomed) await zoomToLabels(page);
       else await page.keyboard.press("f");
       for (const mode of MODES) {
+        // Base is dimmed for a structure without a sequence.
+        if (await page.getByRole("button", { name: mode, exact: true }).isDisabled()) continue;
         await click(page, mode);
         if (mode === "Data") await page.getByRole("button", { name: "Fill with demo values" }).click();
         for (const style of STYLES) {

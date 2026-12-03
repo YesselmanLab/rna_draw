@@ -123,6 +123,27 @@ void test_largest_clean_radius() {
               "radius search: collapsed layout has no clean radius");
 }
 
+void test_strand_breaks() {
+  const LayoutResult duplex = layout_strands("(((())))", {3});
+  expect_true(duplex.engine_name == "production" && !duplex.flagged && duplex.num_overlaps == 0,
+              "strands: a blunt duplex end is production-clean");
+  expect_true(duplex.coords.x.size() == 8 && duplex.pair_map[3] == 4 && duplex.pair_map[0] == 7,
+              "strands: the result holds the chain's nucleotides only, pairs renamed");
+  const double gap =
+      std::hypot(duplex.coords.x[3] - duplex.coords.x[4], duplex.coords.y[3] - duplex.coords.y[4]);
+  const double rung =
+      std::hypot(duplex.coords.x[0] - duplex.coords.x[7], duplex.coords.y[0] - duplex.coords.y[7]);
+  expect_true(std::abs(gap - rung) < 1e-6, "strands: the blunt end is a pair like the others");
+
+  const LayoutResult roomy = layout_strands("((((....))))", {5});
+  const LayoutResult chain = layout_guaranteed("((((....))))");
+  expect_true(roomy.coords.x == chain.coords.x && roomy.coords.y == chain.coords.y,
+              "strands: a break in a loop with room changes nothing");
+  const LayoutResult exterior = layout_strands("((((....))))((((....))))", {11});
+  expect_true(exterior.coords.x.size() == 24 && exterior.engine_name == "production",
+              "strands: a break in the exterior loop changes nothing");
+}
+
 void test_tier_selection() {
   const LayoutResult empty = layout_guaranteed("");
   expect_true(empty.engine_name == "empty" && !empty.flagged, "tiers: empty structure");
@@ -174,6 +195,7 @@ int main() {
   test_rescale_median();
   test_escalation_guards();
   test_largest_clean_radius();
+  test_strand_breaks();
   test_tier_selection();
   test_never_silent_random();
 

@@ -149,18 +149,49 @@ export function fitView(d: Drawing, width: number, height: number, margin = 48):
   };
 }
 
-const numbered = new WeakMap<Float64Array, NumberLabel[]>();
-
-/** Position numbers for a drawing, placed once per geometry (`y` is new whenever it changes). */
-function numbersOf(d: Drawing): NumberLabel[] {
-  let labels = numbered.get(d.y);
-  if (!labels) {
-    const every = d.numberEvery || numberingInterval(d.x.length), start = d.numberStart ?? 1;
-    // The ends carry 5′ and 3′, so only the interval is numbered.
-    labels = numberLabels(d.x, d.y, d.nodeR, every, start).filter((label) => (label.index + start) % every === 0);
-    numbered.set(d.y, labels);
+/** 5′ and 3′ beside the ends of every strand, pointing away from the strand, in layout coordinates. */
+function endLabels(d: Drawing): { x: number; y: number; text: string }[] {
+  const n = d.x.length, labels: { x: number; y: number; text: string; i: number }[] = [];
+  const end = (i: number, toward: number, text: string) => {
+    const dx = d.x[i] - d.x[toward], dy = d.y[i] - d.y[toward], reach = (d.nodeR * 2.3) / (Math.hypot(dx, dy) || 1);
+    labels.push({ x: d.x[i] + dx * reach, y: d.y[i] + dy * reach, text, i });
+  };
+  const breaks = d.strandEnds ?? [];
+  // A strand of one nucleotide has no direction to label.
+  [-1, ...breaks].forEach((before, k) => {
+    const first = before + 1, last = breaks[k] ?? n - 1;
+    if (last > first) end(first, first + 1, "5′"), end(last, last - 1, "3′");
+  });
+  // Around a loop the two ends at a break point across each other, each label over the other strand's end: such a pair trades places.
+  const gap = (label: { x: number; y: number }, i: number) => Math.hypot(label.x - d.x[i], label.y - d.y[i]);
+  for (let k = 0; k + 1 < labels.length; k++) {
+    const three = labels[k], five = labels[k + 1];
+    if (five.i === three.i + 1 && gap(three, five.i) < gap(three, three.i) && gap(five, three.i) < gap(five, five.i)) {
+      [three.x, three.y, five.x, five.y] = [five.x, five.y, three.x, three.y];
+    }
+    // In a small loop both can land on one spot: they move apart, side by side like their ends.
+    const apart = d.nodeR * 2.6;
+    if (five.i === three.i + 1 && Math.hypot(three.x - five.x, three.y - five.y) < apart) {
+      const dx = d.x[five.i] - d.x[three.i], dy = d.y[five.i] - d.y[three.i], half = apart / 2 / (Math.hypot(dx, dy) || 1);
+      const mx = (three.x + five.x) / 2, my = (three.y + five.y) / 2;
+      [three.x, three.y, five.x, five.y] = [mx - dx * half, my - dy * half, mx + dx * half, my + dy * half];
+    }
   }
   return labels;
+}
+
+const numbered = new WeakMap<Float64Array, { strandEnds: Drawing["strandEnds"]; labels: NumberLabel[] }>();
+
+/** Position numbers for a drawing, placed once per geometry (`y` is new whenever it changes) and set of strands. */
+function numbersOf(d: Drawing): NumberLabel[] {
+  let placed = numbered.get(d.y);
+  if (!placed || placed.strandEnds !== d.strandEnds) {
+    const every = d.numberEvery || numberingInterval(d.x.length), start = d.numberStart ?? 1;
+    // The ends carry 5′ and 3′, so only the interval is numbered, clear of those.
+    const labels = numberLabels(d.x, d.y, d.nodeR, every, start, endLabels(d)).filter((label) => (label.index + start) % every === 0);
+    numbered.set(d.y, (placed = { strandEnds: d.strandEnds, labels }));
+  }
+  return placed.labels;
 }
 
 /** One marker of a pair symbol, centered on `(x, y)`; the triangle points along `(ux, uy)`. */
@@ -481,13 +512,7 @@ export function paint(
     if (n > 1) {
       c.fillStyle = theme.ink;
       c.font = `600 ${Math.max(10, R * 1.05).toFixed(1)}px ui-sans-serif, system-ui, sans-serif`;
-      const end = (i: number, toward: number, label: string) => {
-        const dx = d.x[i] - d.x[toward], dy = d.y[i] - d.y[toward], len = Math.hypot(dx, dy) || 1;
-        c.fillText(label, X(i) + (dx / len) * R * 2.3, Y(i) + (dy / len) * R * 2.3);
-      };
-      // A strand of one nucleotide has no direction to label.
-      for (const stop of [...strandEnds, n - 1]) if (!starts(stop)) end(stop, stop - 1, "3′");
-      for (const stop of [-1, ...strandEnds]) if (!ends(stop + 1)) end(stop + 1, stop + 2, "5′");
+      for (const label of endLabels(d)) c.fillText(label.text, label.x * s + v.ox, label.y * s + v.oy);
     }
   }
 

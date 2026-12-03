@@ -62,19 +62,26 @@ struct NumberLabel {
   double y = 0.0;
 };
 
+/// Which positions `number_labels` numbers.
+struct Numbering {
+  int interval = 10;  ///< Positions between labels; values below 1 count as 1.
+  int start = 1;      ///< The number of the first nucleotide.
+  /// Other labels already beside the drawing (5' and 3'), which a number stays off.
+  std::vector<Vec2> avoid;
+};
+
 /**
- * Labels for every nucleotide whose number is a multiple of @p interval. Each
+ * Labels for every nucleotide whose number is a multiple of the interval. Each
  * sits 2.2 radii from its nucleotide, in whichever of 16 directions is
  * farthest from the neighbouring disks and from the labels already placed;
  * pointing away from the drawing's centroid breaks ties.
  *
- * @param coords   Nucleotide centers.
- * @param node_r   Disk radius, in the units of @p coords.
- * @param interval Positions between labels; values below 1 count as 1.
- * @param start    The number of the first nucleotide.
+ * @param coords    Nucleotide centers.
+ * @param node_r    Disk radius, in the units of @p coords.
+ * @param numbering Which positions are numbered and what the labels keep clear of.
  */
 [[nodiscard]] std::vector<NumberLabel> number_labels(const Coords& coords, double node_r,
-                                                     int interval, int start);
+                                                     const Numbering& numbering);
 
 /**
  * Draw @p layout as an SVG document.

@@ -64,3 +64,38 @@ def test_bad_input_raises_value_error(kwargs):
 def test_a_misplaced_strand_separator_raises_value_error():
     with pytest.raises(ValueError):
         rd.figure("+(())")
+
+
+def test_blunt_duplex_end_is_a_clean_layout():
+    duplex = rd.figure("((((+))))", "GGCC+GGCC")
+    assert duplex.engine_name == "production" and not duplex.flagged
+    assert duplex.svg.count("<circle") == 8
+    assert rd.figure("(((())))").flagged  # one chain cannot close an empty hairpin
+
+
+def test_editor_is_a_frame_whose_link_carries_the_drawing():
+    opened = rd.editor("((((+))))", "GGCC+GGCC", name="duplex 1", url="http://localhost:8771/")
+    assert opened.url == (
+        "http://localhost:8771/#structure=%28%28%28%28%2B%29%29%29%29"
+        "&sequence=GGCC%2BGGCC&name=duplex%201"
+    )
+    assert f'<iframe src="{opened.url}"' in opened._repr_html_()
+
+
+def test_grid_places_every_structure_at_one_scale_with_its_name():
+    small, large = "((((....))))", "((((....))))....((((....))))"
+    drawn = rd.grid([small, large, rd.figure(small)], names=["a", "b & c", "d"], columns=2)
+    assert drawn.svg.count("<svg ") == 4  # the grid and three tiles
+    assert drawn.svg.count("<circle") == 2 * len(small) + len(large)
+    assert ">b &amp; c</text>" in drawn.svg
+    assert rd.figure(small).svg.split("\n", 1)[1] in drawn.svg  # a tile is the figure, unscaled
+    assert not drawn.flagged and drawn.num_overlaps == 0
+
+
+def test_grid_scales_down_to_the_width_and_refuses_mismatched_lists():
+    wide = rd.grid(["((((....))))"] * 6, columns=6, width=300)
+    assert 'width="300"' in wide.svg.split("\n", 1)[0]
+    with pytest.raises(ValueError, match="1 names for 2 structures"):
+        rd.grid(["(...)", "(...)"], names=["only one"])
+    with pytest.raises(ValueError, match="columns"):
+        rd.grid(["(...)"], columns=0)

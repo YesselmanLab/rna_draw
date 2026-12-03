@@ -498,44 +498,91 @@ int interval_for(std::size_t length) {
   return length < 300 ? 10 : length < 1000 ? 20 : length < 3000 ? 50 : 100;
 }
 
-void draw_numbers(Svg& svg, const Scene& scene) {
-  const FigureOptions& options = *scene.options;
-  if (options.number_every == 0) {
-    return;
-  }
-  const int every = options.number_every > 0 ? options.number_every : interval_for(scene.size());
-  const std::string style =
-      font(mono_family, std::max(9.0, radius_px * 0.95), 400, themed(faint_color, options.dark));
-  for (const NumberLabel& label :
-       number_labels({scene.x, scene.y}, radius_px, every, options.number_start)) {
-    svg.text(label.x, label.y, std::to_string(label.index + options.number_start), style);
+/// A 5' or 3' label and where it is drawn.
+struct EndLabel {
+  Vec2 at;
+  const char* text;
+  std::size_t nucleotide;
+};
+
+/**
+ * Around a loop the two ends at a break point across each other, which would
+ * put each label over the other strand's end: such a pair trades places.
+ */
+void settle_breaks(std::vector<EndLabel>& labels, const Scene& scene) {
+  const auto gap = [&](const EndLabel& label, std::size_t i) {
+    return std::hypot(label.at.x - scene.x[i], label.at.y - scene.y[i]);
+  };
+  for (std::size_t k = 0; k + 1 < labels.size(); ++k) {
+    EndLabel& three = labels[k];
+    EndLabel& five = labels[k + 1];
+    const bool is_break = five.nucleotide == three.nucleotide + 1;
+    if (is_break && gap(three, five.nucleotide) < gap(three, three.nucleotide) &&
+        gap(five, three.nucleotide) < gap(five, five.nucleotide)) {
+      std::swap(three.at, five.at);
+    }
+    // In a small loop both can land on one spot: they move apart, side by side like their ends.
+    const double apart = radius_px * 2.6;
+    if (is_break && std::hypot(three.at.x - five.at.x, three.at.y - five.at.y) < apart) {
+      const double dx = scene.x[five.nucleotide] - scene.x[three.nucleotide];
+      const double dy = scene.y[five.nucleotide] - scene.y[three.nucleotide];
+      const double half = apart / 2 / std::max(std::hypot(dx, dy), 1e-9);
+      const Vec2 middle{(three.at.x + five.at.x) / 2, (three.at.y + five.at.y) / 2};
+      three.at = {middle.x - dx * half, middle.y - dy * half};
+      five.at = {middle.x + dx * half, middle.y + dy * half};
+    }
   }
 }
 
 /// 5' and 3' beside the ends of every strand, pointing away from the strand.
-void draw_strand_ends(Svg& svg, const Scene& scene) {
+std::vector<EndLabel> strand_end_labels(const Scene& scene) {
   const std::size_t count = scene.size();
-  if (count < 2) {
-    return;
-  }
-  const std::string style = font(sans_family, std::max(10.0, radius_px * 1.05), 600,
-                                 themed(ink_color, scene.options->dark));
+  std::vector<EndLabel> labels;
   const auto label = [&](std::size_t at, std::size_t toward, const char* text) {
     const double dx = scene.x[at] - scene.x[toward];
     const double dy = scene.y[at] - scene.y[toward];
-    const double length = std::max(std::hypot(dx, dy), 1e-9);
-    svg.text(scene.x[at] + dx / length * radius_px * 2.3,
-             scene.y[at] + dy / length * radius_px * 2.3, text, style);
+    const double reach = radius_px * 2.3 / std::max(std::hypot(dx, dy), 1e-9);
+    labels.push_back({{scene.x[at] + dx * reach, scene.y[at] + dy * reach}, text, at});
   };
   for (std::size_t i = 0; i < count; ++i) {
     const bool first = i == 0 || scene.has_break_after(i - 1);
     const bool last = i + 1 == count || scene.has_break_after(i);
+    // A strand of one nucleotide has no direction to label.
     if (first && !last) {
       label(i, i + 1, "5\xE2\x80\xB2");
     }
     if (last && !first) {
       label(i, i - 1, "3\xE2\x80\xB2");
     }
+  }
+  settle_breaks(labels, scene);
+  return labels;
+}
+
+void draw_strand_ends(Svg& svg, const std::vector<EndLabel>& ends, bool dark) {
+  const std::string style =
+      font(sans_family, std::max(10.0, radius_px * 1.05), 600, themed(ink_color, dark));
+  for (const EndLabel& end : ends) {
+    svg.text(end.at.x, end.at.y, end.text, style);
+  }
+}
+
+/// Position numbers, each clear of the strand end labels @p ends.
+void draw_numbers(Svg& svg, const Scene& scene, const std::vector<EndLabel>& ends) {
+  const FigureOptions& options = *scene.options;
+  if (options.number_every == 0) {
+    return;
+  }
+  Numbering numbering{options.number_every > 0 ? options.number_every : interval_for(scene.size()),
+                      options.number_start,
+                      {}};
+  for (const EndLabel& end : ends) {
+    numbering.avoid.push_back(end.at);
+  }
+  const std::string style =
+      font(mono_family, std::max(9.0, radius_px * 0.95), 400, themed(faint_color, options.dark));
+  for (const NumberLabel& label : number_labels({scene.x, scene.y}, radius_px, numbering)) {
+    svg.text(label.x, label.y, std::to_string(label.index + options.number_start), style);
   }
 }
 
@@ -597,8 +644,9 @@ std::vector<Element> structure_elements(const std::vector<int>& pair_map) {
   return elements;
 }
 
-std::vector<NumberLabel> number_labels(const Coords& coords, double node_r, int interval,
-                                       int start) {
+std::vector<NumberLabel> number_labels(const Coords& coords, double node_r,
+                                       const Numbering& numbering) {
+  const int start = numbering.start;
   const std::vector<double>& x = coords.x;
   const std::vector<double>& y = coords.y;
   const std::size_t count = x.size();
@@ -611,7 +659,7 @@ std::vector<NumberLabel> number_labels(const Coords& coords, double node_r, int 
     center_x += x[i] / static_cast<double>(count);
     center_y += y[i] / static_cast<double>(count);
   }
-  const int step = std::max(1, interval);
+  const int step = std::max(1, numbering.interval);
   const double offset = node_r * label_offset_radii;
   const double reach = offset + node_r * 2;  // only disks this close can touch a label
   const auto is_near = [&](double ax, double ay, double bx, double by) {
@@ -641,6 +689,11 @@ std::vector<NumberLabel> number_labels(const Coords& coords, double node_r, int 
       for (const NumberLabel& placed : labels) {
         if (is_near(placed.x, placed.y, x[i], y[i])) {
           clear = std::min(clear, std::hypot(px - placed.x, py - placed.y) - node_r);
+        }
+      }
+      for (const Vec2& other : numbering.avoid) {
+        if (is_near(other.x, other.y, x[i], y[i])) {
+          clear = std::min(clear, std::hypot(px - other.x, py - other.y) - node_r);
         }
       }
       const double score =
@@ -711,8 +764,9 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
       draw_nucleotides(svg, scene, fills);
       draw_letters(svg, scene, fills);
     }
-    draw_numbers(svg, scene);
-    draw_strand_ends(svg, scene);
+    const std::vector<EndLabel> ends = strand_end_labels(scene);
+    draw_numbers(svg, scene, ends);
+    draw_strand_ends(svg, ends, options.dark);
   }
 
   const std::string size =

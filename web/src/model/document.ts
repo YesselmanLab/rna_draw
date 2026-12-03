@@ -121,10 +121,11 @@ export function openDocument(engine: Engine, data: unknown, options: LayoutOptio
   if (band && (band.coords?.length !== n || band.pair_map?.length !== n)) {
     throw new Error(`the stored layout does not match the structure's ${n} nucleotides`);
   }
-  const model = band ? new EditorModel(engine, structure.ss, storedLayout(band)) : EditorModel.fromStructure(engine, structure.ss, options);
-  if (structure.seq) model.annotations.setSequence(structure.seq, n);
   const ends: unknown[] = Array.isArray(structure.strand_ends) ? structure.strand_ends : [];
-  model.annotations.strandEnds = [...new Set(ends)].filter((end): end is number => Number.isInteger(end) && (end as number) >= 0 && (end as number) < n - 1).sort((a, b) => a - b);
+  const strandEnds = [...new Set(ends)].filter((end): end is number => Number.isInteger(end) && (end as number) >= 0 && (end as number) < n - 1).sort((a, b) => a - b);
+  const model = band ? new EditorModel(engine, structure.ss, storedLayout(band)) : EditorModel.fromStructure(engine, structure.ss, options, strandEnds);
+  model.annotations.strandEnds = strandEnds;
+  if (structure.seq) model.annotations.setSequence(structure.seq, n);
   const preset = document.source.style_preset;
   model.annotations.view = { ...DEFAULT_VIEW, ...(typeof preset === "object" ? preset?.view : null) };
   restoreMarks(model, document);

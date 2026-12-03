@@ -37,12 +37,12 @@
   const columns = $derived(Math.max(1, Math.min(tiles.length, Math.round(Math.sqrt((tiles.length * width) / (TILE_ASPECT * Math.max(height, 1)))))));
 
   const layouts = new Map<string, LayoutResult>();
-  function layoutOf(structure: string): LayoutResult {
-    const key = `${options.exterior}|${options.diagram}|${options.orientation}|${structure}`;
+  function layoutOf(structure: string, strandEnds: readonly number[]): LayoutResult {
+    const key = `${options.exterior}|${options.diagram}|${options.orientation}|${structure}|${strandEnds}`;
     let layout = layouts.get(key);
     if (!layout) {
       if (layouts.size >= KEPT_LAYOUTS) layouts.clear();
-      layouts.set(key, (layout = engine.layout(structure, options)));
+      layouts.set(key, (layout = engine.layout(structure, { ...options, strandEnds })));
     }
     return layout;
   }
@@ -59,7 +59,7 @@
     const ready = tiles.map(({ entry }) => {
       try {
         const { structure, sequence, strandEnds } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
-        const layout = layoutOf(structure);
+        const layout = layoutOf(structure, strandEnds);
         const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
         return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), coloring: colorize(colorMode, { pairMap: layout.pairMap, sequence, values, strandEnds }, dark) };
       } catch (err) {
