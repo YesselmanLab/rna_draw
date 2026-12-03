@@ -24,17 +24,19 @@
 
 ## Why rna_draw
 
-- **No hidden overlaps.** Every layout is tested by an independent overlap checker. A drawing is
-  either clean or visibly flagged; this holds from a 13 nt hairpin to a 4,000 nt rRNA and for
-  pseudoknots.
-- **One engine everywhere.** The layout code is C++17. It is built natively for Python and as
-  WebAssembly for the editor, so the editor, the library and the command line draw the same picture.
-- **Fast.** A typical structure is laid out in milliseconds, and the editor runs entirely in the
-  browser with no server.
-- **Made for data.** Color by base, pairing, structural element, position, strand or per-nucleotide
-  values such as DMS and SHAPE reactivity.
-- **At home in a notebook.** One call draws a figure, another a grid of many structures, and a third
-  opens the editor inside the notebook.
+- **Independent overlap validation.** Each layout is evaluated by an independent overlap checker,
+  and any detected overlaps are explicitly flagged. This validation applies across structures ranging
+  from 13-nucleotide hairpins to 4,000-nucleotide rRNAs, including structures containing pseudoknots.
+- **Consistent rendering across interfaces.** A shared C++17 layout engine is compiled natively for
+  Python and to WebAssembly for the browser-based editor, ensuring consistent layouts across the
+  editor, library, and command-line interface.
+- **Computational efficiency.** Typical structures are laid out in milliseconds. The editor operates
+  entirely within the browser, without requiring a server.
+- **Data-driven visualization.** Nucleotides can be colored by base identity, pairing status,
+  structural element, sequence position, strand, or per-nucleotide measurements, including DMS and
+  SHAPE reactivities.
+- **Notebook integration.** Individual figures, grids of multiple structures, and an embedded
+  interactive editor are each accessible through a single function call.
 
 ## Use it
 
