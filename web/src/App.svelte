@@ -1575,10 +1575,10 @@
   .brand { font-weight: 650; letter-spacing: 0.01em; margin-right: 6px; }
   .anchor { position: relative; min-width: 0; }
   header > .anchor:first-of-type { flex: 0 1 auto; }
-  .docchip { display: flex; align-items: center; gap: 8px; max-width: 100%; font-weight: 600; }
+  .docchip { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; font-weight: 600; }
   .docchip small { color: var(--muted); font-weight: 400; font-size: 12px; white-space: nowrap; }
   .docchip svg { color: var(--muted); flex: none; }
-  .doc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* the name gives way first in a narrow window */
 
   .scrim { position: fixed; inset: 0; z-index: 20; }
   .pop {
@@ -1759,8 +1759,9 @@
     .brand, .toolhint { display: none; }
   }
   @media (max-width: 760px) {
-    .app { grid-template: "head" auto "strip" auto "stage" 1fr "panel" minmax(0, 38%) / 1fr; }
+    .app { grid-template: "head" auto "strip" auto "stage" 1fr "panel" minmax(0, 38%) / minmax(0, 1fr); }
     aside { border-left: 0; border-top: 1px solid var(--line); }
     header .ghost { padding-inline: 6px; }
+    .docchip small { display: none; } /* room for the name */
   }
 </style>

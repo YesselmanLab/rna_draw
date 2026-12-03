@@ -1,7 +1,7 @@
 /** Canvas2D drawing of one laid-out structure, with level of detail by on-screen node radius. */
 import { DEFAULT_VIEW, type Highlight, type View as ViewSettings } from "../model/annotations";
 import type { DrawnPair } from "../model/model";
-import { clearestSpot, numberLabels, type NumberLabel } from "../model/numbers";
+import { clearestSpot, labelHalf, numberLabels, type NumberLabel } from "../model/numbers";
 import { crossingMarks, segmentsOf, type CrossingMarks, type Point } from "./crossings";
 import { PAIR_SYMBOLS, type Marker, type PairSymbol } from "../model/pairs";
 import type { LayoutResult, RoutedLine } from "../engine/core";
@@ -196,6 +196,20 @@ function besideOf(d: Drawing): Beside {
   const numbers = numberLabels(d.x, d.y, R, every, start, ends, lines);
   besides.set(d.y, (placed = { key, marks, ends, numbers }));
   return placed;
+}
+
+/** The box around all that is drawn: disks, pseudoknot marks, labels, an arc plot's arches. */
+export function inkExtent(d: Drawing): ReturnType<typeof bounds> {
+  // The pseudoknot marks stand in for the routed lines, which are not all drawn.
+  const b = extent({ ...d, routedLines: [] }), R = d.nodeR;
+  let [minX, minY, maxX, maxY] = [b.minX - R, b.minY - R, b.maxX + R, b.maxY + R];
+  const add = (x: number, y: number, halfWidth = 0, halfHeight = 0) => {
+    [minX, minY, maxX, maxY] = [Math.min(minX, x - halfWidth), Math.min(minY, y - halfHeight), Math.max(maxX, x + halfWidth), Math.max(maxY, y + halfHeight)];
+  };
+  const { marks, ends, numbers } = besideOf(d);
+  for (const line of [...marks.runs, ...marks.links]) for (const [x, y] of line) add(x, y);
+  for (const label of [...ends, ...numbers]) add(label.x, label.y, ...labelHalf(R, label.text.length));
+  return { minX, minY, maxX, maxY };
 }
 
 /** Add `line` to the path, its corners rounded by up to `radius`; points map to the screen through `at`. */

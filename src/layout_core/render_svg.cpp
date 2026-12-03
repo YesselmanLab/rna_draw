@@ -29,8 +29,8 @@ namespace {
 constexpr double pi = 3.14159265358979323846;
 /// Radius of a nucleotide in the figure: large enough for letters and numbers.
 constexpr double radius_px = 10.0;
-/// Margin around the drawing: room for number labels beside the outermost nucleotides.
-constexpr double margin_px = 4.5 * radius_px;
+/// Margin on every side of what is drawn.
+constexpr double margin_px = 1.5 * radius_px;
 constexpr int label_directions = 16;
 /// Half the width of a label per character, and half its height, in radii.
 constexpr double label_half_character = 0.29;
@@ -747,6 +747,26 @@ struct LabelField {
   const std::vector<Line>& lines;  ///< Every line drawn: backbone, pairs, pseudoknot marks.
 };
 
+/// The box around what is drawn, grown point by point.
+struct Box {
+  double min_x = std::numeric_limits<double>::infinity();
+  double min_y = std::numeric_limits<double>::infinity();
+  double max_x = -std::numeric_limits<double>::infinity();
+  double max_y = -std::numeric_limits<double>::infinity();
+
+  void add(const Vec2& at, double half_width = 0.0, double half_height = 0.0) {
+    min_x = std::min(min_x, at.x - half_width);
+    min_y = std::min(min_y, at.y - half_height);
+    max_x = std::max(max_x, at.x + half_width);
+    max_y = std::max(max_y, at.y + half_height);
+  }
+  /// A label @p characters long centered on @p at.
+  void add_label(const Vec2& at, std::size_t characters) {
+    add(at, radius_px * label_half_character * static_cast<double>(characters),
+        radius_px * label_half_height);
+  }
+};
+
 /// Where a label goes, and whether it is clear of everything there.
 struct LabelSpot {
   Vec2 at;
@@ -903,9 +923,10 @@ void draw_strand_ends(Svg& svg, const std::vector<EndLabel>& ends, bool dark) {
   }
 }
 
-/// Position numbers, each clear of the strand end labels @p ends and of @p lines.
+/// Position numbers, each clear of the strand end labels @p ends and of @p lines; @p ink grows to
+/// hold them.
 void draw_numbers(Svg& svg, const Scene& scene, const std::vector<EndLabel>& ends,
-                  const std::vector<Line>& lines) {
+                  const std::vector<Line>& lines, Box& ink) {
   const FigureOptions& options = *scene.options;
   if (options.number_every == 0) {
     return;
@@ -920,7 +941,9 @@ void draw_numbers(Svg& svg, const Scene& scene, const std::vector<EndLabel>& end
   const std::string style =
       font(mono_family, std::max(9.0, radius_px * 0.95), 400, themed(faint_color, options.dark));
   for (const NumberLabel& label : number_labels({scene.x, scene.y}, radius_px, numbering)) {
-    svg.text(label.x, label.y, std::to_string(label.index + options.number_start), style);
+    const std::string text = std::to_string(label.index + options.number_start);
+    svg.text(label.x, label.y, text, style);
+    ink.add_label({label.x, label.y}, text.size());
   }
 }
 
@@ -1053,8 +1076,17 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
     scene.x.push_back(at.x);
     scene.y.push_back(at.y);
   }
-  const int width = static_cast<int>(std::ceil((max_x - min_x) * scene.scale + 2 * margin_px));
-  const int height = static_cast<int>(std::ceil((max_y - min_y) * scene.scale + 2 * margin_px));
+  // Disks, and an arc plot's arches above them (the top of the placed area).
+  Box ink;
+  for (std::size_t i = 0; i < count; ++i) {
+    ink.add({scene.x[i], scene.y[i]}, radius_px, radius_px);
+  }
+  if (arches && count > 0) {
+    ink.add({scene.x[0], margin_px});
+  }
+  if (count == 0) {
+    ink.add({0.0, 0.0});
+  }
 
   Svg svg;
   const std::vector<std::string> fills = fills_of(scene);
@@ -1066,6 +1098,13 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
     arches ? draw_pair_arches(svg, scene) : draw_pair_rungs(svg, scene);
     const CrossingMarks marks = crossing_marks(scene);
     draw_crossing_marks(svg, scene, marks);
+    for (const std::vector<Polyline>* group : {&marks.runs, &marks.links}) {
+      for (const Polyline& line : *group) {
+        for (const Vec2& at : line) {
+          ink.add(at);
+        }
+      }
+    }
     draw_overlap_halos(svg, scene);
     if (trace) {
       draw_trace(svg, scene, fills);
@@ -1075,16 +1114,28 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
     }
     const std::vector<Line> lines = lines_of(scene, marks);
     const std::vector<EndLabel> ends = strand_end_labels(scene, lines);
-    draw_numbers(svg, scene, ends, lines);
+    draw_numbers(svg, scene, ends, lines, ink);
     draw_strand_ends(svg, ends, options.dark);
+    for (const EndLabel& end : ends) {
+      ink.add_label(end.at, 2);
+    }
   }
 
+  // The picture is what is drawn plus the same margin on every side.
+  const double left = std::floor(ink.min_x - margin_px);
+  const double top = std::floor(ink.min_y - margin_px);
+  const int width = static_cast<int>(std::ceil(ink.max_x + margin_px - left));
+  const int height = static_cast<int>(std::ceil(ink.max_y + margin_px - top));
   const std::string size =
       "width=\"" + std::to_string(width) + "\" height=\"" + std::to_string(height) + "\"";
-  std::string out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " +
+  const std::string corner =
+      std::to_string(static_cast<int>(left)) + " " + std::to_string(static_cast<int>(top));
+  std::string out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"" + corner + " " +
                     std::to_string(width) + " " + std::to_string(height) + "\" " + size + ">\n";
   if (!options.background.empty()) {
-    out += "<rect " + size + " fill=\"" + options.background + "\"/>\n";
+    out += "<rect x=\"" + std::to_string(static_cast<int>(left)) + "\" y=\"" +
+           std::to_string(static_cast<int>(top)) + "\" " + size + " fill=\"" + options.background +
+           "\"/>\n";
   }
   return out + svg.elements() + "</svg>\n";
 }

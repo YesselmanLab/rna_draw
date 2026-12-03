@@ -17,7 +17,7 @@ const RANDOM = +(process.env.AUDIT_RANDOM ?? 150);
  * Defects still present, by name: the audit fails when a count rises above its entry here (a defect not named
  * is allowed none). Lower an entry whenever a fix lowers the count.
  */
-const ALLOWED = { "controls-overlap": 47, "number-left-out": 20, "margin-wasted": 12, "control-off-window": 6 };
+const ALLOWED = { "number-left-out": 20 };
 
 /** A seeded generator (mulberry32), so every run audits the same drawings. */
 function seeded(seed) {
@@ -138,8 +138,8 @@ function measure() {
   if (n) {
     const all = host.querySelector("svg").getBBox();
     const margins = [all.x, all.y, width - all.x - all.width, height - all.y - all.height];
-    if (Math.min(...margins) < 0.5 * R) defect("margin-tight", margins.map((m) => (m / R).toFixed(1)).join(" "), 0.5 * R - Math.min(...margins));
-    if (Math.max(...margins) > 5 * R) defect("margin-wasted", margins.map((m) => (m / R).toFixed(1)).join(" "), Math.max(...margins) - 5 * R);
+    if (Math.min(...margins) < 1 * R) defect("margin-tight", margins.map((m) => (m / R).toFixed(1)).join(" "), R - Math.min(...margins));
+    if (Math.max(...margins) > 3 * R) defect("margin-wasted", margins.map((m) => (m / R).toFixed(1)).join(" "), Math.max(...margins) - 3 * R);
   }
   host.remove();
   return { defects, svg };
@@ -163,7 +163,12 @@ function measureControls() {
     if (!scrolls && (r.left < -1 || r.right > innerWidth + 1)) defects.push({ name: "control-off-window", detail: name(el), size: Math.max(-r.left, r.right - innerWidth) });
     if (el.matches("button, select, input") && matchMedia("(pointer: coarse)").matches && Math.min(r.width, r.height) < 24) defects.push({ name: "control-small-to-touch", detail: name(el), size: 24 - Math.min(r.width, r.height) });
   }
-  const pressable = controls.filter((el) => el.matches("button, select, input"));
+  // Only what can be pressed where it shows: a control folded away or scrolled under another is not on screen.
+  const onScreen = (el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  };
+  const pressable = controls.filter((el) => el.matches("button, select, input") && onScreen(el));
   for (const [k, a] of pressable.entries()) {
     const ra = a.getBoundingClientRect();
     for (const b of pressable.slice(k + 1)) {

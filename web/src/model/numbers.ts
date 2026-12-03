@@ -25,6 +25,8 @@ export interface LabelField {
 
 /** Half the width of a label per character, and half its height, in radii (the fonts are about one radius tall). */
 const HALF_CHARACTER = 0.29, HALF_HEIGHT = 0.4;
+/** Half the width and height of a label `characters` long beside nucleotides of radius `nodeR`. */
+export const labelHalf = (nodeR: number, characters: number): [number, number] => [nodeR * HALF_CHARACTER * characters, nodeR * HALF_HEIGHT];
 /** Gaps tried between a nucleotide and its label, in radii: the next only when the one before leaves no clear spot. */
 const GAPS = [0.6, 1.4, 2.2];
 /** A label with this much room around it, in radii, is clear. */
@@ -44,7 +46,7 @@ function distanceTo([ax, ay, bx, by]: Segment, px: number, py: number): number {
  */
 export function clearestSpot(field: LabelField, i: number, characters: number, ox: number, oy: number): { x: number; y: number; clear: boolean } {
   const { x, y, nodeR } = field;
-  const halfWidth = nodeR * HALF_CHARACTER * characters, halfHeight = nodeR * HALF_HEIGHT;
+  const [halfWidth, halfHeight] = labelHalf(nodeR, characters);
   const reach = nodeR * (4 + GAPS[GAPS.length - 1]) + 2 * halfWidth;
   const close = (qx: number, qy: number) => Math.abs(qx - x[i]) < reach && Math.abs(qy - y[i]) < reach;
   const near: number[] = [];

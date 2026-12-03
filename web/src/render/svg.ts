@@ -1,5 +1,5 @@
 /** Export: the painter run on a context that writes SVG, so a file shows what the canvas shows. */
-import { extent, paint, type Drawing, type Look, type Theme, type View } from "./paint";
+import { inkExtent, paint, type Drawing, type Look, type Theme, type View } from "./paint";
 
 const TAU = 2 * Math.PI;
 const num = (value: number) => String(+value.toFixed(2));
@@ -90,8 +90,8 @@ const EXPORT_NODE_R = 10;
 /** The view and size of an exported image: the whole drawing, labels included, with a margin. */
 export function exportFrame(d: Drawing): { view: View; width: number; height: number } {
   const scale = d.x.length ? EXPORT_NODE_R / d.nodeR : 1;
-  const box = d.x.length ? extent(d) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  const pad = 4.5 * EXPORT_NODE_R; // room for number labels beside the outermost nucleotides
+  const box = d.x.length ? inkExtent(d) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const pad = 1.5 * EXPORT_NODE_R; // the same margin on every side of what is drawn
   const width = Math.ceil((box.maxX - box.minX) * scale + 2 * pad), height = Math.ceil((box.maxY - box.minY) * scale + 2 * pad);
   return { view: { scale, ox: pad - box.minX * scale, oy: pad - box.minY * scale }, width, height };
 }
