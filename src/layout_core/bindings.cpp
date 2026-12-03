@@ -661,8 +661,8 @@ py::dict layout_guaranteed_binding(const std::string& structure, double node_r,
 /// `layout_pseudoknot` with every stage (`PseudoknotTrace`): the parsed
 /// pairs and stems, the nested split, the nested layout, the biased
 /// coordinates, the placement and the assembled result.
-constexpr std::array<const char*, 7> color_names{"base",     "paired", "element", "position",
-                                                "data",     "strand", "plain"};
+constexpr std::array<const char*, 7> color_names{"base", "paired", "element", "position",
+                                                 "data", "strand", "plain"};
 constexpr std::array<const char*, 4> style_names{"disks", "rings", "letters", "trace"};
 
 /// What `render_figure` draws, as Python passes it.
@@ -1173,18 +1173,17 @@ PYBIND11_MODULE(_layout_core, m) {
       [](const std::string& structure, const std::string& sequence, const std::string& color,
          const std::string& style, const std::vector<double>& values, bool dark,
          const std::string& background, int number_every, int number_start,
-         const std::string& exterior, const std::string& diagram,
-         const std::string& orientation) {
-        return render_figure_binding({structure, sequence, color, style, values, dark,
-                                      background, number_every, number_start},
+         const std::string& exterior, const std::string& diagram, const std::string& orientation) {
+        return render_figure_binding({structure, sequence, color, style, values, dark, background,
+                                      number_every, number_start},
                                      {exterior, diagram, orientation});
       },
       py::arg("structure"), py::arg("sequence") = "", py::arg("color") = "base",
       py::arg("style") = "disks", py::arg("values") = std::vector<double>{},
       py::arg("dark") = false, py::arg("background") = "",
-      py::arg("number_every") = rna_layout::render::number_by_length,
-      py::arg("number_start") = 1, py::arg("exterior") = "auto",
-      py::arg("diagram") = "standard", py::arg("orientation") = "auto",
+      py::arg("number_every") = rna_layout::render::number_by_length, py::arg("number_start") = 1,
+      py::arg("exterior") = "auto", py::arg("diagram") = "standard",
+      py::arg("orientation") = "auto",
       "Lay out a structure and draw it as SVG: (svg, flagged, engine_name, "
       "num_overlaps). '+' or '&' in the structure separates strands. "
       "color='base'|'paired'|'element'|'position'|'data'|'strand'|'plain', "
@@ -1197,6 +1196,10 @@ PYBIND11_MODULE(_layout_core, m) {
       [](const std::string& text, const std::string& filename) {
         const rna_layout::io::StructureInput input =
             rna_layout::io::parse_structure_file(text, filename);
+        if (!input.strand_ends.empty()) {
+          throw std::invalid_argument(
+              "The structure has several strands, which only rna_draw.figure draws");
+        }
         return std::make_tuple(input.structure, input.sequence, input.name);
       },
       py::arg("text"), py::arg("filename"),

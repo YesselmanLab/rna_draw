@@ -29,6 +29,8 @@ export interface Drawing {
   pairMap: Int32Array;
   nodeR: number;
   sequence?: string;
+  /** Last nucleotide of every strand but the final one: the backbone stops there. */
+  strandEnds?: readonly number[];
   crossingPairs: [number, number][];
   routedLines: RoutedLine[];
   /** Nucleotides in an overlap, drawn with a red halo. */
@@ -58,7 +60,7 @@ const screenLines = new WeakMap<LayoutResult, RoutedLine[]>();
  */
 export function toDrawing(
   layout: LayoutResult, x: Float64Array, y: Float64Array,
-  rest: Pick<Drawing, "sequence" | "overlapping" | "selected" | "pivot" | "highlights" | "pairs" | "numberStart" | "numberEvery">,
+  rest: Pick<Drawing, "sequence" | "strandEnds" | "overlapping" | "selected" | "pivot" | "highlights" | "pairs" | "numberStart" | "numberEvery">,
 ): Drawing {
   let routedLines = screenLines.get(layout);
   if (!routedLines) {
@@ -219,6 +221,10 @@ export function paint(
   for (let i = 0; i < n; i++) if (visible(i)) slots[index[i]].push(i);
   // Too small for shapes, or the trace style: the backbone itself carries the color.
   const trace = lod === 0 || look.style === "trace";
+  const strandEnds = new Set(d.strandEnds);
+  /** Whether `i` is the 5′ end, or the 3′ end, of its strand. */
+  const starts = (i: number) => i === 0 || strandEnds.has(i - 1);
+  const ends = (i: number) => i === n - 1 || strandEnds.has(i);
 
   c.clearRect(0, 0, width, height);
   c.lineCap = "round";
@@ -228,7 +234,7 @@ export function paint(
   c.strokeStyle = theme.dark ? "#4a5450" : "#a7b0ac";
   c.lineWidth = (Math.max(0.7, 2.2 * s) * set.backbone_pct) / 100;
   c.beginPath();
-  for (let i = 0; i < n; i++) i ? c.lineTo(X(i), Y(i)) : c.moveTo(X(i), Y(i));
+  for (let i = 0; i < n; i++) starts(i) ? c.moveTo(X(i), Y(i)) : c.lineTo(X(i), Y(i));
   if (!trace && set.show_backbone) {
     c.save();
     if (set.backbone_style !== "solid") c.setLineDash(set.backbone_style === "dash" ? [4 * c.lineWidth, 3 * c.lineWidth] : [0.01, 2.5 * c.lineWidth]);
@@ -347,10 +353,10 @@ export function paint(
     c.globalAlpha = 0.4;
     c.beginPath();
     for (const i of group.indices) {
-      if (i >= n || marked.has(i - 1)) continue; // each run is drawn from its first nucleotide
+      if (i >= n || (marked.has(i - 1) && !starts(i))) continue; // each run is drawn from its first nucleotide
       c.moveTo(X(i), Y(i));
       let end = i;
-      while (end + 1 < n && marked.has(end + 1)) c.lineTo(X(++end), Y(end));
+      while (!ends(end) && marked.has(end + 1)) c.lineTo(X(++end), Y(end));
       if (end === i) c.lineTo(X(i), Y(i)); // one nucleotide: a round dot
     }
     c.stroke();
@@ -392,7 +398,7 @@ export function paint(
       c.strokeStyle = palette[slot];
       c.beginPath();
       for (const i of list) {
-        const a = Math.max(i - 1, 0), b = Math.min(i + 1, n - 1);
+        const a = starts(i) ? i : i - 1, b = ends(i) ? i : i + 1;
         c.moveTo((X(a) + X(i)) / 2, (Y(a) + Y(i)) / 2);
         c.lineTo(X(i), Y(i));
         c.lineTo((X(i) + X(b)) / 2, (Y(i) + Y(b)) / 2);
@@ -479,8 +485,9 @@ export function paint(
         const dx = d.x[i] - d.x[toward], dy = d.y[i] - d.y[toward], len = Math.hypot(dx, dy) || 1;
         c.fillText(label, X(i) + (dx / len) * R * 2.3, Y(i) + (dy / len) * R * 2.3);
       };
-      end(0, 1, "5′");
-      end(n - 1, n - 2, "3′");
+      // A strand of one nucleotide has no direction to label.
+      for (const stop of [...strandEnds, n - 1]) if (!starts(stop)) end(stop, stop - 1, "3′");
+      for (const stop of [-1, ...strandEnds]) if (!ends(stop + 1)) end(stop + 1, stop + 2, "5′");
     }
   }
 

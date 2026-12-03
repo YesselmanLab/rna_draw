@@ -121,7 +121,10 @@ export interface Edits {
 export interface StructureInput {
   name?: string;
   sequence?: string;
+  /** Without the strand separators (`+`, `&`), as is `sequence`. */
   structure: string;
+  /** Last nucleotide of every strand but the final one. */
+  strandEnds: number[];
 }
 
 /** Column roles and reading choices of a reactivity file; a missing field is sniffed. Columns are 0-based or header names. */
@@ -387,7 +390,8 @@ export function createEngine(M: RnaLayoutModule): Engine {
     parseStructure(text, filename = "") {
       withHeap((heap) => checked(entry("rl_parse_structure", 2)(heap.text(text), heap.text(filename))));
       const [name, sequence, structure] = [0, 1, 2].map(parsedField);
-      return { ...(name && { name }), ...(sequence && { sequence }), structure };
+      const strandEnds = parsedField(3).split(" ").filter(Boolean).map(Number);
+      return { ...(name && { name }), ...(sequence && { sequence }), structure, strandEnds };
     },
     pairMap: (structure) =>
       withHeap((heap) => {

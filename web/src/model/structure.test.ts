@@ -2,14 +2,18 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createEngine, type Engine } from "../engine/core";
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
 import { EditorModel } from "./model";
-import { insertAfter, pairUp, remove, retyped, unpair, type Molecule } from "./structure";
+import { insertAfter, pairUp, remove, retyped, unpair, withStrands, written, type Molecule } from "./structure";
 
 let engine: Engine;
 beforeAll(async () => {
   engine = createEngine(await createRnaLayout());
 });
 
-const molecule = (structure: string, sequence?: string): Molecule => ({ structure, sequence, pairMap: engine.pairMap(structure) });
+/** A molecule from text as it is typed, `+` between strands. */
+const molecule = (structure: string, sequence?: string): Molecule => {
+  const input = engine.parseStructure([sequence, structure].filter(Boolean).join("\n"));
+  return { ...input, pairMap: engine.pairMap(input.structure) };
+};
 
 describe("editing the structure", () => {
   it("pairs two unpaired nucleotides with round brackets when nothing is crossed", () => {
@@ -47,10 +51,28 @@ describe("editing the structure", () => {
   });
 
   it("follows a retyped structure: same length keeps every place, otherwise the shared ends stay", () => {
-    expect([...retyped(molecule("((...))"), "(.....)").map]).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect([...retyped(molecule("((...))"), "((....))", "GGAAAACC").map]).toEqual([0, 1, 2, 3, 4, 6, 7]);
-    expect([...retyped(molecule("((....))"), "((...))").map]).toEqual([0, 1, 2, 3, 4, -1, 5, 6]);
-    expect([...retyped(molecule("(...)"), "(...)....").map]).toEqual([0, 1, 2, 3, 4]);
+    expect([...retyped(molecule("((...))"), molecule("(.....)")).map]).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect([...retyped(molecule("((...))"), molecule("((....))", "GGAAAACC")).map]).toEqual([0, 1, 2, 3, 4, 6, 7]);
+    expect([...retyped(molecule("((....))"), molecule("((...))")).map]).toEqual([0, 1, 2, 3, 4, -1, 5, 6]);
+    expect([...retyped(molecule("(...)"), molecule("(...)....")).map]).toEqual([0, 1, 2, 3, 4]);
+    expect(retyped(molecule("(((())))"), molecule("((((+))))")).strandEnds).toEqual([3]);
+  });
+
+  it("keeps the strands through an edit, and writes them back with a +", () => {
+    const duplex = molecule("((((+))))..", "GGCC+GGCCAA");
+    expect(duplex).toMatchObject({ structure: "(((())))..", strandEnds: [3] });
+    expect(written(duplex)).toBe("GGCC+GGCCAA\n((((+))))..");
+    expect(withStrands("abcdef", [0, 3])).toBe("a+bcd+ef");
+    expect(written(remove(duplex, [0, 3]))).toBe("GC+GGCCAA\n((+.))...");
+    expect(written(insertAfter(duplex, 3))).toBe("GGCC+NGGCCAA\n((((+.))))..");
+    // A strand deleted whole takes its break with it.
+    expect(remove(duplex, [0, 1, 2, 3]).strandEnds).toEqual([]);
+    expect(remove(molecule("..+..+.."), [2, 3]).strandEnds).toEqual([1]);
+  });
+
+  it("pairs neighbours across a strand break, where no hairpin loop is needed", () => {
+    expect(() => pairUp(molecule("........"), 3, 4)).toThrow("too close");
+    expect(written(pairUp(molecule("....+...."), 3, 4))).toBe("...(+)...");
   });
 });
 

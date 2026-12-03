@@ -33,6 +33,14 @@ describe("colorize", () => {
     expect([...colorize("base", { pairMap, sequence: "GGAAACCUT" }, true).index]).toEqual([2, 2, 0, 0, 0, 3, 3, 1, 1]);
     expect([...colorize("base", { pairMap }, true).index]).toEqual([0, 0, 1, 1, 1, 0, 0, 1, 1]);
   });
+  it("colors each strand, reusing the hues past the fourth", () => {
+    const pairMap = new Int32Array(6).fill(-1);
+    const two = colorize("strand", { pairMap, strandEnds: [2] }, false);
+    expect([...two.index]).toEqual([0, 0, 0, 1, 1, 1]);
+    expect(two.legend).toMatchObject({ kind: "swatches", items: [{ label: "Strand 1" }, { label: "Strand 2" }] });
+    expect([...colorize("strand", { pairMap, strandEnds: [0, 1, 2, 3] }, false).index]).toEqual([0, 1, 2, 3, 0, 0]);
+    expect(colorize("strand", { pairMap }, true).legend).toMatchObject({ items: [{ label: "Strand 1" }] });
+  });
   it("puts data on a ramp and missing values in their own slot", () => {
     const values = Float64Array.from([0, 1, 2, NaN, 4, 4, 4, 4, 2]);
     const coloring = colorize("data", { pairMap, values }, false);

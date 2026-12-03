@@ -274,6 +274,19 @@ describe("documents", () => {
     expect([...model.x]).toEqual([...fresh.x]);
   });
 
+  it("keeps the strands through save and open, and writes none for one strand", () => {
+    const duplex = EditorModel.fromStructure(engine, "(((())))");
+    expect(toDocument(duplex).source.structure).not.toHaveProperty("strand_ends");
+    duplex.annotations.strandEnds = [3];
+    const saved = toDocument(duplex);
+    expect(saved.source.structure).toMatchObject({ ss: "(((())))", strand_ends: [3] });
+    expect(openDocument(engine, saved).model.annotations.strandEnds).toEqual([3]);
+    duplex.annotations.strandEnds = [];
+    expect(toDocument(duplex, saved).source.structure).not.toHaveProperty("strand_ends");
+    saved.source.structure.strand_ends = [7, 3, 3, -1, "x"];
+    expect(openDocument(engine, saved).model.annotations.strandEnds).toEqual([3]);
+  });
+
   it("skips malformed colors, highlights and pair symbols", () => {
     const document = structuredClone(cases.hairpin.documents[0].document);
     Object.assign(document, {

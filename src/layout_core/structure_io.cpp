@@ -94,14 +94,16 @@ std::optional<long> integer_of(const std::string& word) {
 }
 
 bool is_sequence(const std::string& word) {
-  return std::all_of(word.begin(), word.end(),
-                     [](char c) { return is_any_of(c, nucleotide_letters); });
+  return std::all_of(word.begin(), word.end(), [](char c) {
+    return is_any_of(c, nucleotide_letters) || is_any_of(c, strand_separators);
+  });
 }
 
 bool is_structure(const std::string& word) {
   const bool has_plain_mark = word.find_first_of("().") != std::string::npos;
   return has_plain_mark && std::all_of(word.begin(), word.end(), [](char c) {
-           return is_letter(c) || is_any_of(c, "()[]{}<>") || is_any_of(c, unpaired_marks);
+           return is_letter(c) || is_any_of(c, "()[]{}<>") || is_any_of(c, unpaired_marks) ||
+                  is_any_of(c, strand_separators);
          });
 }
 
@@ -297,6 +299,10 @@ StructureInput parse_structure_text(const std::string& text) {
   if (input.structure.empty()) {
     throw std::invalid_argument("No dot-bracket structure found");
   }
+  Strands strands = split_strands(input.structure, input.sequence);
+  input.structure = std::move(strands.structure);
+  input.sequence = std::move(strands.sequence);
+  input.strand_ends = std::move(strands.strand_ends);
   if (!input.sequence.empty() && input.sequence.size() != input.structure.size()) {
     throw std::invalid_argument("Sequence has " + std::to_string(input.sequence.size()) +
                                 " letters but the structure has " +

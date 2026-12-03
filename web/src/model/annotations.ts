@@ -51,6 +51,8 @@ export interface Highlight {
 
 export class Annotations {
   sequence: string | null = null;
+  /** Last nucleotide of every strand but the final one: the backbone stops there. */
+  strandEnds: readonly number[] = [];
   view: View = { ...DEFAULT_VIEW };
   /** Per-nucleotide fill that wins over the coloring mode. */
   colors = new Map<number, string>();
@@ -62,6 +64,7 @@ export class Annotations {
   clone(): Annotations {
     const copy = new Annotations();
     copy.sequence = this.sequence;
+    copy.strandEnds = this.strandEnds;
     copy.view = { ...this.view };
     copy.colors = new Map(this.colors);
     copy.highlights = this.highlights.map((group) => ({ indices: [...group.indices], color: group.color }));

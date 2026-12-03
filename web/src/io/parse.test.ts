@@ -25,6 +25,7 @@ describe("table formats read as Python read them", () => {
     structure,
     sequence: sequence.toUpperCase().replace(/T/g, "U"),
     ...(name ? { name } : {}),
+    strandEnds: [],
   });
   it("connectivity tables", () => {
     for (const { text, read } of python.ct) expect(parseCt(text)).toEqual(expected(read));
@@ -69,13 +70,18 @@ describe("parseStructureText", () => {
       name: "demo",
       sequence: "GGGAAAUCC",
       structure: "(((...)))",
+      strandEnds: [],
     });
   });
   it("reads a bare structure and drops an RNAfold energy", () => {
-    expect(parseStructureText("(((...))) (-1.20)")).toEqual({ structure: "(((...)))" });
+    expect(parseStructureText("(((...))) (-1.20)")).toEqual({ structure: "(((...)))", strandEnds: [] });
   });
   it("joins wrapped lines", () => {
     expect(parseStructureText("GGG\nAAACCC\n(((..\n.)))").structure).toBe("(((...)))");
+  });
+  it("splits strands at a + or &", () => {
+    expect(parseStructureText("GGCC&GGCC\n((((+))))")).toEqual({ sequence: "GGCCGGCC", structure: "(((())))", strandEnds: [3] });
+    expect(() => parseStructureText("((((+))))+")).toThrow("nucleotides on both sides");
   });
   it("rejects a length mismatch and missing structure", () => {
     expect(() => parseStructureText("GGGAAA\n(((...)))")).toThrow("6 letters");

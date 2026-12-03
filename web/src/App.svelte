@@ -13,7 +13,7 @@
   import { DEFAULT_VIEW, type View as DisplaySettings } from "./model/annotations";
   import { EditorModel, type Result, type ScopeKey } from "./model/model";
   import { PAIR_SYMBOLS } from "./model/pairs";
-  import { insertAfter, pairUp, remove, retyped, unpair, type Molecule, type Reshaped } from "./model/structure";
+  import { insertAfter, pairUp, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
   import { COLOR_MODES, colorize, withFills, type ColorMode } from "./render/color";
   import { STYLES, fitView, hitTest, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
 
@@ -37,7 +37,7 @@
   /** Pointer travel, in pixels, before a press becomes a drag. */
   const DRAG_START = 3;
   const COLOR_NAMES: Record<ColorMode, string> = {
-    base: "Base", paired: "Pairing", element: "Element", position: "Position", data: "Data", plain: "Plain",
+    base: "Base", paired: "Pairing", element: "Element", position: "Position", strand: "Strand", data: "Data", plain: "Plain",
   };
   const STYLE_NAMES: Record<Style, string> = { disks: "Disks", rings: "Rings", letters: "Letters", trace: "Trace" };
   const ENGINE_NAMES: Record<string, string> = {
@@ -107,6 +107,8 @@
   let height = 0;
   let requestId = 0;
   let sequence = $state<string>();
+  /** Last nucleotide of every strand but the final one. */
+  let strandEnds = $state.raw<readonly number[]>([]);
   let frame = 0;
   // True until the user pans or zooms: the drawing then stays fitted through resizes.
   let fitted = true;
@@ -140,7 +142,10 @@
       else edited.adopt(reply.result);
     } else model = edited = new EditorModel(engine, structure, reply.result);
     result = reply.result;
-    edit((m) => sequence && m.annotations.setSequence(sequence, structure.length));
+    edit((m) => {
+      if (sequence) m.annotations.setSequence(sequence, structure.length);
+      m.annotations.strandEnds = strandEnds;
+    });
     fit();
   };
 
@@ -167,20 +172,20 @@
     if (!model) return;
     structure = model.structure;
     sequence = model.annotations.sequence?.trim() || undefined;
+    strandEnds = model.annotations.strandEnds;
     result = model.layout;
-    text = [sequence, structure].filter(Boolean).join("\n");
+    text = written({ structure, sequence, strandEnds });
   }
 
   /** Edit the molecule and lay it out again; a refused edit says why and changes nothing. */
   function reshape(change: (molecule: Molecule) => Reshaped) {
     if (!model || !reader || busy) return;
     try {
-      const next = change({ structure, sequence, pairMap: reader.pairMap(structure) });
+      const next = change({ structure, sequence, strandEnds, pairMap: reader.pairMap(structure) });
       if (next.structure === structure) return;
       carry = next.map;
-      structure = next.structure;
-      sequence = next.sequence;
-      text = [sequence, structure].filter(Boolean).join("\n");
+      ({ structure, sequence, strandEnds } = next);
+      text = written(next);
       relayout();
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
@@ -196,7 +201,7 @@
   const RETYPE_DELAY = 350;
   let retypeTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    [typedSequence, typedStructure, typedNote] = [sequence ?? "", structure, ""];
+    [typedSequence, typedStructure, typedNote] = [sequence ? withStrands(sequence, strandEnds) : "", withStrands(structure, strandEnds), ""];
   });
 
   /** Draw what the strip holds: new letters go straight onto the drawing, a new structure is laid out with its colors and marks kept. */
@@ -214,9 +219,12 @@
     }
     typedNote = "";
     if (!model) load(typedText, "");
-    else if (input.structure !== structure) reshape((molecule) => retyped(molecule, input.structure, input.sequence));
-    else if (input.sequence !== sequence) {
-      commit((m) => void (m.annotations.sequence = input.sequence ?? null));
+    else if (input.structure !== structure) reshape((molecule) => retyped(molecule, input));
+    else if (input.sequence !== sequence || String(input.strandEnds) !== String(strandEnds)) {
+      commit((m) => {
+        m.annotations.sequence = input.sequence ?? null;
+        m.annotations.strandEnds = input.strandEnds;
+      });
       sync();
     }
   }
@@ -246,8 +254,7 @@
       return;
     }
     name = input.name ?? (label || (input.structure === structure ? name : ""));
-    sequence = input.sequence;
-    structure = input.structure;
+    ({ sequence, structure, strandEnds } = input);
     edited = null; // Draw starts a fresh drawing
     popover = null;
     opened = {};
@@ -260,7 +267,8 @@
     if (!text.trim() || !reader) return null;
     try {
       const input = reader.parseStructure(text);
-      return { ok: true, note: `${input.structure.length.toLocaleString()} nt${input.sequence ? " · with sequence" : " · no sequence"}` };
+      const strands = input.strandEnds.length ? ` · ${input.strandEnds.length + 1} strands` : "";
+      return { ok: true, note: `${input.structure.length.toLocaleString()} nt${strands}${input.sequence ? " · with sequence" : " · no sequence"}` };
     } catch (err) {
       return { ok: false, note: err instanceof Error ? err.message : String(err) };
     }
@@ -353,7 +361,7 @@
       else if (parsed) openDrawing(await checker, parsed, label);
       else {
         const input = (await checker).parseStructure(content, file.name);
-        load([input.sequence, input.structure].filter(Boolean).join("\n"), input.name ?? label);
+        load(written(input), input.name ?? label);
       }
     } catch (err) {
       error = `${file.name}: ${err instanceof Error ? err.message : String(err)}`;
@@ -371,7 +379,8 @@
     name = label;
     structure = loaded.structure;
     sequence = loaded.annotations.sequence?.trim() || undefined;
-    text = [sequence, structure].filter(Boolean).join("\n");
+    strandEnds = loaded.annotations.strandEnds;
+    text = written({ structure, sequence, strandEnds });
     [diagram, exterior, orientation] = ["standard", "auto", "auto"];
     if (loaded.annotations.view.render_style === "letters") style = "letters";
     else if (style === "letters") style = "disks";
@@ -689,10 +698,10 @@
   const drawing = $derived.by(() => {
     void revision;
     if (!result) return null;
-    if (!model) return toDrawing(result, result.x, result.y, { sequence, overlapping: [] });
+    if (!model) return toDrawing(result, result.x, result.y, { sequence, strandEnds, overlapping: [] });
     // The model's own layout: undo can step back to an earlier one than the last result.
     return toDrawing(model.layout, model.x, model.y, {
-      sequence, overlapping: overlapWarnings ? model.overlaps : [], selected: model.selected, pivot: model.pivot,
+      sequence, strandEnds: model.annotations.strandEnds, overlapping: overlapWarnings ? model.overlaps : [], selected: model.selected, pivot: model.pivot,
       highlights: model.annotations.highlights, pairs: model.drawnPairs(), numberStart: model.annotations.view.number_start, numberEvery,
     });
   });
@@ -832,7 +841,9 @@
       return { error: err instanceof Error ? err.message : String(err) };
     }
   });
-  const modeColoring = $derived(result && colorize(colorMode, { pairMap: result.pairMap, sequence, values: data.values }, dark));
+  /** The mode the drawing is in: base colors need letters, so without a sequence they stand in as pairing. */
+  const shownMode = $derived<ColorMode>(colorMode === "base" && !sequence ? "paired" : colorMode);
+  const modeColoring = $derived(result && colorize(colorMode, { pairMap: result.pairMap, sequence, values: data.values, strandEnds }, dark));
   const coloring = $derived.by(() => (void revision, modeColoring && model ? withFills(modeColoring, model.annotations.colors) : modeColoring));
   /** How many pairs lie inside the selection: those are the ones a pair symbol goes on. */
   const selectedPairs = $derived.by(() => (void revision, model?.pairsInSelection().length ?? 0));
@@ -1334,11 +1345,15 @@
       <h2>Color</h2>
       <div class="seg wrap" role="group" aria-label="Color by">
         {#each COLOR_MODES as mode}
-          <button class:on={colorMode === mode} onclick={() => (colorMode = mode)}>{COLOR_NAMES[mode]}</button>
+          <button
+            class:on={shownMode === mode}
+            disabled={mode === "base" && !sequence}
+            title={mode === "base" && !sequence ? "Base colors need a sequence" : undefined}
+            onclick={() => (colorMode = mode)}>{COLOR_NAMES[mode]}</button>
         {/each}
       </div>
       {#if colorMode === "base" && drawing && !drawing.sequence}
-        <p class="hint">No sequence given, so nucleotides are colored by pairing.</p>
+        <p class="hint">No sequence given, so nucleotides are colored by pairing. Type one in the Sequence field to color by base.</p>
       {/if}
       <div class="seg shape" role="group" aria-label="Shape">
         {#each STYLES as option}

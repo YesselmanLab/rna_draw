@@ -21,6 +21,8 @@ struct StructureInput {
   std::string name;
   std::string sequence;  ///< Upper case, with T written as U.
   std::string structure;
+  /// Last nucleotide of every strand but the final one (0-based, ascending).
+  std::vector<int> strand_ends;
 };
 
 /**
@@ -62,10 +64,11 @@ struct Strands {
 /**
  * Read `.dbn` / FASTA-like text: an optional `>name` line, sequence lines and
  * dot-bracket lines in any order (wrapped lines are joined). Text after the
- * first word of a line is dropped, e.g. RNAfold's trailing energy.
+ * first word of a line is dropped, e.g. RNAfold's trailing energy. A `+` or
+ * `&` separates strands, as in `split_strands`.
  *
- * @throws std::invalid_argument On an unreadable line, no structure, or a
- *     sequence whose length differs from the structure's.
+ * @throws std::invalid_argument On an unreadable line, no structure, an empty
+ *     strand, or a sequence whose length or strands differ from the structure's.
  */
 [[nodiscard]] StructureInput parse_structure_text(const std::string& text);
 

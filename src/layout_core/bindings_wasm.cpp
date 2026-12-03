@@ -48,6 +48,8 @@ std::vector<std::pair<int, int>> g_last_crossing_pairs;
 std::vector<rna_layout::RoutedLine> g_last_crossing_lines;
 /// What the most recent successful `rl_parse_structure` read.
 rna_layout::io::StructureInput g_parsed;
+/// `g_parsed.strand_ends` as text, for `rl_parsed_field`.
+std::string g_parsed_strand_ends;
 /// The table the most recent successful `rl_parse_reactivity` read.
 rna_layout::io::ReactivityData g_reactivity;
 /// Lines of text about that table, read back with `rl_reactivity_text`.
@@ -583,15 +585,22 @@ int rl_parse_structure(const char* text, const char* filename) {
     const std::string name = filename;
     g_parsed = name.empty() ? rna_layout::io::parse_structure_text(text)
                             : rna_layout::io::parse_structure_file(text, name);
+    g_parsed_strand_ends.clear();
+    for (const int end : g_parsed.strand_ends) {
+      g_parsed_strand_ends += (g_parsed_strand_ends.empty() ? "" : " ") + std::to_string(end);
+    }
     return 0;
   });
 }
 
-/// One field of the structure last read: 0 name, 1 sequence, 2 structure
-/// (empty when absent or @p field is none of these). Valid until the next read.
+/// One field of the structure last read: 0 name, 1 sequence, 2 structure,
+/// 3 the last nucleotide of every strand but the final one, 0-based and
+/// space separated (empty when absent or @p field is none of these). Valid
+/// until the next read.
 const char* rl_parsed_field(int field) {
-  const std::string* fields[] = {&g_parsed.name, &g_parsed.sequence, &g_parsed.structure};
-  return field >= 0 && field < 3 ? fields[field]->c_str() : "";
+  const std::string* fields[] = {&g_parsed.name, &g_parsed.sequence, &g_parsed.structure,
+                                 &g_parsed_strand_ends};
+  return field >= 0 && field < 4 ? fields[field]->c_str() : "";
 }
 
 /// `io::strict_pair_map` into @p out (one entry per character). @return The

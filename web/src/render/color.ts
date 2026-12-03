@@ -1,6 +1,6 @@
 /** Coloring modes: one palette index per nucleotide, computed once per change, never per frame. */
 
-export const COLOR_MODES = ["base", "paired", "element", "position", "data", "plain"] as const;
+export const COLOR_MODES = ["base", "paired", "element", "position", "strand", "data", "plain"] as const;
 export type ColorMode = (typeof COLOR_MODES)[number];
 
 export type Legend =
@@ -21,6 +21,8 @@ export interface ColorInput {
   sequence?: string;
   /** One value per nucleotide, `NaN` where there is no measurement. */
   values?: Float64Array;
+  /** Last nucleotide of every strand but the final one. */
+  strandEnds?: readonly number[];
 }
 
 /** [dark theme, light theme]. */
@@ -44,6 +46,8 @@ const ELEMENT_COLORS: Pair[] = [
   ["#e98bb8", "#cc79a7"],
   ["#a7b0ac", "#8a938f"],
 ];
+/** One hue per strand; later strands reuse them in order (`strand_colors` in `render_svg.cpp`). */
+const STRAND_COLORS = ELEMENT_COLORS.slice(0, 4);
 export const ELEMENTS = ["Helix", "Hairpin loop", "Internal loop / bulge", "Multiloop", "Exterior"] as const;
 
 /**
@@ -186,6 +190,16 @@ export function colorize(mode: ColorMode, input: ColorInput, dark: boolean): Col
   }
   if (mode === "position") {
     return ramped(POSITION_RAMP[dark ? 0 : 1], Float64Array.from({ length: n }, (_, i) => i), "5′", "3′", dark);
+  }
+  if (mode === "strand") {
+    const ends = input.strandEnds ?? [];
+    for (let i = 0, strand = 0; i < n; i++) {
+      index[i] = strand % STRAND_COLORS.length;
+      if (i === ends[strand]) strand++;
+    }
+    const shown = Math.min(ends.length + 1, STRAND_COLORS.length);
+    const label = (k: number) => (ends.length < STRAND_COLORS.length ? `Strand ${k + 1}` : `Strand ${k + 1}, ${k + 1 + STRAND_COLORS.length}, …`);
+    return swatches(STRAND_COLORS.slice(0, shown).map((color, k) => ({ label: label(k), color })), index, dark);
   }
   if (mode === "data") {
     const values = input.values?.length === n ? input.values : new Float64Array(n).fill(NaN);

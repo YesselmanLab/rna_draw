@@ -118,7 +118,8 @@ drawn.save("figure.svg")
 ```
 
 A `+` or `&` separates strands. Each strand gets its own 5′ and 3′ labels, the backbone stops at the
-break, and `color="strand"` colors each strand.
+break, and `color="strand"` colors each strand. The editor reads the same notation in its Sequence
+and Structure fields, with a Strand color mode.
 
 ```python
 rd.figure("((((((....+....))))))", "GGCAGCAAAA+AAAAGCUGCC", color="strand")

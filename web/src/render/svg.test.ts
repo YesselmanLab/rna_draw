@@ -55,6 +55,22 @@ describe("toSvg", () => {
     }
   });
 
+  it("stops the backbone at a strand end and labels both ends of every strand", () => {
+    const result = engine.layout("(((())))");
+    const svgOf = (strandEnds: number[]) => {
+      const d = toDrawing(result, result.x, result.y, { sequence: "GGCCGGCC", strandEnds, overlapping: [] });
+      return toSvg(d, { style: "disks", coloring: colorize("strand", { pairMap: d.pairMap, strandEnds }, false) }, THEME, null);
+    };
+    const backbone = (svg: string) => svg.match(/<path d="([^"]+)" fill="none"/)![1];
+    const count = (svg: string, text: string) => svg.split(text).length - 1;
+    const [chain, duplex] = [svgOf([]), svgOf([3])];
+    expect([count(backbone(chain), "M"), count(backbone(duplex), "M")]).toEqual([1, 2]);
+    expect([count(chain, ">5′<"), count(chain, ">3′<")]).toEqual([1, 1]);
+    expect([count(duplex, ">5′<"), count(duplex, ">3′<")]).toEqual([2, 2]);
+    // A strand of one nucleotide has no direction: it gets neither label.
+    expect([count(svgOf([0]), ">5′<"), count(svgOf([0]), ">3′<")]).toEqual([1, 1]);
+  });
+
   it("fills the background unless it is transparent, and leaves out the selection", () => {
     const d = drawing("(((....)))", "GGGAAAACCC", "standard", { selected: [0, 1], pivot: [0, 0] });
     expect(count(svg(d), `<rect width=`)).toBe(1);

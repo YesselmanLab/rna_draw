@@ -71,6 +71,15 @@ void test_text_reads_name_sequence_and_structure() {
               "a trailing energy is dropped");
   expect_true(parse_structure_text("GGG\nAAACCC\n(((..\n.)))").structure == "(((...)))",
               "wrapped lines are joined");
+  const StructureInput duplex = parse_structure_text("GGCC&GGCC\n((((+))))");
+  expect_true(duplex.structure == "(((())))" && duplex.sequence == "GGCCGGCC" &&
+                  duplex.strand_ends == std::vector<int>{3},
+              "a separator splits strands and is not a nucleotide");
+  expect_true(parse_structure_text("GGCCGGCC\n((((+))))").strand_ends == std::vector<int>{3},
+              "the sequence may leave the separators out");
+  expect_true(mentions(error_of([] { (void)parse_structure_text("((((+))))+"); }),
+                       "A strand separator must have nucleotides on both sides"),
+              "an empty strand is rejected");
   expect_true(mentions(error_of([] { (void)parse_structure_text("GGGAAA\n(((...)))"); }),
                        "Sequence has 6 letters but the structure has 9 positions"),
               "a length mismatch is rejected");

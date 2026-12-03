@@ -58,10 +58,10 @@
     const theme = themeOf(root!, dark);
     const ready = tiles.map(({ entry }) => {
       try {
-        const { structure, sequence } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
+        const { structure, sequence, strandEnds } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
         const layout = layoutOf(structure);
         const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
-        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, overlapping: [] }), coloring: colorize(colorMode, { pairMap: layout.pairMap, sequence, values }, dark) };
+        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), coloring: colorize(colorMode, { pairMap: layout.pairMap, sequence, values, strandEnds }, dark) };
       } catch (err) {
         return err instanceof Error ? err.message : String(err);
       }

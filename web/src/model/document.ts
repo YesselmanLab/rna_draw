@@ -35,8 +35,11 @@ function layoutBand(model: EditorModel): Json {
  * versions survive a save.
  */
 export function toDocument(model: EditorModel, base: Json = {}): Json {
-  const { sequence, view, colors, highlights, pairSymbols } = model.annotations;
+  const { sequence, strandEnds, view, colors, highlights, pairSymbols } = model.annotations;
   const source = base.source ?? {};
+  // Left out of a one-strand drawing, so a reader that knows no strands sees the file it always did.
+  const { strand_ends: _, ...molecule } = source.structure ?? {};
+  const strands = strandEnds.length ? { strand_ends: [...strandEnds] } : {};
   const preset = typeof source.style_preset === "object" && source.style_preset ? source.style_preset : { name: "default" };
   const document: Json = {
     ...base,
@@ -44,7 +47,8 @@ export function toDocument(model: EditorModel, base: Json = {}): Json {
     version: base.version ?? 1,
     source: {
       ...source,
-      structure: { ...source.structure, ss: model.structure, seq: sequence ?? "" },
+      // `ss` and `seq` stay one chain, which every reader understands; the strands are beside them.
+      structure: { ...molecule, ss: model.structure, seq: sequence ?? "", ...strands },
       coloring: { color_str: null, default_color: null, data: null, ...source.coloring, render_type: view.render_type },
       style_preset: { schema: STYLE_SCHEMA, version: 1, ...preset, view: { ...view } },
       style_overrides: source.style_overrides ?? {},
@@ -119,6 +123,8 @@ export function openDocument(engine: Engine, data: unknown, options: LayoutOptio
   }
   const model = band ? new EditorModel(engine, structure.ss, storedLayout(band)) : EditorModel.fromStructure(engine, structure.ss, options);
   if (structure.seq) model.annotations.setSequence(structure.seq, n);
+  const ends: unknown[] = Array.isArray(structure.strand_ends) ? structure.strand_ends : [];
+  model.annotations.strandEnds = [...new Set(ends)].filter((end): end is number => Number.isInteger(end) && (end as number) >= 0 && (end as number) < n - 1).sort((a, b) => a - b);
   const preset = document.source.style_preset;
   model.annotations.view = { ...DEFAULT_VIEW, ...(typeof preset === "object" ? preset?.view : null) };
   restoreMarks(model, document);
