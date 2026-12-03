@@ -73,7 +73,8 @@ constexpr Themed backbone_color{"#616966", "#888f8c"};
 constexpr Themed rung_color{"#6c7873", "#7a8480"};
 constexpr Themed crossing_color{"#8fa7b8", "#5f7f99"};
 constexpr Themed overlap_color{"#e5484d", "#d1383d"};
-constexpr Themed disk_edge_color{"rgba(0,0,0,.35)", "rgba(0,0,0,.22)"};
+/// How far toward black the rim of a disk is from its fill.
+constexpr std::array<double, 2> disk_edge_shade{0.35, 0.22};  // dark page, light page
 
 const std::vector<std::string>& position_stops(bool dark) {
   static const std::vector<std::string> dark_stops{"#7b6ee0", "#4c8fe0", "#2fb5c4",
@@ -142,6 +143,16 @@ constexpr double bare_contrast = 3.0;
 /// Steps from a color to black or white among which `legible` picks.
 constexpr int legible_steps = 16;
 
+/// @p rgb moved @p fraction of the way to the gray level @p toward, as `#rrggbb`.
+std::string mixed(const std::array<int, 3>& rgb, int toward, double fraction) {
+  char text[8];
+  const auto mix = [&](int channel) {
+    return static_cast<int>(std::lround(channel + (toward - channel) * fraction));
+  };
+  std::snprintf(text, sizeof text, "#%02x%02x%02x", mix(rgb[0]), mix(rgb[1]), mix(rgb[2]));
+  return text;
+}
+
 /**
  * @p hex as drawn with no disk behind it (a letter, ring or trace on the canvas): itself when it
  * shows well enough, else moved toward black on a light canvas or white on a dark one, by the
@@ -152,14 +163,9 @@ std::string legible(const std::string& hex, bool dark) {
   const int toward = ground > 0.18 ? 0 : 255;
   const std::array<int, 3> rgb = channels_of(hex);
   for (int step = 0; step <= legible_steps; ++step) {
-    char mixed[8];
-    const auto mix = [&](int channel) {
-      return static_cast<int>(
-          std::lround(channel + static_cast<double>(toward - channel) * step / legible_steps));
-    };
-    std::snprintf(mixed, sizeof mixed, "#%02x%02x%02x", mix(rgb[0]), mix(rgb[1]), mix(rgb[2]));
-    if (contrast(luminance_of(mixed), ground) >= bare_contrast) {
-      return mixed;
+    const std::string moved = mixed(rgb, toward, static_cast<double>(step) / legible_steps);
+    if (contrast(luminance_of(moved), ground) >= bare_contrast) {
+      return moved;
     }
   }
   return hex;
@@ -732,9 +738,12 @@ void draw_nucleotides(Svg& svg, const Scene& scene, const std::vector<std::strin
   const double ring = style == NucleotideStyle::rings ? std::max(1.0, 0.24 * radius_px) : 0.0;
   for (std::size_t i = 0; i < scene.size(); ++i) {
     if (style == NucleotideStyle::disks) {
-      svg.circle(scene.x[i], scene.y[i], radius_px,
-                 "fill=\"" + fills[i] + "\" stroke=\"" + themed(disk_edge_color, dark) +
-                     "\" stroke-width=\"" + num(std::max(0.5, scene.scale)) + "\"");
+      // The rim lies wholly on the disk: half of it on the page reads as a blur around the disk.
+      const double rim = std::max(0.5, scene.scale);
+      svg.circle(scene.x[i], scene.y[i], radius_px - rim / 2,
+                 "fill=\"" + fills[i] + "\" stroke=\"" +
+                     mixed(channels_of(fills[i]), 0, disk_edge_shade[dark ? 0 : 1]) +
+                     "\" stroke-width=\"" + num(rim) + "\"");
     } else {
       svg.circle(
           scene.x[i], scene.y[i], radius_px - ring / 2,

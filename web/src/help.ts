@@ -22,7 +22,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Shape", [], "Disks, rings, letters alone, or a trace of the backbone for large molecules."],
     ["Data", [], "Open a table with a value per nucleotide (SHAPE, DMS) or paste the values. Missing values stay grey."],
     ["Layers", [], "Size and show the circles, letters, backbone, pair marks and numbers."],
-    ["Layout", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, turn, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
+    ["Layout", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
   ]],
   ["View", [
     ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom."],
@@ -48,7 +48,7 @@ export const TOUR = [
   { key: "data", title: "Color by data", text: "Open a table of reactivities or paste one value per nucleotide. These are made-up values; a missing value stays grey, never zero. The other choices color by base, pairing, element, position or strand." },
   { key: "layers", title: "Shapes and layers", text: "Draw disks, rings, letters or a trace. Under Layers, size the circles, letters, backbone and pair marks, and choose which nucleotides are numbered." },
   { key: "pseudoknot", title: "Pseudoknots", text: "Pairs written with [ ] are drawn as a line beside each strand, joined by a dashed line. Under Layout, “Pseudoknots as helices” moves the strands together instead." },
-  { key: "layout", title: "Other drawings", text: "The same structure as an arc plot; a circle plot is the third choice. Layout also sets the exterior loop and orientation, mirrors or turns the drawing, and spreads or tightens it." },
+  { key: "layout", title: "Other drawings", text: "The same structure as an arc plot; a circle plot is the third choice. Layout also sets the exterior loop and orientation, mirrors the drawing, and spreads or tightens it." },
   { key: "table", title: "Many structures", text: "A CSV, TSV, JSON or Parquet file of structures opens as a table: page through it, search names, sequences and structures, or show many at once. Click one to edit it." },
   { key: "export", title: "Save and export", text: "Save keeps the drawing as a file that opens again exactly as it was. Export writes an SVG or PNG in the current theme; the sun or moon at the top right switches it." },
   { key: "python", title: "From Python", text: "The same drawings come from the rna_draw package: figure() and grid() make figures in scripts and notebooks, and editor() opens this editor in a notebook cell." },

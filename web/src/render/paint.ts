@@ -509,7 +509,10 @@ export function paint(
       c.fillStyle = palette[slot];
       circles(list, R);
       c.fill();
-      if (lod > 1) c.stroke();
+      if (lod < 2) return;
+      // The rim lies wholly on the disk: half of it on the canvas reads as a blur around the disk.
+      circles(list, R - c.lineWidth / 2);
+      c.stroke();
     });
   } else if (style !== "trace") {
     // Rings and letters sit on a canvas-colored disk that masks the lines beneath.

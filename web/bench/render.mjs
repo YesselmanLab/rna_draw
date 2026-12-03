@@ -423,7 +423,6 @@ async function editing(page) {
     await frames(page);
     return editState(page);
   };
-  const span = (s) => [Math.max(...s.sx) - Math.min(...s.sx), Math.max(...s.sy) - Math.min(...s.sy)];
   const gap = (s) => Math.hypot(s.sx[0] - s.sx[40], s.sy[0] - s.sy[40]);
   st = await editState(page);
   await click(page, "Looser");
@@ -435,14 +434,8 @@ async function editing(page) {
   whole = await settled();
   const axis = whole.sx[0] + st.sx[0]; // twice the mirror line's x
   expect(whole.sx.every((x, i) => Math.abs(x + st.sx[i] - axis) < 1e-6 && Math.abs(whole.sy[i] - st.sy[i]) < 1e-6) && Math.abs(whole.sx[0] - st.sx[0]) > 1, "Mirror reflects left to right");
-  await click(page, "Lay flat");
-  whole = await settled();
-  expect(span(whole)[0] > span(whole)[1], "Lay flat turns the long axis horizontal");
-  await click(page, "Stand up");
-  whole = await settled();
-  expect(span(whole)[1] > span(whole)[0], "Stand up turns it vertical");
-  for (let k = 0; k < 5; k++) await press("Control+z");
-  expect(same(await editState(page), st) && !(await editState(page)).canUndo, "five undos take back the five moves");
+  for (let k = 0; k < 3; k++) await press("Control+z");
+  expect(same(await editState(page), st) && !(await editState(page)).canUndo, "three undos take back the three moves");
 
   // A new layout keeps what was painted, and undo steps back to the old one.
   await setTool(page, "Select");

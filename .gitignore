@@ -9,6 +9,7 @@ node_modules/
 web/dist/
 web/src/engine/wasm/
 build-wasm/
+build-fold/
 cmbuild/
 dist/
 *.egg-info/

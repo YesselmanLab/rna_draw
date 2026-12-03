@@ -1547,10 +1547,6 @@
       {#if model}
         <div class="row" role="group" aria-label="Whole drawing">
           <button onclick={() => commit((m) => m.flipDrawing())} title="Mirror left to right">Mirror</button>
-          <button onclick={() => commit((m) => m.orientLayout("horizontal"))} title="Turn the long axis horizontal">Lay flat</button>
-          <button onclick={() => commit((m) => m.orientLayout("vertical"))} title="Turn the long axis vertical">Stand up</button>
-        </div>
-        <div class="row" role="group" aria-label="Spacing">
           <button onclick={() => commit((m) => m.scaleSpacing(1 / 1.1))} title="Pull nucleotides 10% closer; touching ones are flagged at once">Tighter</button>
           <button onclick={() => commit((m) => m.scaleSpacing(1.1))} title="Spread nucleotides 10% apart">Looser</button>
         </div>
