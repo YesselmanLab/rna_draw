@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [master, cpp-layout-core, web-editor]
+    branches: [main, cpp-layout-core, web-editor]
   pull_request:
 
 jobs:
@@ -53,14 +53,14 @@ jobs:
           npm ci
           xvfb-run -a npm test
       - name: Package the editor for GitHub Pages
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist
 
   # Publishes the editor the wasm job just built and tested.
   pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [native, wasm]
     runs-on: ubuntu-latest
     permissions:
