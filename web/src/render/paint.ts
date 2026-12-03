@@ -403,6 +403,19 @@ export function paint(
         const before = Math.max(k - 1, i), after = Math.min(k + 2, end);
         c.bezierCurveTo(X(k) + (X(k + 1) - X(before)) / 6, Y(k) + (Y(k + 1) - Y(before)) / 6, X(k + 1) - (X(after) - X(k)) / 6, Y(k + 1) - (Y(after) - Y(k)) / 6, X(k + 1), Y(k + 1));
       }
+      // A small hairpin loop inside the run would leave a speck of background at its middle: a dot there closes it.
+      for (let k = i; k < end; k++) {
+        const partner = d.pairMap[k];
+        if (partner <= k || partner > end) continue;
+        let inner = true;
+        for (let m = k + 1; m < partner && inner; m++) inner = d.pairMap[m] < 0;
+        if (!inner) continue;
+        let cx = 0, cy = 0;
+        for (let m = k; m <= partner; m++) [cx, cy] = [cx + X(m) / (partner - k + 1), cy + Y(m) / (partner - k + 1)];
+        if (Math.hypot(X(k) - cx, Y(k) - cy) > c.lineWidth) continue; // a wide loop keeps its open middle
+        c.moveTo(cx, cy);
+        c.lineTo(cx, cy);
+      }
     }
     c.stroke();
     c.globalAlpha = 1;

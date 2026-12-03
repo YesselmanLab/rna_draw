@@ -510,19 +510,53 @@ Vec2 midpoint(const Polyline& line) {
   return line.back();
 }
 
-/**
- * Move the end @p end of @p path to @p target. The vertex @p next after it
- * shifts sideways with it, so a routed line's first piece keeps its direction.
- */
-void attach(Polyline& path, std::size_t end, std::size_t next, const Vec2& target) {
-  if (path.size() > 2) {
-    const Vec2 along = unit(path[end], path[next]);
-    const Vec2 delta{target.x - path[end].x, target.y - path[end].y};
-    const double forward = delta.x * along.x + delta.y * along.y;
-    path[next] = {path[next].x + delta.x - along.x * forward,
-                  path[next].y + delta.y - along.y * forward};
+/// Unit vector from the residue of `first..last` nearest @p at to @p at: straight out from a run to
+/// its line.
+Vec2 outward(const Scene& scene, std::size_t first, std::size_t last, const Vec2& at) {
+  std::size_t nearest = first;
+  for (std::size_t i = first; i <= last; ++i) {
+    if (std::hypot(scene.x[i] - at.x, scene.y[i] - at.y) <
+        std::hypot(scene.x[nearest] - at.x, scene.y[nearest] - at.y)) {
+      nearest = i;
+    }
   }
-  path[end] = target;
+  return unit({scene.x[nearest], scene.y[nearest]}, at);
+}
+
+/**
+ * Move the end @p end of @p path to @p target, a point on a run line that
+ * @p out points straight away from. The vertex @p next shifts sideways with
+ * it, so a routed line's first piece keeps its direction; one leaving more
+ * than 45 degrees off @p out first steps straight out, so it never runs along
+ * the run line.
+ */
+void attach(Polyline& path, std::size_t end, std::size_t next, const Vec2& target,
+            const Vec2& out) {
+  if (path.size() == 2) {
+    path[end] = target;
+    return;
+  }
+  const Vec2 along = unit(path[end], path[next]);
+  const double length = std::hypot(path[next].x - path[end].x, path[next].y - path[end].y);
+  const auto shifted = [&](const Vec2& start) {
+    const Vec2 delta{start.x - path[end].x, start.y - path[end].y};
+    return delta.x * along.x + delta.y * along.y;
+  };
+  const double step = radius_px * run_line_radii;
+  Vec2 start{target.x + out.x * step, target.y + out.y * step};
+  // The step needs a first piece long enough to take it.
+  const bool steps_out =
+      along.x * out.x + along.y * out.y < std::cos(pi / 4) && shifted(start) < length;
+  if (!steps_out) {
+    start = target;
+  }
+  const double forward = shifted(start);
+  path[next] = {path[next].x + start.x - path[end].x - along.x * forward,
+                path[next].y + start.y - path[end].y - along.y * forward};
+  path[end] = start;
+  if (steps_out) {
+    path.insert(end == 0 ? path.begin() : path.end(), target);
+  }
 }
 
 /// What is drawn for the pseudoknot pairs: solid lines beside runs, dashed lines between.
@@ -555,8 +589,11 @@ CrossingMarks crossing_marks(const Scene& scene) {
       marks.runs.push_back(
           run_line(scene, links[end - 1].three, links[start].three, middle.three, arrives));
       // The joining line runs from the middle of one run line to the middle of the other.
-      attach(path, 0, 1, midpoint(marks.runs[marks.runs.size() - 2]));
-      attach(path, path.size() - 1, path.size() - 2, midpoint(marks.runs.back()));
+      const Vec2 from = midpoint(marks.runs[marks.runs.size() - 2]);
+      const Vec2 to = midpoint(marks.runs.back());
+      attach(path, path.size() - 1, path.size() - 2, to,
+             outward(scene, links[end - 1].three, links[start].three, to));
+      attach(path, 0, 1, from, outward(scene, links[start].five, links[end - 1].five, from));
     }
     marks.links.push_back(std::move(path));
     start = end;

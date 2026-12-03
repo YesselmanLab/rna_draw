@@ -78,15 +78,37 @@ function midpoint(line: Point[]): Point {
   return line[line.length - 1];
 }
 
-/** Move the end `end` of `path` to `target`; the vertex `next` after it shifts sideways with it, so a routed line's first piece keeps its direction. */
-function attach(path: Point[], end: number, next: number, target: Point): void {
-  if (path.length > 2) {
-    const [ax, ay] = unit(path[end], path[next]);
-    const dx = target[0] - path[end][0], dy = target[1] - path[end][1];
-    const forward = dx * ax + dy * ay;
-    path[next] = [path[next][0] + dx - ax * forward, path[next][1] + dy - ay * forward];
+/** Unit vector from the nucleotide of `first..last` nearest `at` to `at`: straight out from a run to its line. */
+function outward({ x, y }: Chain, first: number, last: number, at: Point): Point {
+  let nearest = first;
+  for (let i = first; i <= last; i++) {
+    if (Math.hypot(x[i] - at[0], y[i] - at[1]) < Math.hypot(x[nearest] - at[0], y[nearest] - at[1])) nearest = i;
   }
-  path[end] = target;
+  return unit([x[nearest], y[nearest]], at);
+}
+
+/**
+ * Move the end `end` of `path` to `target`, a point on a run line that `out` points straight away from. The vertex
+ * `next` shifts sideways with it, so a routed line's first piece keeps its direction; one leaving more than 45 degrees
+ * off `out` first steps `step` straight out, so it never runs along the run line.
+ */
+function attach(path: Point[], end: number, next: number, target: Point, out: Point, step: number): void {
+  if (path.length === 2) {
+    path[end] = target;
+    return;
+  }
+  const [ax, ay] = unit(path[end], path[next]);
+  const length = Math.hypot(path[next][0] - path[end][0], path[next][1] - path[end][1]);
+  const shifted = (start: Point) => (start[0] - path[end][0]) * ax + (start[1] - path[end][1]) * ay;
+  let start: Point = [target[0] + out[0] * step, target[1] + out[1] * step];
+  // The step needs a first piece long enough to take it.
+  const stepsOut = ax * out[0] + ay * out[1] < Math.cos(Math.PI / 4) && shifted(start) < length;
+  if (!stepsOut) start = target;
+  const forward = shifted(start);
+  path[next] = [path[next][0] + start[0] - path[end][0] - ax * forward, path[next][1] + start[1] - path[end][1] - ay * forward];
+  path[end] = start;
+  if (stepsOut && end === 0) path.unshift(target);
+  else if (stepsOut) path.push(target);
 }
 
 /** The marks for a drawing's pseudoknot pairs; `lines` hold flat points in the drawing's coordinates. */
@@ -114,8 +136,9 @@ export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, n
       marks.runs.push(runLine(chain, links[start].five, links[end - 1].five, middle.five, leaves));
       marks.runs.push(runLine(chain, links[end - 1].three, links[start].three, middle.three, arrives));
       // The joining line runs from the middle of one run line to the middle of the other.
-      attach(path, 0, 1, midpoint(marks.runs[marks.runs.length - 2]));
-      attach(path, path.length - 1, path.length - 2, midpoint(marks.runs[marks.runs.length - 1]));
+      const from = midpoint(marks.runs[marks.runs.length - 2]), to = midpoint(marks.runs[marks.runs.length - 1]);
+      attach(path, path.length - 1, path.length - 2, to, outward(chain, links[end - 1].three, links[start].three, to), nodeR * RUN_LINE_RADII);
+      attach(path, 0, 1, from, outward(chain, links[start].five, links[end - 1].five, from), nodeR * RUN_LINE_RADII);
     }
     marks.links.push(path);
   }
