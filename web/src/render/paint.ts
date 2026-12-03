@@ -34,7 +34,7 @@ export interface Drawing {
   strandEnds?: readonly number[];
   crossingPairs: [number, number][];
   routedLines: RoutedLine[];
-  /** Nucleotides in an overlap, drawn with a red halo. */
+  /** Nucleotides in an overlap, drawn with a red ring. */
   overlapping: number[];
   /** Pairs drawn as arches above the line (the arc plot). */
   arches: boolean;
@@ -384,19 +384,6 @@ export function paint(
     c.restore();
   }
 
-  // Overlap halos: never silent.
-  if (d.overlapping.length) {
-    c.fillStyle = theme.red;
-    c.globalAlpha = 0.25;
-    c.beginPath();
-    for (const i of d.overlapping) {
-      c.moveTo(X(i) + R + 8 * s, Y(i));
-      c.arc(X(i), Y(i), Math.max(R + 8 * s, 3), 0, TAU);
-    }
-    c.fill();
-    c.globalAlpha = 1;
-  }
-
   // Highlights: one soft tube per group, following the backbone through each run of its nucleotides, at every level of detail.
   for (const group of d.highlights ?? []) {
     const marked = new Set(group.indices);
@@ -486,7 +473,21 @@ export function paint(
     c.arc(X(hover), Y(hover), Math.max(R + 2.6 * Math.max(s, 0.5), 4), 0, TAU);
     c.stroke();
   };
+  // Overlaps, never silent: a red ring around each nucleotide in one, over the shapes so it shows where they pile up.
+  const overlapRings = () => {
+    if (!d.overlapping.length) return;
+    c.strokeStyle = theme.red;
+    c.lineWidth = Math.max(1.5, 0.16 * R);
+    c.beginPath();
+    for (const i of d.overlapping) {
+      const r = Math.max(R, 2) + c.lineWidth;
+      c.moveTo(X(i) + r, Y(i));
+      c.arc(X(i), Y(i), r, 0, TAU);
+    }
+    c.stroke();
+  };
   if (lod === 0) {
+    overlapRings();
     hoverRing();
     return lod;
   }
@@ -523,6 +524,8 @@ export function paint(
       if (ring) c.stroke();
     });
   }
+
+  overlapRings();
 
   // Pair markers, over the shapes: filled for cis, open for trans; two sit either side of the middle, the first toward the 5′ nucleotide.
   // They take the room between the two letters, less a line's width of clearance at each end (half a glyph's width is about a third of the font size).

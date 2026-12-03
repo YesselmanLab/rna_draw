@@ -99,11 +99,11 @@ void test_figure() {
               "the trace style draws no disks, and numbers can be turned off");
 }
 
-void test_overlap_halos() {
+void test_overlap_rings() {
   LayoutResult layout = layout_guaranteed(hairpin);
-  const std::string halo = "fill=\"#d1383d\" opacity=\"0.25\"";
+  const std::string halo = "fill=\"none\" stroke=\"#d1383d\"";
   expect_true(count_of(render_svg(layout, hairpin_sequence), halo) == 0,
-              "a clean layout has no halo");
+              "a clean layout has no ring");
   // Nucleotide 2 on the backbone segment 5-6, and pair 0-11 on nucleotide 2 again.
   layout.witnesses.push_back(
       {overlap::OverlapKind::disk_capsule, {overlap::PrimKind::nt, 2}, {overlap::PrimKind::bb, 5}});
@@ -111,7 +111,7 @@ void test_overlap_halos() {
                               {overlap::PrimKind::pair, 0},
                               {overlap::PrimKind::nt, 2}});
   expect_true(count_of(render_svg(layout, hairpin_sequence), halo) == 5,
-              "one halo per nucleotide in an overlap: 0, 2, 5, 6 and 11");
+              "one ring per nucleotide in an overlap: 0, 2, 5, 6 and 11");
 }
 
 void test_data_colors() {
@@ -172,7 +172,7 @@ int main() {
   test_elements();
   test_number_labels();
   test_figure();
-  test_overlap_halos();
+  test_overlap_rings();
   test_data_colors();
   test_strands();
   if (g_failures == 0) {

@@ -152,7 +152,7 @@ drawn.flagged             # False: the layout passed the overlap check
 drawn.save("figure.svg")
 ```
 
-Nucleotides that overlap are drawn with a red halo, so a flagged figure shows where to look.
+Nucleotides that overlap are drawn with a red ring, so a flagged figure shows where to look.
 
 #### Several strands
 

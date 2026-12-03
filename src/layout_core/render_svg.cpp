@@ -706,9 +706,9 @@ std::vector<int> nucleotides_of(const overlap::PrimId& id, const std::vector<int
   return {id.index};
 }
 
-/// A red halo under every nucleotide in an overlap, as the editor draws: a
+/// A red ring around every nucleotide in an overlap, as the editor draws: a
 /// figure of a flagged layout never looks clean.
-void draw_overlap_halos(Svg& svg, const Scene& scene) {
+void draw_overlap_rings(Svg& svg, const Scene& scene) {
   std::set<int> overlapping;
   for (const overlap::Witness& witness : scene.layout->witnesses) {
     for (const overlap::PrimId& id : {witness.id_a, witness.id_b}) {
@@ -716,11 +716,12 @@ void draw_overlap_halos(Svg& svg, const Scene& scene) {
       overlapping.insert(touched.begin(), touched.end());
     }
   }
-  const std::string paint =
-      "fill=\"" + themed(overlap_color, scene.options->dark) + "\" opacity=\"0.25\"";
+  const double width = std::max(1.5, 0.16 * radius_px);
+  const std::string paint = "fill=\"none\" stroke=\"" + themed(overlap_color, scene.options->dark) +
+                            "\" stroke-width=\"" + num(width) + "\"";
   for (const int i : overlapping) {
     const auto at = static_cast<std::size_t>(i);
-    svg.circle(scene.x[at], scene.y[at], radius_px + 8 * scene.scale, paint);
+    svg.circle(scene.x[at], scene.y[at], radius_px + width, paint);
   }
 }
 
@@ -1144,11 +1145,13 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
         }
       }
     }
-    draw_overlap_halos(svg, scene);
     if (trace) {
       draw_trace(svg, scene, fills);
     } else {
       draw_nucleotides(svg, scene, fills);
+    }
+    draw_overlap_rings(svg, scene);
+    if (!trace) {
       draw_letters(svg, scene, fills);
     }
     const std::vector<Line> lines = lines_of(scene, marks);

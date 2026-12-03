@@ -80,9 +80,9 @@ describe("toSvg", () => {
     expect(d.selected).toEqual([0, 1]); // the drawing on screen keeps its selection
   });
 
-  it("keeps the overlap halos: a flagged drawing is never exported as clean", () => {
+  it("keeps the overlap rings: a flagged drawing is never exported as clean", () => {
     const d = drawing("(((....)))", undefined, "standard", { overlapping: [2, 3] });
-    expect(count(svg(d), `fill="${THEME.red}" opacity="0.25"`)).toBe(1);
+    expect(count(svg(d), `stroke="${THEME.red}"`)).toBe(1);
   });
 
   it("draws arches, dashes and escaped text", () => {

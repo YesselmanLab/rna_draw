@@ -90,7 +90,7 @@ def figure(
 
     Returns:
         The figure; check `flagged` to learn whether the layout is clean. Nucleotides in an
-        overlap are drawn with a red halo.
+        overlap are drawn with a red ring.
 
     Raises:
         ValueError: The structure, sequence, data or an option cannot be drawn.

@@ -161,13 +161,10 @@ function paintAndCheck(d: Drawing, v: View, look: Look, theme: Theme, hover = -1
   const palette = style === "disks" && !trace ? look.coloring.palette : look.coloring.palette.map((color) => legible(color, theme.canvas));
   const colors = new Set(palette);
 
-  // Overlap halos: every overlapping nucleotide, at any zoom — never silent.
-  const halos = rec.fills.filter((f) => f.style === theme.red);
-  expect(halos.flatMap((f) => f.path.arcs).map((a) => at(a.x, a.y)).sort()).toEqual(d.overlapping.map((i) => at(X(i), Y(i))).sort());
-  for (const halo of halos) {
-    expect(halo.alpha).toBeLessThan(1);
-    for (const arc of halo.path.arcs) expect(arc.r).toBeGreaterThan(R);
-  }
+  // Overlap rings: every overlapping nucleotide, at any zoom — never silent.
+  const warned = rec.strokes.filter((f) => f.style === theme.red);
+  expect(warned.flatMap((f) => f.path.arcs).map((a) => at(a.x, a.y)).sort()).toEqual(d.overlapping.map((i) => at(X(i), Y(i))).sort());
+  for (const arc of warned.flatMap((f) => f.path.arcs)) expect(arc.r).toBeGreaterThan(R);
 
   // Nucleotide shapes: one per visible nucleotide, in that nucleotide's color.
   const shapes = (painted: Painted[], radius: number) =>
