@@ -228,6 +228,11 @@ function roundedLine(c: CanvasRenderingContext2D, line: readonly Point[], radius
 }
 
 /** One marker of a pair symbol, centered on `(x, y)`; the triangle points along `(ux, uy)`. */
+/** Half the size of a pair marker when there is room, in node radii. */
+const MARKER_RADII = 0.36;
+/** How far from the middle of the pair each of two markers is centered, and how far a marker reaches along the pair (the triangle's tip), in marker sizes. */
+const MARKER_SHIFT = 1.3, MARKER_REACH = 1.25;
+
 function marker(c: CanvasRenderingContext2D, shape: Marker, x: number, y: number, size: number, ux: number, uy: number) {
   if (shape === "circle") {
     c.moveTo(x + size, y);
@@ -358,25 +363,6 @@ export function paint(
           c.lineTo(X(j) + side * ox, Y(j) + side * oy);
         }
       }
-      c.stroke();
-    }
-    // Markers: filled for cis, open for trans; two sit either side of the middle, the first toward the 5′ nucleotide.
-    const size = 0.36 * R;
-    c.lineWidth = Math.max(1, 0.13 * R);
-    for (const filled of [false, true]) {
-      c.fillStyle = filled ? rung : theme.canvas;
-      c.beginPath();
-      for (const { i, j, symbol } of symbols) {
-        if (symbol.filled !== filled) continue;
-        const length = Math.hypot(X(j) - X(i), Y(j) - Y(i)) || 1;
-        const ux = (X(j) - X(i)) / length, uy = (Y(j) - Y(i)) / length;
-        const mx = (X(i) + X(j)) / 2, my = (Y(i) + Y(j)) / 2;
-        symbol.markers.forEach((shape, k) => {
-          const shift = symbol.markers.length === 1 ? 0 : (k ? 1 : -1) * 1.3 * size;
-          marker(c, shape, mx + ux * shift, my + uy * shift, size, ux, uy);
-        });
-      }
-      c.fill();
       c.stroke();
     }
   }
@@ -538,11 +524,34 @@ export function paint(
     });
   }
 
+  // Pair markers, over the shapes: filled for cis, open for trans; two sit either side of the middle, the first toward the 5′ nucleotide.
+  // They take the room between the two letters, less a line's width of clearance at each end (half a glyph's width is about a third of the font size).
+  const letterSize = ((style === "letters" ? 1.75 : style === "rings" ? 1.05 : 1.15) * set.letter_pct) / 100;
+  const glyphHalf = lettered && style !== "trace" ? 0.34 * R * letterSize : 0;
+  const markerLine = Math.max(1, 0.13 * R);
+  c.strokeStyle = rung;
+  c.lineWidth = markerLine;
+  for (const filled of symbols.length ? [false, true] : []) {
+    c.fillStyle = filled ? rung : theme.canvas;
+    c.beginPath();
+    for (const { i, j, symbol } of symbols) {
+      if (symbol.filled !== filled || !symbol.markers.length) continue;
+      const length = Math.hypot(X(j) - X(i), Y(j) - Y(i)) || 1;
+      const ux = (X(j) - X(i)) / length, uy = (Y(j) - Y(i)) / length;
+      const mx = (X(i) + X(j)) / 2, my = (Y(i) + Y(j)) / 2;
+      const two = symbol.markers.length === 2;
+      const size = Math.min(MARKER_RADII * R, (length / 2 - glyphHalf - 2 * markerLine) / (two ? MARKER_SHIFT + MARKER_REACH : MARKER_REACH));
+      symbol.markers.forEach((shape, k) => marker(c, shape, mx + ux * (two ? (k ? 1 : -1) * MARKER_SHIFT * size : 0), my + uy * (two ? (k ? 1 : -1) * MARKER_SHIFT * size : 0), size, ux, uy));
+    }
+    c.fill();
+    c.stroke();
+  }
+
   if (lod > 1) {
     c.textAlign = "center";
     c.textBaseline = "middle";
     if (lettered && style !== "trace") {
-      const size = ((style === "letters" ? 1.75 : style === "rings" ? 1.05 : 1.15) * set.letter_pct) / 100;
+      const size = letterSize;
       const weight = !set.letter_bold ? 400 : style === "letters" ? 700 : 600;
       const family = set.letter_font === "mono" ? "ui-monospace, SFMono-Regular, Menlo, monospace" : "ui-sans-serif, system-ui, sans-serif";
       c.font = `${weight} ${(R * size).toFixed(1)}px ${family}`;
