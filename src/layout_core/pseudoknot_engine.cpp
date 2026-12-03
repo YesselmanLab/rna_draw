@@ -8,6 +8,7 @@
 
 #include "rna_layout/constructive_compaction.hpp"
 #include "rna_layout/pair_table.hpp"
+#include "rna_layout/pseudoknot_docking.hpp"
 #include "rna_layout/pseudoknot_extraction.hpp"
 #include "rna_layout/pseudoknot_proximity.hpp"
 #include "rna_layout/pseudoknot_validate.hpp"
@@ -80,11 +81,17 @@ LayoutResult layout_pseudoknot(const std::string& structure, const LayoutOptions
   const OverlapParams gate_params = params_at_node_r(options.target, nested_result.node_r);
   const std::vector<int> base_pair_map = make_pair_map(nested);
   Coords biased = bias_nested_layout(nested_result, base_pair_map, split.crossing, gate_params);
+  DockingResult docking{biased, base_pair_map, {}, split.crossing};
+  if (options.dock_pseudoknots) {
+    docking = dock_crossings(biased, base_pair_map, split.crossing, gate_params);
+  }
   const constructive::Deadline deadline(options.pseudoknot_budget_s);
-  PlacementResult placement =
-      place_crossings({&biased, &base_pair_map, gate_params, &deadline}, split.crossing);
+  PlacementResult placement = place_crossings(
+      {&docking.coords, &docking.pair_map, gate_params, &deadline}, docking.remaining);
 
-  LayoutResult result = assemble(biased, base_pair_map, placement, gate_params);
+  LayoutResult result = assemble(docking.coords, docking.pair_map, placement, gate_params);
+  result.crossing_pairs.insert(result.crossing_pairs.begin(), docking.docked_pairs.begin(),
+                               docking.docked_pairs.end());
   if (trace != nullptr) {
     *trace =
         PseudoknotTrace{std::move(pairs),          std::move(stems),    std::move(split.retained),

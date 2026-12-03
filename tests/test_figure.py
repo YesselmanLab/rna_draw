@@ -106,3 +106,10 @@ def test_a_pseudoknot_stack_is_drawn_as_one_mark():
     svg = rd.figure("((((..[[[[..))))..]]]]").svg
     assert svg.count("stroke-dasharray") == 1  # one joining line for the four pairs
     assert rd.figure("((((..[..))))..]").svg.count("stroke-dasharray") == 1
+
+
+def test_docking_draws_a_pseudoknot_as_a_helix():
+    docked = rd.figure("((((..[[[[..))))..]]]]", dock_pseudoknots=True)
+    assert not docked.flagged
+    assert docked.num_overlaps == 0
+    assert "stroke-dasharray" not in docked.svg  # rungs, no joining line

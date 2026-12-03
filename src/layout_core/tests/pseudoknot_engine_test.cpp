@@ -17,6 +17,7 @@
 #include <sstream>
 
 #include "constructive_test_helpers.hpp"
+#include "rna_layout/pseudoknot_docking.hpp"
 #include "rna_layout/pseudoknot_validate.hpp"
 
 using namespace rna_layout;              // NOLINT(google-build-using-namespace)
@@ -124,6 +125,37 @@ void test_pk_free_and_round_trip() {
     }
     expect_true(raised, "assert_round_trip raises on: " + garbage);
   }
+}
+
+/// Docking draws an H-type pseudoknot as two helices: clean, every crossing
+/// pair a rung of about the nested rung's length, no bond past the stretch limit.
+void test_docking() {
+  LayoutOptions docking = unbounded();
+  docking.dock_pseudoknots = true;
+  const LayoutResult result = layout_pseudoknot(h_type, docking);
+  const auto gap = [&](int i, int j) {
+    const auto a = static_cast<std::size_t>(i);
+    const auto b = static_cast<std::size_t>(j);
+    return std::hypot(result.coords.x[a] - result.coords.x[b],
+                      result.coords.y[a] - result.coords.y[b]);
+  };
+  expect_true(!result.flagged && result.num_overlaps == 0 && result.crossing_lines.empty() &&
+                  !result.crossing_pairs.empty(),
+              "docking: h-type is clean, with no routed line");
+  bool rungs = true;
+  for (const auto& [i, j] : result.crossing_pairs) {
+    rungs = rungs && result.pair_map[static_cast<std::size_t>(i)] == j && gap(i, j) < 2.0 * 20.0;
+  }
+  expect_true(rungs, "docking: every crossing pair is a short rung");
+  double longest = 0.0;
+  for (int i = 0; i + 1 < static_cast<int>(result.coords.x.size()); ++i) {
+    longest = std::max(longest, gap(i, i + 1));
+  }
+  expect_true(longest <= rna_layout::pseudoknot::max_bond_stretch * 20.0 + 1e-6,
+              "docking: no bond past the stretch limit");
+  const LayoutResult plain = layout_pseudoknot(h_type, unbounded());
+  expect_true(plain.flagged && !plain.crossing_lines.empty(),
+              "docking off: the runs stay apart, joined by a routed line");
 }
 
 void test_time_budget() {
@@ -293,6 +325,7 @@ int main() {
   test_fixtures();
   test_clean_routed_lines();
   test_pk_free_and_round_trip();
+  test_docking();
   test_time_budget();
   test_pipeline_tier();
   test_mockup_pk_scene();

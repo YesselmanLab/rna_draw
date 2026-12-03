@@ -41,6 +41,8 @@ export interface LayoutOptions {
   exterior?: Exterior;
   diagram?: Diagram;
   orientation?: Orientation;
+  /** Move one run of each pseudoknot stem next to its partner, drawn as a helix; otherwise a line joins the runs. */
+  dockPseudoknots?: boolean;
   budgets?: Budgets;
   /** Last nucleotide of every strand but the final one; a blunt duplex end is then laid out as a pair. */
   strandEnds?: readonly number[];
@@ -230,7 +232,7 @@ interface Heap {
 }
 
 export function createEngine(M: RnaLayoutModule): Engine {
-  const guaranteed = M.cwrap("rl_layout_guaranteed", NUMBER, ["string", ...Array(12).fill(NUMBER)]);
+  const guaranteed = M.cwrap("rl_layout_guaranteed", NUMBER, ["string", ...Array(13).fill(NUMBER)]);
   const report = M.cwrap("rl_check_overlaps_report", NUMBER, Array(10).fill(NUMBER));
   const routedCheck = M.cwrap("rl_check_routed_lines", NUMBER, Array(11).fill(NUMBER));
   const lastPairMap = M.cwrap("rl_last_pair_map", NUMBER, [NUMBER, NUMBER]);
@@ -453,6 +455,7 @@ export function createEngine(M: RnaLayoutModule): Engine {
         EXTERIORS.indexOf(options.exterior ?? "auto"),
         DIAGRAMS.indexOf(options.diagram ?? "standard"),
         ORIENTATIONS.indexOf(options.orientation ?? "auto"),
+        options.dockPseudoknots ? 1 : 0,
         b.postpass, b.total, b.compaction, b.areaMin, b.pseudoknot,
         px, py, pm,
       );

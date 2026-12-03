@@ -59,6 +59,7 @@
   let exterior = $state<Exterior>("auto");
   let diagram = $state<Diagram>("standard");
   let orientation = $state<Orientation>("auto");
+  let dockPseudoknots = $state(false);
   let dark = $state(true);
   let colorMode = $state<ColorMode>("base");
   let style = $state<Style>("disks");
@@ -278,7 +279,7 @@
     if (!structure) return;
     busy = true;
     error = "";
-    const request: LayoutRequest = { id: ++requestId, structure, options: { exterior, diagram, orientation, strandEnds } };
+    const request: LayoutRequest = { id: ++requestId, structure, options: { exterior, diagram, orientation, dockPseudoknots, strandEnds } };
     worker.postMessage(request);
   }
 
@@ -1459,6 +1460,7 @@
       {@render choice("layout-drawing", "Drawing", diagram, [["standard", "Standard"], ["circle_plot", "Circle plot"], ["arc_plot", "Arc plot"]], (v) => setOption(diagram, v as Diagram, (next) => (diagram = next)))}
       {@render choice("layout-exterior", "Exterior loop", exterior, [["auto", "Auto"], ["line", "Line"], ["arc", "Arc"], ["circle", "Circle"]], (v) => setOption(exterior, v as Exterior, (next) => (exterior = next)), diagram !== "standard")}
       {@render choice("layout-orientation", "Orientation", orientation, [["auto", "Auto"], ["wide", "Wide"], ["tall", "Tall"]], (v) => setOption(orientation, v as Orientation, (next) => (orientation = next)))}
+      <label class="ctl" title="Move each pseudoknot strand next to its partner and draw the pairs as a helix; the linkers either side stretch"><input type="checkbox" checked={dockPseudoknots} onchange={(e) => setOption(dockPseudoknots, e.currentTarget.checked, (next) => (dockPseudoknots = next))} />Pseudoknots as helices</label>
       {#if model}
         <div class="row" role="group" aria-label="Whole drawing">
           <button onclick={() => commit((m) => m.flipDrawing())} title="Mirror left to right">Mirror</button>

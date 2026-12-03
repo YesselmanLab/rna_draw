@@ -69,6 +69,10 @@ struct LayoutOptions {
   /// `_PK_TIME_BUDGET_S`, 2 s); `<= 0` = unbounded, deterministic. When it
   /// runs out the remaining crossing stems are left unplaced (flagged).
   double pseudoknot_budget_s = 2.0;
+  /// Move one run of each crossing stem next to its partner, so the pseudoknot
+  /// is drawn as a helix (`pseudoknot_docking.hpp`); otherwise nothing moves
+  /// and a line joins the two runs.
+  bool dock_pseudoknots = false;
   Exterior exterior = Exterior::Auto;
   Diagram diagram = Diagram::Standard;
   Orientation orientation = Orientation::Auto;

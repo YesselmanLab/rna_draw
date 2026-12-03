@@ -677,6 +677,7 @@ struct FigureArgs {
   std::string background;
   int number_every = rna_layout::render::number_by_length;
   int number_start = 1;
+  bool dock_pseudoknots = false;  ///< `LayoutOptions::dock_pseudoknots`.
 };
 
 /**
@@ -717,6 +718,7 @@ py::tuple render_figure_binding(const FigureArgs& args, const LayoutOptionNames&
       option_from_name<rna_layout::Diagram>(names.diagram, diagram_names, "diagram");
   layout_options.orientation = option_from_name<rna_layout::Orientation>(
       names.orientation, orientation_names, "orientation");
+  layout_options.dock_pseudoknots = args.dock_pseudoknots;
   render::FigureOptions figure;
   figure.color = option_from_name<render::ColorMode>(args.color, color_names, "color");
   figure.style = option_from_name<render::NucleotideStyle>(args.style, style_names, "style");
@@ -1201,9 +1203,10 @@ PYBIND11_MODULE(_layout_core, m) {
       [](const std::string& structure, const std::string& sequence, const std::string& color,
          const std::string& style, const std::vector<double>& values, bool dark,
          const std::string& background, int number_every, int number_start,
-         const std::string& exterior, const std::string& diagram, const std::string& orientation) {
+         const std::string& exterior, const std::string& diagram, const std::string& orientation,
+         bool dock_pseudoknots) {
         return render_figure_binding({structure, sequence, color, style, values, dark, background,
-                                      number_every, number_start},
+                                      number_every, number_start, dock_pseudoknots},
                                      {exterior, diagram, orientation});
       },
       py::arg("structure"), py::arg("sequence") = "", py::arg("color") = "base",
@@ -1211,7 +1214,7 @@ PYBIND11_MODULE(_layout_core, m) {
       py::arg("dark") = false, py::arg("background") = "",
       py::arg("number_every") = rna_layout::render::number_by_length, py::arg("number_start") = 1,
       py::arg("exterior") = "auto", py::arg("diagram") = "standard",
-      py::arg("orientation") = "auto",
+      py::arg("orientation") = "auto", py::arg("dock_pseudoknots") = false,
       "Lay out a structure and draw it as SVG: (svg, flagged, engine_name, "
       "num_overlaps). '+' or '&' in the structure separates strands. "
       "color='base'|'paired'|'element'|'position'|'data'|'strand'|'plain', "

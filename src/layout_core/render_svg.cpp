@@ -413,6 +413,9 @@ std::vector<CrossingLink> crossing_links(const Scene& scene) {
   for (const auto& [i, j] : scene.layout->crossing_pairs) {
     const auto a = static_cast<std::size_t>(i);
     const auto b = static_cast<std::size_t>(j);
+    if (scene.layout->pair_map[a] == j) {
+      continue;  // Placed as a helix: its rung is drawn with the other pairs.
+    }
     add(i, j, {{scene.x[a], scene.y[a]}, {scene.x[b], scene.y[b]}});
   }
   for (const RoutedLine& line : scene.layout->crossing_lines) {

@@ -59,6 +59,7 @@ def figure(
     exterior: str = "auto",
     diagram: str = "standard",
     orientation: str = "auto",
+    dock_pseudoknots: bool = False,
 ) -> Figure:
     """Lay out and draw a secondary structure.
 
@@ -80,6 +81,9 @@ def figure(
         exterior: Exterior loop shape: `"auto"`, `"line"`, `"arc"` or `"circle"`.
         diagram: `"standard"`, `"circle_plot"` or `"arc_plot"`.
         orientation: `"auto"`, `"wide"` or `"tall"`.
+        dock_pseudoknots: Move one run of each pseudoknot stem next to its partner and draw
+            the stem as a helix, stretching the linkers either side. Otherwise nothing moves
+            and a dashed line joins the two runs.
 
     Returns:
         The figure; check `flagged` to learn whether the layout is clean. Nucleotides in an
@@ -108,6 +112,7 @@ def figure(
         exterior=exterior,
         diagram=diagram,
         orientation=orientation,
+        dock_pseudoknots=dock_pseudoknots,
     )
     return Figure(svg, flagged, engine_name, num_overlaps)
 

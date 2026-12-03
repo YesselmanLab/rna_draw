@@ -96,6 +96,7 @@ set(RNA_LAYOUT_CORE_SOURCES
   src/layout_core/pseudoknot_extraction.cpp
   src/layout_core/pseudoknot_placement.cpp
   src/layout_core/pseudoknot_proximity.cpp
+  src/layout_core/pseudoknot_docking.cpp
   src/layout_core/pseudoknot_routing.cpp
   src/layout_core/pseudoknot_validate.cpp
   src/layout_core/pseudoknot_engine.cpp

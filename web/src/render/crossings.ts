@@ -24,6 +24,7 @@ interface Chain {
   x: Float64Array;
   y: Float64Array;
   nodeR: number;
+  pairMap: Int32Array;
 }
 
 const unit = (from: Point, to: Point): Point => {
@@ -68,7 +69,10 @@ export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, n
   const { x, y, nodeR } = chain;
   const links: Link[] = [];
   const add = (i: number, j: number, path: Point[]) => links.push(i < j ? { five: i, three: j, path } : { five: j, three: i, path: path.reverse() });
-  for (const [i, j] of pairs) add(i, j, [[x[i], y[i]], [x[j], y[j]]]);
+  for (const [i, j] of pairs) {
+    // A pair placed as a helix has its rung drawn with the other pairs.
+    if (chain.pairMap[i] !== j) add(i, j, [[x[i], y[i]], [x[j], y[j]]]);
+  }
   for (const line of lines) {
     const path: Point[] = [];
     for (let k = 0; k + 1 < line.points.length; k += 2) path.push([line.points[k], line.points[k + 1]]);

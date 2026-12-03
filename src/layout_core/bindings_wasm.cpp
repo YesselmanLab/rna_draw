@@ -321,8 +321,9 @@ int rl_check_routed_lines(const double* x, const double* y, const int* pair_map,
  * semantics as Python's `layout_guaranteed_native`. Enums are their integer
  * values: @p exterior 0 auto, 1 line, 2 arc, 3 circle; @p diagram 0
  * standard, 1 circle plot, 2 arc plot; @p orientation 0 auto, 1 wide, 2
- * tall. A negative budget is unbounded (deterministic); compaction /
- * area-min are the constructive tier's passes (Python's 8 s / 4 s) and
+ * tall; @p dock_pseudoknots non-zero moves pseudoknot runs next to their
+ * partners (`LayoutOptions::dock_pseudoknots`). A negative budget is unbounded (deterministic);
+ * compaction / area-min are the constructive tier's passes (Python's 8 s / 4 s) and
  * @p pseudoknot_budget_s the pseudoknot tier's placement (Python's 2 s).
  * Target geometry is the default scaled to @p node_r (half widths at
  * 0.75 x node_r).
@@ -340,9 +341,10 @@ int rl_check_routed_lines(const double* x, const double* y, const int* pair_map,
  *     an engine failure (see `rl_last_error`).
  */
 int rl_layout_guaranteed(const char* structure, double node_r, int exterior, int diagram,
-                         int orientation, double postpass_budget_s, double total_budget_s,
-                         double compaction_budget_s, double area_min_budget_s,
-                         double pseudoknot_budget_s, double* out_x, double* out_y, int* out_meta) {
+                         int orientation, int dock_pseudoknots, double postpass_budget_s,
+                         double total_budget_s, double compaction_budget_s,
+                         double area_min_budget_s, double pseudoknot_budget_s, double* out_x,
+                         double* out_y, int* out_meta) {
   g_last_error.clear();
   g_last_pair_map.clear();
   g_last_crossing_pairs.clear();
@@ -366,6 +368,7 @@ int rl_layout_guaranteed(const char* structure, double node_r, int exterior, int
     options.exterior = static_cast<rna_layout::Exterior>(exterior);
     options.diagram = static_cast<rna_layout::Diagram>(diagram);
     options.orientation = static_cast<rna_layout::Orientation>(orientation);
+    options.dock_pseudoknots = dock_pseudoknots != 0;
     const rna_layout::io::Strands strands = rna_layout::io::split_strands(structure);
     rna_layout::LayoutResult result =
         rna_layout::layout_strands(strands.structure, strands.strand_ends, options);
