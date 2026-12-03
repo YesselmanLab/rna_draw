@@ -64,6 +64,31 @@ function joiningLink(links: Link[], start: number, end: number): Link {
   return links[best];
 }
 
+/** The point halfway along `line`. */
+function midpoint(line: Point[]): Point {
+  const pieces = line.slice(1).map((to, k) => Math.hypot(to[0] - line[k][0], to[1] - line[k][1]));
+  let left = pieces.reduce((sum, piece) => sum + piece, 0) / 2;
+  for (let k = 0; k < pieces.length; k++) {
+    if (pieces[k] >= left && pieces[k] > 1e-9) {
+      const t = left / pieces[k];
+      return [line[k][0] + (line[k + 1][0] - line[k][0]) * t, line[k][1] + (line[k + 1][1] - line[k][1]) * t];
+    }
+    left -= pieces[k];
+  }
+  return line[line.length - 1];
+}
+
+/** Move the end `end` of `path` to `target`; the vertex `next` after it shifts sideways with it, so a routed line's first piece keeps its direction. */
+function attach(path: Point[], end: number, next: number, target: Point): void {
+  if (path.length > 2) {
+    const [ax, ay] = unit(path[end], path[next]);
+    const dx = target[0] - path[end][0], dy = target[1] - path[end][1];
+    const forward = dx * ax + dy * ay;
+    path[next] = [path[next][0] + dx - ax * forward, path[next][1] + dy - ay * forward];
+  }
+  path[end] = target;
+}
+
 /** The marks for a drawing's pseudoknot pairs; `lines` hold flat points in the drawing's coordinates. */
 export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, number])[], lines: readonly RoutedLine[]): CrossingMarks {
   const { x, y, nodeR } = chain;
@@ -88,10 +113,9 @@ export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, n
       const leaves = unit(path[0], path[1]), arrives = unit(path[path.length - 1], path[path.length - 2]);
       marks.runs.push(runLine(chain, links[start].five, links[end - 1].five, middle.five, leaves));
       marks.runs.push(runLine(chain, links[end - 1].three, links[start].three, middle.three, arrives));
-      // The joining line starts and stops at the run lines, not under the nucleotides.
-      const inset = nodeR * RUN_LINE_RADII, last = path.length - 1;
-      path[0] = [path[0][0] + leaves[0] * inset, path[0][1] + leaves[1] * inset];
-      path[last] = [path[last][0] + arrives[0] * inset, path[last][1] + arrives[1] * inset];
+      // The joining line runs from the middle of one run line to the middle of the other.
+      attach(path, 0, 1, midpoint(marks.runs[marks.runs.length - 2]));
+      attach(path, path.length - 1, path.length - 2, midpoint(marks.runs[marks.runs.length - 1]));
     }
     marks.links.push(path);
   }

@@ -491,6 +491,40 @@ std::size_t joining_link(const std::vector<CrossingLink>& links, std::size_t sta
   return best;
 }
 
+/// The point halfway along @p line.
+Vec2 midpoint(const Polyline& line) {
+  double length = 0.0;
+  for (std::size_t k = 0; k + 1 < line.size(); ++k) {
+    length += std::hypot(line[k + 1].x - line[k].x, line[k + 1].y - line[k].y);
+  }
+  double left = length / 2;
+  for (std::size_t k = 0; k + 1 < line.size(); ++k) {
+    const double piece = std::hypot(line[k + 1].x - line[k].x, line[k + 1].y - line[k].y);
+    if (piece >= left && piece > 1e-9) {
+      const double t = left / piece;
+      return {line[k].x + (line[k + 1].x - line[k].x) * t,
+              line[k].y + (line[k + 1].y - line[k].y) * t};
+    }
+    left -= piece;
+  }
+  return line.back();
+}
+
+/**
+ * Move the end @p end of @p path to @p target. The vertex @p next after it
+ * shifts sideways with it, so a routed line's first piece keeps its direction.
+ */
+void attach(Polyline& path, std::size_t end, std::size_t next, const Vec2& target) {
+  if (path.size() > 2) {
+    const Vec2 along = unit(path[end], path[next]);
+    const Vec2 delta{target.x - path[end].x, target.y - path[end].y};
+    const double forward = delta.x * along.x + delta.y * along.y;
+    path[next] = {path[next].x + delta.x - along.x * forward,
+                  path[next].y + delta.y - along.y * forward};
+  }
+  path[end] = target;
+}
+
 /// What is drawn for the pseudoknot pairs: solid lines beside runs, dashed lines between.
 struct CrossingMarks {
   std::vector<Polyline> runs;
@@ -499,8 +533,8 @@ struct CrossingMarks {
 
 /**
  * Pairs that stack are drawn as one, the way Rfam marks a pseudoknot: a line
- * beside each run of residues and a single line joining the two, which is the
- * path of the stack's middle pair. A lone pair keeps its own line.
+ * beside each run of residues and a single line joining the middles of the
+ * two, along the path of the stack's middle pair. A lone pair keeps its own line.
  */
 CrossingMarks crossing_marks(const Scene& scene) {
   const std::vector<CrossingLink> links = crossing_links(scene);
@@ -520,10 +554,9 @@ CrossingMarks crossing_marks(const Scene& scene) {
           run_line(scene, links[start].five, links[end - 1].five, middle.five, leaves));
       marks.runs.push_back(
           run_line(scene, links[end - 1].three, links[start].three, middle.three, arrives));
-      // The joining line starts and stops at the run lines, not under the residues.
-      const double inset = radius_px * run_line_radii;
-      path.front() = {path.front().x + leaves.x * inset, path.front().y + leaves.y * inset};
-      path.back() = {path.back().x + arrives.x * inset, path.back().y + arrives.y * inset};
+      // The joining line runs from the middle of one run line to the middle of the other.
+      attach(path, 0, 1, midpoint(marks.runs[marks.runs.size() - 2]));
+      attach(path, path.size() - 1, path.size() - 2, midpoint(marks.runs.back()));
     }
     marks.links.push_back(std::move(path));
     start = end;
