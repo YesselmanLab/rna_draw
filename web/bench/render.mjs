@@ -605,6 +605,22 @@ async function folding(page) {
   expect(await page.getByRole("button", { name: "Fold", exact: true }).isDisabled(), "fold: two strands cannot be folded");
 }
 
+/** The <rna-draw> element (public/embed.js) shows a drawing as a figure in a frame, and follows its attributes. */
+async function embedding(page) {
+  await page.evaluate(async () => {
+    await import(new URL("embed.js", location.href).href);
+    document.body.insertAdjacentHTML("beforeend", '<rna-draw id="embedded" style="position:fixed;inset:0;z-index:99" structure="((((....))))" sequence="GGCAGAAAUGCC" theme="light"></rna-draw>');
+  });
+  const frame = () => page.frames().at(-1);
+  const drawn = (length) => frame().waitForFunction((n) => window.rnaDraw?.drawing?.x.length === n && !document.querySelector(".busy"), length, { timeout: 20000 }).then(() => true, () => false);
+  expect(page.frames().length === 2 && (await drawn(12)), "embed: the element draws its structure");
+  const shown = await frame().evaluate(() => ["header", ".strip", "aside", ".rail"].filter((part) => document.querySelector(part)?.getClientRects().length));
+  expect(shown.length === 0 && (await frame().locator(".zoom").isVisible()), `embed: the figure shows no editing controls (${shown})`);
+  await page.locator("#embedded").evaluate((element) => element.removeAttribute("sequence") ?? element.setAttribute("structure", "(((((....)))))"));
+  expect(await drawn(14), "embed: a changed attribute redraws it");
+  await page.locator("#embedded").evaluate((element) => element.remove());
+}
+
 async function reshaping(page) {
   await draw(page, STRUCTURES[0].text, "Select");
   await page.keyboard.press("f");
@@ -1030,6 +1046,7 @@ for (const run of [
     await interactions(page);
     await editing(page);
     await folding(page);
+    await embedding(page);
     await reshaping(page);
     await paging(page);
   }

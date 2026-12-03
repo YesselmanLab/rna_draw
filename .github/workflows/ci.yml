@@ -52,6 +52,8 @@ jobs:
         run: |
           npm ci
           xvfb-run -a npm test
+      - name: Documentation site, published beside the editor
+        run: pipx run mkdocs build --strict -d web/dist/docs
       - name: Package the editor for GitHub Pages
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3

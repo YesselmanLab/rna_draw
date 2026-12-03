@@ -1,0 +1,14 @@
+# The documentation site, published beside the editor at https://yesselmanlab.github.io/rna_draw/docs/.
+# Preview: `mkdocs serve`. Pages are the Markdown files in docs/.
+site_name: rna_draw
+site_url: https://yesselmanlab.github.io/rna_draw/docs/
+repo_url: https://github.com/YesselmanLab/rna_draw
+theme: readthedocs
+nav:
+  - Overview: index.md
+  - The editor: editor.md
+  - Python library and command line: python.md
+  - On your own web page: embed.md
+  - How the layout works: layout_algorithm.md
+  - Development (AGENTS.md): https://github.com/YesselmanLab/rna_draw/blob/main/AGENTS.md
+  - Open the editor: https://yesselmanlab.github.io/rna_draw/

@@ -65,6 +65,8 @@
   let dockPseudoknots = $state(false);
   let helixWidth = $state(1);
   let dark = $state(true);
+  /** Shown as a figure on someone else's page (`view=figure` in the link): the drawing, pan and zoom, nothing to edit with. */
+  let viewer = $state(false);
   let colorMode = $state<ColorMode>("base");
   let style = $state<Style>("disks");
   let valuesText = $state("");
@@ -706,8 +708,20 @@
     theme: () => (dark = !dark),
   };
 
+  /** Open the drawing a link carries after its #: how `rna_draw.editor` and the `<rna-draw>` element (public/embed.js) hand one over. */
+  function openLinked() {
+    const linked = new URLSearchParams(location.hash.slice(1));
+    viewer = linked.get("view") === "figure";
+    if (linked.get("theme")) dark = linked.get("theme") === "dark";
+    if (linked.get("structure")) {
+      text = [linked.get("sequence"), linked.get("structure")].filter(Boolean).join("\n");
+      void draw(linked.get("name") ?? "");
+    }
+  }
+
   function onKey(event: KeyboardEvent) {
     const { target } = event;
+    if (viewer && event.key.toLowerCase() !== "f") return;
     const command = event.metaKey || event.ctrlKey;
     // A text field keeps every key (its own undo too); a slider or checkbox keeps only its plain keys.
     const typing = editsText(target) || target instanceof HTMLSelectElement || (isControl(target) && !command);
@@ -848,14 +862,10 @@
     });
     dark = !window.matchMedia("(prefers-color-scheme: light)").matches;
     window.rnaDrawHost?.onCommand((command, file) => COMMANDS[command]?.(file));
-    // A link can carry a drawing after the #, which is how `rna_draw.editor` opens one in a notebook.
-    const linked = new URLSearchParams(location.hash.slice(1));
-    if (linked.get("theme")) dark = linked.get("theme") === "dark";
-    if (linked.get("structure")) {
-      text = [linked.get("sequence"), linked.get("structure")].filter(Boolean).join("\n");
-      void draw(linked.get("name") ?? "");
-    }
+    openLinked();
+    window.addEventListener("hashchange", openLinked);
     return () => {
+      window.removeEventListener("hashchange", openLinked);
       observer.disconnect();
       worker.terminate();
       folder?.terminate();
@@ -1037,7 +1047,7 @@
 <svelte:head><title>{name ? `${name} · rna_draw` : "rna_draw"}</title></svelte:head>
 <svelte:window onkeydown={onKey} />
 
-<div class="app" data-t={dark ? "dark" : "light"}>
+<div class="app" class:viewer data-t={dark ? "dark" : "light"}>
   {#if popover}<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events --><div class="scrim" onclick={() => (popover = null)}></div>{/if}
   <header>
     <b class="brand">rna_draw</b>
@@ -1277,7 +1287,7 @@
       />
     {/if}
 
-    {#if model}
+    {#if model && !viewer}
       <div class="rail" role="group" aria-label="Tool">
         <button class:on={tool === "select"} aria-pressed={tool === "select"} aria-label="Select" title="Select (V): click a nucleotide, click again to widen" onclick={() => (tool = "select")}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5l9 4.6-3.9 1.2-1.3 3.9z" /></svg>
@@ -1295,7 +1305,7 @@
       {#if !selectionText}<p class="toolhint"><b>{TOOLS[tool].name}</b> {TOOLS[tool].hint}</p>{/if}
     {/if}
 
-    {#if model && selectionText && barSpot}
+    {#if model && selectionText && barSpot && !viewer}
       <div
         class="selbar"
         class:away={dragging}
@@ -1423,9 +1433,11 @@
 
     {#if result && drawing && coloring}
       {@const legend = coloring.legend}
+      {@const clean = !(verdict.overlapping || verdict.staleLines || verdict.flagged)}
       <div class="corner">
-        {#if overlapWarnings || result.diagram !== "standard"}
-        <span class="chip verdict {result.diagram !== 'standard' || !(verdict.overlapping || verdict.staleLines || verdict.flagged) ? 'ok' : verdict.overlapping ? 'bad' : 'warn'}"
+        <!-- A figure on someone's page says nothing about a clean drawing. -->
+        {#if result.diagram !== "standard" || (overlapWarnings && !(viewer && clean))}
+        <span class="chip verdict {result.diagram !== 'standard' || clean ? 'ok' : verdict.overlapping ? 'bad' : 'warn'}"
           title={`${ENGINE_NAMES[result.engine]}${result.diagram === "standard" ? ` · exterior ${result.exteriorUsed}` : ""}`}>
           <i></i>
           {#if result.diagram !== "standard"}{ENGINE_NAMES[result.engine]}
@@ -1453,6 +1465,7 @@
       {#if popover === "help"}
         <div class="pop help" role="dialog" aria-label="Help">
           <button class="primary" onclick={startTour} title="Each feature shown on an example; your drawing comes back when the tour ends">Take the tour</button>
+          <a href="https://yesselmanlab.github.io/rna_draw/docs/" target="_blank" rel="noopener">Full documentation</a>
           {#each REFERENCE as [group, entries]}
             <h3>{group}</h3>
             <dl>
@@ -1468,7 +1481,11 @@
         <button class="fit" onclick={fit} aria-label="Fit" title="Fit to window (F)">{Math.round(view.scale * 100)}%</button>
         <button onclick={() => zoomAt(1.25)} aria-label="Zoom in" title="Zoom in (+)">+</button>
       </div>
+      {#if viewer}
+        <button onclick={() => window.open(`#${new URLSearchParams({ ...(sequence && { sequence }), structure: withStrands(structure, strandEnds), name })}`)} title="Open this drawing in the rna_draw editor, in a new tab">Edit</button>
+      {:else}
       <button class="icon" aria-expanded={popover === "help"} onclick={() => (popover = "help")} aria-label="Help" title="Help: every feature, the shortcuts and a tour">?</button>
+      {/if}
     </div>
   </div>
 
@@ -1726,6 +1743,7 @@
   .pop.help { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; width: min(360px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 170px)); overflow-y: auto; font-size: 12.5px; }
   .help h3 { margin: 14px 0 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
   .help dl { margin: 0; }
+  .help a { display: block; margin-top: 8px; color: inherit; }
   .help dt { font-weight: 600; margin-top: 6px; }
   .help dd { margin: 1px 0 0; color: var(--muted); }
   .tour {
@@ -1898,11 +1916,13 @@
   .zoom .fit { min-width: 50px; font-family: var(--mono); font-size: 12px; }
   .corner > .icon { border-radius: 8px; font-weight: 600; }
 
+  .app.viewer { grid-template: "stage" 1fr / 1fr; }
+  .app.viewer > :is(header, .strip, aside) { display: none; }
   @media (max-width: 1100px) {
     .brand, .toolhint { display: none; }
   }
   @media (max-width: 760px) {
-    .app { grid-template: "head" auto "strip" auto "stage" 1fr "panel" minmax(0, 38%) / minmax(0, 1fr); }
+    .app:not(.viewer) { grid-template: "head" auto "strip" auto "stage" 1fr "panel" minmax(0, 38%) / minmax(0, 1fr); }
     aside { border-left: 0; border-top: 1px solid var(--line); }
     header .ghost { padding-inline: 6px; }
     .docchip small { display: none; } /* room for the name */
