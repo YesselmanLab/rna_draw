@@ -23,5 +23,6 @@
     "mac": { "target": ["dmg", "zip"], "category": "public.app-category.education" },
     "linux": { "target": ["AppImage"], "category": "Science" },
     "win": { "target": ["nsis"] }
-  }
+  },
+  "overrides": { "tar": "^8.1.1", "minimatch@>=7 <11.0.10": "^11.0.10" }
 }
