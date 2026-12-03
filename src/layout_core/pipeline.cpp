@@ -713,6 +713,102 @@ LayoutResult without_padding(LayoutResult padded, const Unpadded& map) {
   return result;
 }
 
+/// Distance between neighbours along one strand of a helix of @p result; 0 when no pairs stack.
+double stacking_step(const LayoutResult& result) {
+  for (std::size_t i = 0; i + 1 < result.pair_map.size(); ++i) {
+    const int partner = result.pair_map[i];
+    if (partner >= 0 && result.pair_map[i + 1] == partner - 1) {
+      return std::hypot(result.coords.x[i + 1] - result.coords.x[i],
+                        result.coords.y[i + 1] - result.coords.y[i]);
+    }
+  }
+  return 0.0;
+}
+
+/**
+ * Puts the @p count nucleotides that follow @p anchor in direction @p dir
+ * @p step apart along the path they are drawn on in @p drawn, into @p packed.
+ * A run already that close is left as it is.
+ */
+void pack_run(Coords& packed, const Coords& drawn, int anchor, int dir, int count, double step) {
+  const auto at = [&](int k) { return static_cast<std::size_t>(anchor + dir * k); };
+  const auto length = [&](int k) {
+    return std::hypot(drawn.x[at(k + 1)] - drawn.x[at(k)], drawn.y[at(k + 1)] - drawn.y[at(k)]);
+  };
+  double total = 0.0;
+  for (int k = 0; k < count; ++k) {
+    total += length(k);
+  }
+  if (total <= count * step * (1.0 + 1e-9)) {
+    return;
+  }
+  int segment = 0;
+  double before = 0.0;  // path length up to the start of `segment`
+  for (int k = 1; k <= count; ++k) {
+    const double target = k * step;
+    while (before + length(segment) < target) {
+      before += length(segment);
+      ++segment;
+    }
+    const double along = (target - before) / length(segment);
+    packed.x[at(k)] = drawn.x[at(segment)] + along * (drawn.x[at(segment + 1)] - drawn.x[at(segment)]);
+    packed.y[at(k)] = drawn.y[at(segment)] + along * (drawn.y[at(segment + 1)] - drawn.y[at(segment)]);
+  }
+}
+
+/**
+ * No backbone joins a strand that ends in the exterior loop to the next one,
+ * so the unpaired nucleotides either side of the break need not span the gap
+ * between their helices: each side is drawn at a helix's spacing from its own
+ * helix. Applied to a clean drawing, and kept only if the checker passes it.
+ */
+void pack_exterior_breaks(LayoutResult& result, const std::vector<int>& strand_ends,
+                          const LayoutOptions& options) {
+  const double step = stacking_step(result);
+  if (step <= 0.0 || result.num_overlaps != 0 || !result.crossing_pairs.empty() ||
+      !result.crossing_lines.empty()) {
+    return;
+  }
+  const std::vector<int>& pair_map = result.pair_map;
+  const int n = static_cast<int>(pair_map.size());
+  const auto breaks_between = [&](int from, int to) {  // strand ends in [from, to)
+    return std::any_of(strand_ends.begin(), strand_ends.end(),
+                       [&](int end) { return from <= end && end < to; });
+  };
+  Coords packed = result.coords;
+  for (const int end : strand_ends) {
+    const bool spanned = std::any_of(pair_map.begin(), pair_map.begin() + end + 1,
+                                     [&](int partner) { return partner > end; });
+    if (spanned) {
+      continue;
+    }
+    int left = end;
+    while (left >= 0 && pair_map[static_cast<std::size_t>(left)] < 0) {
+      --left;
+    }
+    int right = end + 1;
+    while (right < n && pair_map[static_cast<std::size_t>(right)] < 0) {
+      ++right;
+    }
+    // Only the strand a helix belongs to is drawn from it; one with no pair of its own stays.
+    if (left >= 0 && !breaks_between(left, end)) {
+      pack_run(packed, result.coords, left, 1, end - left, step);
+    }
+    if (right < n && !breaks_between(end + 1, right)) {
+      pack_run(packed, result.coords, right, -1, right - end - 1, step);
+    }
+  }
+  if (packed.x == result.coords.x && packed.y == result.coords.y) {
+    return;
+  }
+  OverlapParams params = options.target;
+  params.node_r = result.node_r;
+  if (overlap::check_overlaps(packed.x, packed.y, pair_map, params).passed()) {
+    result.coords = std::move(packed);
+    result.aspect = bbox_aspect(result.coords, result.node_r);
+  }
+}
+
 }  // namespace
 
 LayoutResult layout_strands(const std::string& structure, const std::vector<int>& strand_ends,
@@ -734,10 +830,11 @@ LayoutResult layout_strands(const std::string& structure, const std::vector<int>
       ++next_end;
     }
   }
-  if (padded.size() == structure.size()) {
-    return layout_guaranteed(structure, options);
-  }
-  return without_padding(layout_guaranteed(padded, options), map);
+  LayoutResult result = padded.size() == structure.size()
+                            ? layout_guaranteed(structure, options)
+                            : without_padding(layout_guaranteed(padded, options), map);
+  pack_exterior_breaks(result, strand_ends, options);
+  return result;
 }
 
 }  // namespace rna_layout

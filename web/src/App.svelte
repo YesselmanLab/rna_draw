@@ -11,12 +11,12 @@
   import Gallery from "./Gallery.svelte";
   import { matches, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
   import { parseValues } from "./io/parse";
-  import { openDocument, toDocument } from "./model/document";
+  import { SCHEMA, openDocument, toDocument } from "./model/document";
   import { exportDrawing, exportFrame, toSvg } from "./render/svg";
   import { DEFAULT_VIEW, type View as DisplaySettings } from "./model/annotations";
   import { EditorModel, type Result, type ScopeKey } from "./model/model";
   import { PAIR_SYMBOLS } from "./model/pairs";
-  import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
+  import { addPair, addStrand, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
   import { COLOR_MODES, colorize, legible, withFills, type ColorMode } from "./render/color";
   import { STYLES, fitView, hitTest, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
 
@@ -42,7 +42,8 @@
     ["Insert", "Click a nucleotide, type a piece such as GAAA or ((((....)))) in the bar, then Insert."],
     ["Delete", "Click a nucleotide, or box several, then press Delete."],
     ["Retype", "Type in the Sequence and Structure lines above; the drawing follows."],
-    ["Fold", "Predicts the structure of the sequence."],
+    ["Target, MFE", "MFE shows the predicted fold of the sequence; Target puts the given structure back."],
+    ["Add a structure", "Press + Add in the top bar and paste it; it joins the drawing as a strand of its own."],
   ];
   const BASES = ["A", "C", "G", "U"];
   /** Where the choice to hide overlap warnings is kept between visits. */
@@ -80,7 +81,7 @@
 
   let tool = $state<Tool>("select");
   /** The one open popover, if any: the structure sheet, the export menu or the gesture help. */
-  let popover = $state<"structure" | "export" | "help" | null>(null);
+  let popover = $state<"structure" | "add" | "export" | "help" | null>(null);
   /** Which swatch row the selection bar shows. */
   let swatchRow = $state<"Color" | "Highlight" | null>(null);
   let text = $state("");
@@ -264,12 +265,19 @@
   /** The fold last predicted for a sequence: its structure and free energy in kcal/mol. */
   let folded = $state<{ sequence: string; structure: string; energy: number } | null>(null);
   let folding = $state(false);
-  /** Fold again whenever the sequence changes. */
-  let refold = $state(false);
+  /** Whether the drawing shows the predicted fold, following the sequence, in place of the structure as given. */
+  let showsMfe = $state(false);
+  /** The structure as given, kept while the predicted fold is shown in its place. */
+  let target: string | null = null;
+  /** Folding is offered below this many nucleotides (Joe, 2026-12-03). */
+  const FOLD_LIMIT = 500;
   let folder: Worker | undefined;
   let foldId = 0;
   /** The one strand that can be folded: the drawing's, or the one typed before anything is drawn. */
-  const foldable = $derived(model ? (strandEnds.length ? "" : (sequence ?? "")) : /^[A-Za-z]+$/.test(typedSequence.trim()) ? typedSequence.trim() : "");
+  const foldable = $derived.by(() => {
+    const strand = model ? (strandEnds.length ? "" : (sequence ?? "")) : /^[A-Za-z]+$/.test(typedSequence.trim()) ? typedSequence.trim() : "";
+    return strand.length < FOLD_LIMIT ? strand : "";
+  });
 
   /** Predict the structure of the sequence (ViennaRNA's minimum free energy fold) and draw it. */
   function fold() {
@@ -294,8 +302,25 @@
     else reshape((molecule) => retyped(molecule, { structure: reply.structure, sequence, strandEnds }));
   }
 
+  /** Show the predicted fold in place of the structure as given. */
+  function showMfe() {
+    if (!foldable || showsMfe) return;
+    target = model ? structure : null;
+    showsMfe = true;
+    if (folded?.sequence === foldable) showFold({ id: foldId, ...folded }); // already predicted; else the effect below folds
+  }
+
+  /** Put back the structure as given, if it still fits the sequence. */
+  function showTarget() {
+    showsMfe = false;
+    const given = target;
+    if (given && given.length === structure.length) reshape((molecule) => retyped(molecule, { structure: given, sequence, strandEnds }));
+  }
+
   $effect(() => {
-    if (refold && foldable && foldable !== folded?.sequence) untrack(fold);
+    if (showsMfe && foldable && foldable !== folded?.sequence) untrack(fold);
+    // An undo or an edit of the pairing leaves a structure that is no longer the fold.
+    else if (showsMfe && !folding && (!foldable || folded?.structure !== structure)) showsMfe = false;
   });
 
   function retypeSoon() {
@@ -325,6 +350,7 @@
     name = input.name ?? (label || (input.structure === structure ? name : ""));
     ({ sequence, structure, strandEnds } = input);
     edited = null; // Draw starts a fresh drawing
+    showsMfe = false;
     popover = null;
     opened = {};
     loadNote = "";
@@ -424,7 +450,7 @@
       if (rows && !rows.length) throw new Error("no row holds a structure");
       [table, tableName, tableAt, tableQuery] = [rows ?? [], file.name, 0, ""];
       if (rows) showEntry(0);
-      else if (parsed) openDrawing(await checker, parsed, label);
+      else if (parsed) await openScenes(parsed, label);
       else {
         const input = (await checker).parseStructure(content, file.name);
         load(written(input), input.name ?? label);
@@ -441,6 +467,7 @@
     busy = false;
     error = "";
     opened = data;
+    showsMfe = false;
     loadNote = note;
     name = label;
     structure = loaded.structure;
@@ -465,9 +492,111 @@
     URL.revokeObjectURL(link.href);
   }
 
+  /** A drawing set aside to come back to: its document, and the choices beside it that a document does not hold. */
+  type Kept = {
+    name: string;
+    document: Record<string, unknown> | null;
+    look?: { colorMode: ColorMode; style: Style; valuesText: string; numberEvery: number | undefined; diagram: Diagram };
+  };
+
+  function snapshot(): Kept {
+    const source = model ?? edited; // a circle or arc plot keeps the drawing under it
+    return {
+      name,
+      // A circle or arc plot drawn fresh has no drawing under it: the molecule alone is kept, to lay out again.
+      document: source ? (JSON.parse(JSON.stringify(toDocument(source, opened))) as Record<string, unknown>)
+        : structure ? { schema: SCHEMA, source: { structure: { ss: structure, seq: sequence ?? "", strand_ends: [...strandEnds] } } }
+        : null,
+      look: { colorMode, style, valuesText, numberEvery, diagram },
+    };
+  }
+
+  async function restore(kept: Kept) {
+    if (kept.document) openDrawing(await checker, kept.document, kept.name);
+    if (!kept.look) return;
+    ({ colorMode, style, valuesText, numberEvery } = kept.look);
+    // A circle or arc plot is not saved as a drawing: lay it out again.
+    if (kept.document && kept.look.diagram !== "standard") setOption(diagram, kept.look.diagram, (next) => (diagram = next));
+  }
+
+  /** The drawings of one file, shown one at a time; the one on screen is kept here when it is left or saved. */
+  let scenes = $state.raw<{ label: string; kept: Kept | null }[]>([{ label: "Scene 1", kept: null }]);
+  let sceneAt = $state(0);
+  /** The scene whose name is being typed, or -1. */
+  let renaming = $state(-1);
+  const changeScene = (at: number, change: { label?: string; kept?: Kept }) => (scenes = scenes.map((scene, k) => (k === at ? { ...scene, ...change } : scene)));
+  const keepScene = () => changeScene(sceneAt, { kept: snapshot() });
+  const bringBack = (kept: Kept | null) => kept && restore(kept).catch((err) => (error = err instanceof Error ? err.message : String(err)));
+
+  // The tabs scroll when there are many: the one shown stays in sight.
+  $effect(() => {
+    void [sceneAt, scenes];
+    document.querySelector(".scenes button.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+
+  function showScene(at: number) {
+    if (at === sceneAt || busy) return;
+    keepScene();
+    sceneAt = at;
+    void bringBack(scenes[at].kept);
+  }
+
+  /** A new scene starts as a copy of the one shown, to restyle, lay out again or replace. */
+  function addScene() {
+    if (busy) return;
+    keepScene();
+    scenes = [...scenes, { label: `Scene ${scenes.length + 1}`, kept: scenes[sceneAt].kept }];
+    sceneAt = scenes.length - 1;
+  }
+
+  function removeScene(at: number) {
+    if (scenes.length < 2 || busy) return;
+    const shown = at === sceneAt;
+    scenes = scenes.filter((_, k) => k !== at);
+    if (at < sceneAt || sceneAt === scenes.length) sceneAt--;
+    if (shown) void bringBack(scenes[sceneAt].kept);
+  }
+
+  /** Put the cursor in a field as it appears, with what it holds selected. */
+  const typeOver = (field: HTMLInputElement | HTMLTextAreaElement) => (field.focus(), field.select());
+
+  function renameScene(at: number, label: string) {
+    renaming = -1;
+    if (label.trim()) changeScene(at, { label: label.trim() });
+  }
+
+  /** A scene's choices as a saved file holds them, and read back; a file without them keeps the choices on screen. */
+  const savedLook = ({ colorMode, style, valuesText, numberEvery, diagram }: NonNullable<Kept["look"]>) =>
+    ({ color_by: colorMode, shape: style, values: valuesText, number_every: numberEvery ?? null, diagram });
+  function readLook(scene: Record<string, unknown> | undefined): Kept["look"] {
+    if (!scene || !((scene.color_by as string) in COLOR_NAMES) || !STYLES.includes(scene.shape as Style)) return undefined;
+    return {
+      colorMode: scene.color_by as ColorMode,
+      style: scene.shape as Style,
+      valuesText: typeof scene.values === "string" ? scene.values : "",
+      numberEvery: typeof scene.number_every === "number" ? scene.number_every : undefined,
+      diagram: scene.diagram === "circle_plot" || scene.diagram === "arc_plot" ? scene.diagram : "standard",
+    };
+  }
+
+  /** Open a saved file: one drawing, or the scenes of several. */
+  async function openScenes(data: Record<string, unknown>, label: string) {
+    const { scenes: rest, scene_at: at, ...first } = data;
+    const documents = [first, ...(Array.isArray(rest) ? rest : [])] as Record<string, unknown>[];
+    scenes = documents.map(({ scene, ...document }, k) => {
+      const saved = scene as Record<string, unknown> | undefined;
+      return { label: typeof saved?.name === "string" ? saved.name : `Scene ${k + 1}`, kept: { name: label, document, look: readLook(saved) } };
+    });
+    sceneAt = typeof at === "number" && scenes[at] ? at : 0;
+    await restore(scenes[sceneAt].kept!);
+  }
+
+  /** One scene saves as the drawing it is; several save as the first, with the rest beside it under `scenes`. */
   function saveDrawing() {
-    if (!model) return;
-    const body = JSON.stringify(toDocument(model, opened), null, 1);
+    if (!(model ?? edited)) return;
+    keepScene();
+    const [first, ...rest] = scenes.map(({ label, kept }) => ({ ...kept!.document, scene: { name: label, ...savedLook(kept!.look!) } }));
+    const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt } : scenes[0].kept!.document, null, 1);
     download(`${name || "untitled"}.rnadoc.json`, new Blob([body], { type: "application/json" }));
   }
 
@@ -815,6 +944,28 @@
   const innermostPaired = () => Math.max(...[...model!.selected].filter((i) => result!.pairMap[i] >= 0).map((i) => Math.min(i, result!.pairMap[i])));
   /** What Insert adds, as typed; empty for one nucleotide. */
   let piece = $state("");
+  /** A structure pasted under the + button, to join the drawing as another strand, and what it reads as. */
+  let extra = $state("");
+  const extraRead = $derived.by(() => {
+    if (!extra.trim() || !reader) return null;
+    try {
+      let piece: Parameters<typeof addStrand>[1];
+      try {
+        piece = reader.parseStructure(extra);
+      } catch {
+        piece = readPiece(extra.trim()); // letters alone: an unpaired strand
+      }
+      return { piece, note: `${piece.structure.length.toLocaleString()} nt${piece.sequence ? " · with sequence" : " · no sequence"}` };
+    } catch (err) {
+      return { piece: null, note: err instanceof Error ? err.message : String(err) };
+    }
+  });
+  function addStructure() {
+    const piece = extraRead?.piece;
+    if (!piece || busy) return;
+    reshape((molecule) => addStrand(molecule, piece));
+    [extra, popover] = ["", null];
+  }
   const insertPiece = () => reshape((molecule) => insertAfter(molecule, lastSelected(), piece.trim() ? readPiece(piece) : undefined));
   function deleteSelection() {
     const gone = [...model!.selected];
@@ -1026,13 +1177,10 @@
   }
 
   function startTour() {
-    const kept = { name, table, tableName, tableAt, gridSize, colorMode, style, valuesText, numberEvery, tool, diagram };
-    const saved = model ? (JSON.parse(JSON.stringify(toDocument(model, opened))) as Record<string, unknown>) : null;
+    const drawn = snapshot(), kept = { table, tableName, tableAt, gridSize, tool };
     afterTour = async () => {
-      if (saved) openDrawing(await checker, saved, kept.name);
-      ({ table, tableName, tableAt, gridSize, colorMode, style, valuesText, numberEvery, tool } = kept);
-      // A circle or arc plot is not saved as a drawing: lay it out again.
-      if (saved && kept.diagram !== "standard") setOption(diagram, kept.diagram, (next) => (diagram = next));
+      await restore(drawn);
+      ({ table, tableName, tableAt, gridSize, tool } = kept);
     };
     popover = null;
     showTour(0);
@@ -1100,6 +1248,23 @@
       {/if}
     </div>
     <button class="ghost" onclick={() => fileInput?.click()} title="Open a structure file (dot-bracket, FASTA, CT, BPSEQ), a table of structures (CSV, TSV, JSON, Parquet) or a saved drawing">Open</button>
+    <div class="anchor">
+      <button class="ghost" disabled={!model} aria-expanded={popover === "add"} onclick={() => (popover = "add")} aria-label="Add a structure" title="Add another structure to this drawing, beside the one already there">+<span class="word"> Add</span></button>
+      {#if popover === "add"}
+        <div class="pop sheet" role="dialog" aria-label="Add a structure">
+          <span class="label">Another structure for this drawing</span>
+          <textarea bind:value={extra} spellcheck="false" rows="4" aria-label="Structure to add" use:typeOver
+            title="A sequence, a dot-bracket structure, or both on two lines"
+            placeholder={"Paste a sequence, a structure, or both:\n\nGGGAAACCC\n(((...)))"}
+            onkeydown={(event) => event.key === "Enter" && (event.metaKey || event.ctrlKey) && addStructure()}></textarea>
+          <div class="row">
+            <button class="primary" disabled={busy || !extraRead?.piece} onclick={addStructure} title="Add it as a strand of its own, drawn beside the rest (⌘↵)">Add to drawing</button>
+            <button onclick={() => (extra = written({ structure, sequence, strandEnds }))} title="Fill in a copy of the structure already drawn">Copy of this one</button>
+            {#if extraRead}<span class="okline" class:bad={!extraRead.piece}>{extraRead.piece ? "✓" : "✕"} {extraRead.note}</span>{/if}
+          </div>
+        </div>
+      {/if}
+    </div>
     <input
       bind:this={fileInput}
       class="structure-file"
@@ -1156,9 +1321,12 @@
       onkeydown={(event) => event.key === "Enter" && retype()}
       onscroll={() => (structureField!.scrollLeft = sequenceField!.scrollLeft)}
     />
-    <span class="fold">
-      <button disabled={!foldable || folding} onclick={fold} title="Predict the structure of this sequence: ViennaRNA's minimum free energy fold. One strand only.">{folding ? "Folding…" : "Fold"}</button>
-      <label title="Fold again whenever the sequence changes"><input type="checkbox" bind:checked={refold} /> as I edit</label>
+    <span class="fold seg" role="group" aria-label="Structure shown">
+      {#if !model || structure.length < FOLD_LIMIT}
+        <button class:on={!showsMfe} aria-pressed={!showsMfe} onclick={showTarget} title="Show the structure as given">Target</button>
+        <button class:on={showsMfe} aria-pressed={showsMfe} disabled={!foldable || folding} onclick={showMfe}
+          title="Show the structure this sequence is predicted to fold into (ViennaRNA's minimum free energy fold), folded again whenever the sequence changes. One strand, under {FOLD_LIMIT} nt.">{folding ? "Folding…" : "MFE"}</button>
+      {/if}
     </span>
     <label for="typed-structure">Structure</label>
     <input
@@ -1499,6 +1667,25 @@
           {/each}
         </div>
       {/if}
+      {#if drawing && !viewer && tourAt < 0 && !gridSize}
+        <div class="scenes" role="group" aria-label="Scenes">
+          <span>
+          {#each scenes as scene, at}
+            {#if renaming === at}
+              <input type="text" aria-label="Scene name" title="Name this scene; Enter keeps it" value={scene.label} use:typeOver
+                onblur={(event) => renameScene(at, event.currentTarget.value)}
+                onkeydown={(event) => (event.key === "Enter" ? event.currentTarget.blur() : event.key === "Escape" && (renaming = -1))} />
+            {:else}
+              <button class:on={at === sceneAt} aria-pressed={at === sceneAt} title="Show this scene; double-click to rename it" onclick={() => showScene(at)} ondblclick={() => (renaming = at)}>{scene.label}</button>
+            {/if}
+          {/each}
+          </span>
+          {#if scenes.length > 1}
+            <button aria-label="Delete scene" title="Delete the scene shown" onclick={() => confirm(`Delete "${scenes[sceneAt].label}"? This cannot be undone.`) && removeScene(sceneAt)}>×</button>
+          {/if}
+          <button aria-label="Add scene" title="Add a scene: a copy of this drawing to restyle, lay out again or replace. Save keeps every scene in one file." onclick={addScene}>+</button>
+        </div>
+      {/if}
       <div class="zoom" role="group" aria-label="Zoom">
         <button onclick={() => zoomAt(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
         <button class="fit" onclick={fit} aria-label="Fit" title="Fit to window (F)">{Math.round(view.scale * 100)}%</button>
@@ -1626,6 +1813,7 @@
       <dl class="guide">
         {#each EDITS as [what, how]}<dt>{what}</dt><dd>{how}</dd>{/each}
       </dl>
+
     </section>
     {:else}
     <section class="layout">
@@ -1732,6 +1920,7 @@
   .strip .okline { grid-column: 2 / -1; margin: 0; text-align: left; }
   .strip .label { grid-column: 1; margin: 0; }
   .strip .fold { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .strip .seg { gap: 0; }
   .pager { grid-column: 2 / -1; }
   .pager { display: flex; align-items: center; gap: 6px; }
   .pager output { min-width: 9em; color: var(--muted); font-size: 12px; }
@@ -1873,7 +2062,7 @@
   .warncard .link { margin-top: 9px; font-size: 12px; color: var(--muted); }
   .box { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
 
-  .rail, .selbar, .chip, .zoom, .corner > .icon { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--float); }
+  .rail, .selbar, .chip, .zoom, .scenes, .corner > .icon { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--float); }
   .rail { position: absolute; left: 12px; top: 12px; display: grid; gap: 2px; padding: 3px; border-radius: 10px; }
   .rail button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border-color: transparent; background: none; color: var(--tool); }
   .rail button svg { width: 24px; height: 24px; }
@@ -1952,6 +2141,19 @@
   .verdict.ok { color: var(--green); }
   .verdict.warn { color: var(--amber); }
   .verdict.bad { color: var(--red); }
+  .scenes { display: flex; gap: 2px; padding: 3px; border-radius: 9px; }
+  /* The tabs scroll in the room the legend on the left and the zoom on the right leave. */
+  .scenes span { display: flex; gap: 2px; overflow-x: auto; max-width: max(7em, calc(50vw - 300px)); }
+  .scenes button { flex: none; }
+  /* A narrow window has no room beside the zoom: the tabs sit above it. */
+  @media (max-width: 700px) {
+    header .word { display: none; }
+    .scenes { position: absolute; right: 0; bottom: 38px; }
+    .scenes span { max-width: calc(50vw - 70px); }
+  }
+  .scenes button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .scenes button.on { background: var(--line); color: var(--ink); }
+  .scenes input { width: 9em; font-size: 12px; padding: 3px 6px; }
   .zoom { display: flex; border-radius: 8px; }
   .zoom button { border: 0; background: none; min-width: 30px; height: 30px; padding: 0 6px; color: var(--muted); }
   .zoom .fit { min-width: 50px; font-family: var(--mono); font-size: 12px; }

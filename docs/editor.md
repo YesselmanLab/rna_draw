@@ -4,7 +4,7 @@ A static web app (`web/`) that also runs as a desktop app (`electron/`).
 
 | | |
 |---|---|
-| **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. **Fold** predicts the structure of a sequence and its free energy, once or again after every change. Full undo and redo. |
+| **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. **MFE** shows the predicted fold of the sequence and its free energy in place of the target structure. Full undo and redo. |
 | **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change. |
 | **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone and pair styles; light and dark themes. |
 | **Export** | SVG and PNG figures. Drawings save as `.rnadoc.json` and reopen exactly as left. |
@@ -43,12 +43,26 @@ With the Edit tool, select a nucleotide and the bar beside it offers:
 
 Each is one undo step, and colors and marks stay with their nucleotides.
 
-## Fold a sequence
+## Scenes and more than one structure
 
-**Fold**, beside the Sequence line, predicts the structure of the sequence and shows its free energy
-in kcal/mol. It is ViennaRNA's minimum free energy fold, run in the browser. With **as I edit** ticked
-the structure is folded again whenever the sequence changes, so changing a letter shows what it does
-to the fold. Fold works on one strand; a fold is one undo step.
+The tabs under the drawing are **scenes**: several drawings kept in one file, shown one at a time.
+**+** adds a scene as a copy of the one shown, to color, lay out or replace on its own; double-click a
+tab to rename it, and **×** deletes the one shown. Save writes every scene to the one `.rnadoc.json`
+file; the Python package reads the first scene and keeps the rest when it saves. Undo steps back
+within a scene, not across a switch of scenes.
+
+To put another structure on the same drawing, press **+ Add** in the top bar, paste it (a sequence, a
+dot-bracket structure, or both on two lines) and press **Add to drawing**; **Copy of this one** fills
+in the structure already drawn. It joins as a strand of its own, drawn beside the rest, and moves and
+colors like any other part.
+
+## Target and predicted fold
+
+**Target | MFE**, beside the Sequence line, switches the drawing between the structure as given and
+the structure the sequence is predicted to fold into, with its free energy in kcal/mol. The prediction
+is ViennaRNA's minimum free energy fold, run in the browser. While MFE is shown the structure is folded
+again whenever the sequence changes, so changing a letter shows what it does to the fold. It works on
+one strand under 500 nt; each switch is one undo step.
 
 ## Helix width and pair symbols
 

@@ -10,8 +10,9 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Rotate", ["R"], "Drag a helix to turn it about its junction."],
     ["Edit", ["E"], "Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Add pair stacks a new pair on the selected one; Insert takes a typed piece such as GAAA or ((((....)))). Colors and marks follow their nucleotides."],
     ["Box", [], "Shift-drag on empty canvas selects what the box covers."],
+    ["+ Add", [], "In the top bar: paste another structure (a sequence, dot-bracket or both) and it joins the drawing as a strand of its own. “Copy of this one” fills in the structure already drawn."],
     ["Retype", [], "Type in the Sequence and Structure lines above the drawing; it follows as you type and keeps its colors."],
-    ["Fold", [], "Predict the structure of the sequence (ViennaRNA's minimum free energy fold) and show its free energy; “as I edit” folds again whenever the sequence changes. One strand only."],
+    ["Target, MFE", [], "MFE shows the structure the sequence is predicted to fold into (ViennaRNA's minimum free energy fold) with its free energy, and folds again whenever the sequence changes; Target puts back the structure as given. One strand, under 500 nt."],
   ]],
   ["Selection bar", [
     ["Color, Highlight", [], "Fill the selected nucleotides, or wrap them in a band of color."],
@@ -33,7 +34,8 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
   ["Files", [
     ["Open", [], "Dot-bracket, FASTA, CT or BPSEQ; a saved drawing; or drop any of them on the canvas."],
     ["Tables", [], "A CSV, TSV, JSON or Parquet file of structures opens as a list to page through, search, or show many at once."],
-    ["Save", ["⌘S"], "A .rnadoc.json file that opens again exactly as it was."],
+    ["Scenes", [], "The tabs under the drawing hold several drawings in one file. + adds a copy of the one shown to restyle, lay out again or replace; double-click a tab to rename it; × deletes the one shown."],
+    ["Save", ["⌘S"], "A .rnadoc.json file that opens again exactly as it was, with every scene."],
     ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],
     ["Undo, Redo", ["⌘Z", "⇧⌘Z"], "Every move, color and edit steps back."],

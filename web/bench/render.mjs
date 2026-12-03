@@ -592,20 +592,69 @@ async function folding(page) {
   await draw(page, "GGGGAAAACCCC\n............", "Style");
   const structure = () => page.locator("#typed-structure").inputValue();
   const foldedTo = (brackets) => page.waitForFunction((want) => document.querySelector("#typed-structure").value === want && !document.querySelector(".busy"), brackets, { timeout: 20000 }).then(() => true, () => false);
-  await click(page, "Fold");
+  const mfe = page.getByRole("button", { name: "MFE", exact: true });
+  const lit = () => mfe.getAttribute("aria-pressed");
+  await mfe.click();
   expect(await foldedTo("((((....))))"), `fold: the hairpin is predicted (${await structure()})`);
   expect(/^-\d+\.\d kcal\/mol$/.test(await page.locator("output.fold").textContent()), "fold: the free energy is shown");
   await page.keyboard.press("ControlOrMeta+z");
   expect(await foldedTo("............") && (await page.locator("output.fold").textContent()) === "", "fold: undo gives the structure back and drops the energy");
-  await page.getByLabel("as I edit").check();
+  expect((await lit()) === "false", "fold: after the undo the toggle reads Target");
+  await mfe.click();
+  expect(await foldedTo("((((....))))"), "fold: MFE shows the fold again");
   await page.locator("#typed-sequence").fill("GGGCAAAAGCCC");
-  expect(await foldedTo("((((....))))"), "fold: with refolding on, a changed sequence is folded again");
-  await page.getByLabel("as I edit").uncheck();
+  expect(await foldedTo("((((....))))") && (await lit()) === "true", "fold: while MFE is shown, a changed sequence is folded again");
+  await click(page, "Target");
+  expect(await foldedTo("............") && (await lit()) === "false", "fold: Target puts back the structure as given");
   await draw(page, "GGGAAACCC&GGGAAACCC\n(((...)))&(((...)))", "Style");
-  expect(await page.getByRole("button", { name: "Fold", exact: true }).isDisabled(), "fold: two strands cannot be folded");
+  expect(await mfe.isDisabled(), "fold: two strands cannot be folded");
+  await draw(page, `${"A".repeat(500)}\n${".".repeat(500)}`, "Style");
+  expect((await mfe.count()) === 0, "fold: not offered at 500 nt or more");
 }
 
 /** The <rna-draw> element (public/embed.js) shows a drawing as a figure in a frame, and follows its attributes. */
+/** Scenes hold several drawings in one file, each with its own look; a structure can be added to a drawing as a strand. */
+async function scenes(page) {
+  await draw(page, "GGGGAAAACCCC\n((((....))))");
+  const strip = page.getByRole("group", { name: "Scenes" });
+  const tabs = () => strip.locator("button[aria-pressed]").allTextContents();
+  const shown = () => strip.locator('button[aria-pressed="true"]').textContent();
+  const structure = () => page.locator("#typed-structure").inputValue();
+  const rings = () => page.getByRole("group", { name: "Shape" }).locator("button.on").textContent();
+  const settle = () => page.waitForFunction(() => !document.querySelector(".busy")).then(() => frames(page));
+  await click(page, "Add scene");
+  expect(String(await tabs()) === "Scene 1,Scene 2" && (await shown()) === "Scene 2", `scenes: a new scene is added and shown (${await tabs()})`);
+  await page.getByRole("group", { name: "Shape" }).getByRole("button", { name: "Rings" }).click();
+  await click(page, "Add a structure");
+  await page.getByLabel("Structure to add").fill("GGGAAACCC\n(((...)))");
+  await click(page, "Add to drawing");
+  await settle();
+  expect((await structure()) === "((((....))))+(((...)))", `scenes: a structure is added as a strand of its own (${await structure()})`);
+  await strip.getByRole("button", { name: "Scene 1" }).click();
+  await settle();
+  expect((await structure()) === "((((....))))" && (await rings()) !== "Rings", "scenes: the first scene keeps its own structure and shape");
+  await strip.getByRole("button", { name: "Scene 2" }).dblclick();
+  await page.getByLabel("Scene name").fill("Dimer");
+  await page.keyboard.press("Enter");
+  await settle();
+  expect((await shown()) === "Dimer" && (await structure()).includes("+") && (await rings()) === "Rings", `scenes: the second scene comes back as it was left, renamed (${await tabs()})`);
+  const [download] = await Promise.all([page.waitForEvent("download"), click(page, "Save")]);
+  const file = JSON.parse(await readFile(await download.path(), "utf8"));
+  expect(file.scenes?.length === 1 && file.scenes[0].scene.name === "Dimer" && file.source.structure.ss === "((((....))))" && file.scene_at === 1, "scenes: one file holds every scene");
+  page.once("dialog", (dialog) => dialog.accept());
+  await click(page, "Delete scene");
+  await settle();
+  expect(String(await tabs()) === "Scene 1" && (await structure()) === "((((....))))", "scenes: deleting the shown scene shows the one left");
+  await page.locator("input.structure-file").setInputFiles({ name: "two.rnadoc.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Scenes"] button[aria-pressed]').length === 2);
+  await settle();
+  expect((await shown()) === "Dimer" && (await structure()).includes("+") && (await rings()) === "Rings", "scenes: the file opens on the scene it was saved on, with its look");
+  page.once("dialog", (dialog) => dialog.accept());
+  await click(page, "Delete scene");
+  await settle();
+  await page.getByRole("group", { name: "Shape" }).getByRole("button", { name: "Disks" }).click();
+}
+
 /** Each tool brings its own side panel, and every control on screen says what it does on hover. */
 async function panels(page) {
   await draw(page, STRUCTURES[0].text);
@@ -1081,6 +1130,7 @@ for (const run of [
     await folding(page);
     await embedding(page);
     await panels(page);
+    await scenes(page);
     await reshaping(page);
     await paging(page);
   }

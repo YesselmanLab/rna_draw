@@ -142,6 +142,20 @@ void test_strand_breaks() {
   const LayoutResult exterior = layout_strands("((((....))))((((....))))", {11});
   expect_true(exterior.coords.x.size() == 24 && exterior.engine_name == "production",
               "strands: a break in the exterior loop changes nothing");
+
+  // A tail before a break is drawn at helix spacing, not spread across the gap to the next strand.
+  const std::string wide = "(((((((..((((........)))).((((.........)))).....(((((.......))))))))))))....(((...)))";
+  const auto spacing = [](const LayoutResult& drawn, int i) {
+    return std::hypot(drawn.coords.x[i + 1] - drawn.coords.x[i], drawn.coords.y[i + 1] - drawn.coords.y[i]);
+  };
+  const LayoutResult joined = layout_guaranteed(wide);
+  const LayoutResult broken = layout_strands(wide, {75});
+  expect_true(spacing(joined, 73) > 1.5 * spacing(joined, 0),
+              "strands: the joined linker is spread across the gap (else this test shows nothing)");
+  expect_true(std::abs(spacing(broken, 71) - spacing(broken, 0)) < 1e-6 &&
+                  std::abs(spacing(broken, 74) - spacing(broken, 0)) < 1e-6,
+              "strands: a tail before an exterior break keeps a helix's spacing");
+  expect_true(!broken.flagged && broken.num_overlaps == 0, "strands: the packed tail is clean");
 }
 
 void test_tier_selection() {

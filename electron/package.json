@@ -25,7 +25,8 @@
     "extraResources": [{ "from": "../web/dist", "to": "web" }],
     "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "category": "public.app-category.education" },
     "linux": { "target": ["AppImage", "deb", "rpm"], "category": "Science" },
-    "win": { "target": ["nsis"] }
+    "win": { "target": ["nsis"] },
+    "nsis": { "artifactName": "rna_draw-${version}-setup.${ext}" }
   },
   "overrides": { "tar": "^8.1.1", "minimatch@>=7 <11.0.10": "^11.0.10" }
 }

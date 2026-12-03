@@ -11,7 +11,7 @@ picture.
 | You want to | Use | Needs |
 |---|---|---|
 | Draw or edit a structure now | [The editor](https://yesselmanlab.github.io/rna_draw/) in a browser | Nothing installed |
-| See what a sequence folds into | **Fold** in [the editor](editor.md) | Nothing installed |
+| See what a sequence folds into | **MFE** in [the editor](editor.md) | Nothing installed |
 | Make figures in a script or notebook | [`rd.figure` and `rd.grid`](python.md) | `pip install` |
 | Look through hundreds of designs | A CSV or Parquet [table in the editor](editor.md) | Nothing installed |
 | Draw structures from your own JavaScript | The [`rna-draw` npm package](javascript.md) | `npm install` |
