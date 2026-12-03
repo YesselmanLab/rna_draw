@@ -29,6 +29,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -678,6 +679,32 @@ struct FigureArgs {
   int number_start = 1;
 };
 
+/**
+ * Pseudoknot pairs the layout could not route around the drawing are still
+ * pairs of the structure: they join `crossing_pairs`, drawn straight, as the
+ * editor shows them.
+ */
+void add_left_out_pairs(rna_layout::LayoutResult& layout, const std::string& structure) {
+  if (layout.engine_name != "pseudoknot") {
+    return;
+  }
+  std::set<int> drawn;
+  for (const auto& [i, j] : layout.crossing_pairs) {
+    drawn.insert({i, j});
+  }
+  for (const rna_layout::RoutedLine& line : layout.crossing_lines) {
+    drawn.insert({line.i, line.j});
+  }
+  const std::vector<int> pair_map = rna_layout::bracket_pair_map(structure);
+  for (int i = 0; i < static_cast<int>(pair_map.size()); ++i) {
+    const int j = pair_map[static_cast<std::size_t>(i)];
+    if (j > i && layout.pair_map[static_cast<std::size_t>(i)] != j && drawn.count(i) == 0 &&
+        drawn.count(j) == 0) {
+      layout.crossing_pairs.emplace_back(i, j);
+    }
+  }
+}
+
 /// Lay out and draw one figure: `(svg, flagged, engine_name, num_overlaps)`.
 py::tuple render_figure_binding(const FigureArgs& args, const LayoutOptionNames& names) {
   namespace render = rna_layout::render;
@@ -704,6 +731,7 @@ py::tuple render_figure_binding(const FigureArgs& args, const LayoutOptionNames&
   {
     py::gil_scoped_release release_gil;
     layout = rna_layout::layout_strands(strands.structure, strands.strand_ends, layout_options);
+    add_left_out_pairs(layout, strands.structure);
     svg = render::render_svg(layout, strands.sequence, figure);
   }
   return py::make_tuple(svg, layout.flagged, layout.engine_name, layout.num_overlaps);

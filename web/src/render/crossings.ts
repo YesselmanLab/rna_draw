@@ -1,0 +1,100 @@
+/** Pseudoknot pairs as drawn: stacked pairs bundled the way Rfam marks a pseudoknot. Mirrors `crossing_marks` in render_svg.cpp. */
+import type { RoutedLine } from "../engine/core";
+import type { Segment } from "../model/numbers";
+
+export type Point = readonly [number, number];
+
+/** Solid lines beside the runs of a stack, and the dashed lines between: one per stack or lone pair. */
+export interface CrossingMarks {
+  runs: Point[][];
+  links: Point[][];
+}
+
+/** How far beside its nucleotides the line along a run sits, in radii. */
+const RUN_LINE_RADII = 1.5;
+
+interface Link {
+  five: number;
+  three: number;
+  /** From `five` to `three`. */
+  path: Point[];
+}
+
+interface Chain {
+  x: Float64Array;
+  y: Float64Array;
+  nodeR: number;
+}
+
+const unit = (from: Point, to: Point): Point => {
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  return length < 1e-9 ? [0, 0] : [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
+};
+
+/** Normal of the backbone at nucleotide `i` (its neighbours give the tangent). */
+function backboneNormal({ x, y }: Chain, i: number): Point {
+  const before = Math.max(i - 1, 0), after = Math.min(i + 1, x.length - 1);
+  const [tx, ty] = unit([x[before], y[before]], [x[after], y[after]]);
+  return [-ty, tx];
+}
+
+/** The line beside nucleotides `first..last`, on the side `toward` points to from `anchor`, covering its end nucleotides whole. */
+function runLine(chain: Chain, first: number, last: number, anchor: number, toward: Point): Point[] {
+  const { x, y, nodeR } = chain;
+  const [ax, ay] = backboneNormal(chain, anchor);
+  const offset = (ax * toward[0] + ay * toward[1] < 0 ? -1 : 1) * nodeR * RUN_LINE_RADII;
+  const beside = (i: number, along: number): Point => {
+    const [nx, ny] = backboneNormal(chain, i);
+    return [x[i] + nx * offset + ny * along, y[i] + ny * offset - nx * along];
+  };
+  const line = [beside(first, -nodeR)];
+  for (let i = first; i <= last; i++) line.push(beside(i, 0));
+  line.push(beside(last, nodeR));
+  return line;
+}
+
+/** The pair of the stack `links[start, end)` whose path joins the runs: the routed one nearest the middle (it goes around the drawing), else the middle pair. */
+function joiningLink(links: Link[], start: number, end: number): Link {
+  const middle = start + ((end - start) >> 1);
+  let best = middle, bestGap = Infinity;
+  for (let k = start; k < end; k++) {
+    if (links[k].path.length > 2 && Math.abs(k - middle) < bestGap) [best, bestGap] = [k, Math.abs(k - middle)];
+  }
+  return links[best];
+}
+
+/** The marks for a drawing's pseudoknot pairs; `lines` hold flat points in the drawing's coordinates. */
+export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, number])[], lines: readonly RoutedLine[]): CrossingMarks {
+  const { x, y, nodeR } = chain;
+  const links: Link[] = [];
+  const add = (i: number, j: number, path: Point[]) => links.push(i < j ? { five: i, three: j, path } : { five: j, three: i, path: path.reverse() });
+  for (const [i, j] of pairs) add(i, j, [[x[i], y[i]], [x[j], y[j]]]);
+  for (const line of lines) {
+    const path: Point[] = [];
+    for (let k = 0; k + 1 < line.points.length; k += 2) path.push([line.points[k], line.points[k + 1]]);
+    if (path.length >= 2) add(line.i, line.j, path);
+  }
+  links.sort((a, b) => a.five - b.five);
+  const marks: CrossingMarks = { runs: [], links: [] };
+  for (let start = 0, end = 1; start < links.length; start = end, end++) {
+    while (end < links.length && links[end].five === links[end - 1].five + 1 && links[end].three + 1 === links[end - 1].three) end++;
+    const middle = joiningLink(links, start, end);
+    const path = middle.path.slice();
+    if (end - start > 1) {
+      const leaves = unit(path[0], path[1]), arrives = unit(path[path.length - 1], path[path.length - 2]);
+      marks.runs.push(runLine(chain, links[start].five, links[end - 1].five, middle.five, leaves));
+      marks.runs.push(runLine(chain, links[end - 1].three, links[start].three, middle.three, arrives));
+      // The joining line starts and stops at the run lines, not under the nucleotides.
+      const inset = nodeR * RUN_LINE_RADII, last = path.length - 1;
+      path[0] = [path[0][0] + leaves[0] * inset, path[0][1] + leaves[1] * inset];
+      path[last] = [path[last][0] + arrives[0] * inset, path[last][1] + arrives[1] * inset];
+    }
+    marks.links.push(path);
+  }
+  return marks;
+}
+
+/** Every straight piece of the marks, for labels to keep off. */
+export function segmentsOf(marks: CrossingMarks): Segment[] {
+  return [...marks.runs, ...marks.links].flatMap((line) => line.slice(1).map((to, k): Segment => [line[k][0], line[k][1], to[0], to[1]]));
+}

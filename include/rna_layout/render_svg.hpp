@@ -62,12 +62,17 @@ struct NumberLabel {
   double y = 0.0;
 };
 
+/// A straight mark of the drawing, from one end to the other.
+using Line = std::pair<Vec2, Vec2>;
+
 /// Which positions `number_labels` numbers.
 struct Numbering {
   int interval = 10;  ///< Positions between labels; values below 1 count as 1.
   int start = 1;      ///< The number of the first nucleotide.
   /// Other labels already beside the drawing (5' and 3'), which a number stays off.
   std::vector<Vec2> avoid;
+  /// Lines of the drawing a number stays off: the pseudoknot marks.
+  std::vector<Line> lines;
 };
 
 /**

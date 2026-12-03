@@ -100,3 +100,9 @@ def test_grid_scales_down_to_the_width_and_refuses_mismatched_lists():
         rd.grid(["(...)", "(...)"], names=["only one"])
     with pytest.raises(ValueError, match="columns"):
         rd.grid(["(...)"], columns=0)
+
+
+def test_a_pseudoknot_stack_is_drawn_as_one_mark():
+    svg = rd.figure("((((..[[[[..))))..]]]]").svg
+    assert svg.count("stroke-dasharray") == 1  # one joining line for the four pairs
+    assert rd.figure("((((..[..))))..]").svg.count("stroke-dasharray") == 1

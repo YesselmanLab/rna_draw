@@ -6,6 +6,7 @@ import { createEngine, DIAGRAMS, EXTERIORS, type Diagram, type Engine, type Exte
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
 import examples from "../examples.json";
 import { COLOR_MODES, colorize, type Coloring } from "./color";
+import { crossingMarks } from "./crossings";
 import { bounds, fitView, hitTest, numberingInterval, paint, STYLES, toDrawing, toEngine, type Drawing, type Look, type Style, type Theme, type View } from "./paint";
 
 const WIDTH = 900;
@@ -109,6 +110,7 @@ class Recorder {
     this.texts.push({ text, x, y, style: this.fillStyle, font: this.font });
   }
   closePath() {}
+  quadraticCurveTo() {}
   setLineDash(dash: number[]) {
     this.seen(...dash);
     this.dash = dash;
@@ -199,11 +201,14 @@ function paintAndCheck(d: Drawing, v: View, look: Look, theme: Theme, hover = -1
     expect(rec.strokes.some((p) => p.path.moves.length === pairs && p.path.lines.length === pairs && p.dash.length === 0)).toBe(true);
   }
 
-  // Pseudoknot pairs are dashed.
+  // Pseudoknot pairs: one dashed line per stack or lone pair, never more lines than pairs.
   const dashed = rec.strokes.filter((p) => p.dash.length > 0);
   if (d.crossingPairs.length || d.routedLines.length) {
+    const marks = crossingMarks(d, d.crossingPairs, d.routedLines);
     expect(dashed.length).toBe(1);
-    expect(dashed[0].path.moves.length).toBe(d.crossingPairs.length + d.routedLines.length);
+    expect(dashed[0].path.moves.length).toBe(marks.links.length);
+    expect(marks.links.length).toBeLessThanOrEqual(d.crossingPairs.length + d.routedLines.length);
+    expect(marks.runs.length % 2).toBe(0);
   } else expect(dashed).toEqual([]);
 
   // Text: letters, numbers, ends — only when there is room (level of detail 2).

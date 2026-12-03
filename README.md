@@ -2,11 +2,13 @@
 
 <p align="center">
   Draw, edit and compare nucleic acid secondary structures.<br>
-  One C++ layout engine behind an interactive editor, a Python library and a command line.
+  One C++ layout engine behind an interactive editor, a Python library for notebooks and a command line.
 </p>
 
 <p align="center">
   <a href="https://yesselmanlab.github.io/rna_draw/"><b>Open the editor in your browser</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://colab.research.google.com/github/YesselmanLab/rna_draw/blob/main/examples/rna_draw_demo.ipynb"><b>Try the Python library in Google Colab</b></a>
 </p>
 
 <p align="center">
@@ -27,8 +29,10 @@
   WebAssembly for the editor, so the editor, the library and the command line draw the same picture.
 - **Fast.** A typical structure is laid out in milliseconds, and the editor runs entirely in the
   browser with no server.
-- **Made for data.** Color by base, pairing, structural element, position or per-nucleotide values
-  such as DMS and SHAPE reactivity.
+- **Made for data.** Color by base, pairing, structural element, position, strand or per-nucleotide
+  values such as DMS and SHAPE reactivity.
+- **At home in a notebook.** One call draws a figure, another a grid of many structures, and a third
+  opens the editor inside the notebook.
 
 ## The editor
 
@@ -36,9 +40,9 @@ A static web app (`web/`) that also runs as a desktop app (`electron/`).
 
 | | |
 |---|---|
-| **Edit** | Type a sequence or dot-bracket structure and the drawing follows. Add or remove pairs and nucleotides on the canvas. Full undo and redo. |
+| **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. Full undo and redo. |
 | **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change. |
-| **Style** | Disks, rings, letters or a trace; six colorings; numbering, backbone and pair styles; light and dark themes. |
+| **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone and pair styles; light and dark themes. |
 | **Export** | SVG and PNG figures. Drawings save as `.rnadoc.json` and reopen exactly as left. |
 
 ### Tables of structures
@@ -65,7 +69,16 @@ may be a list of rows or any orientation written by `pandas.DataFrame.to_json`.
 ### Run it
 
 The editor is published at <https://yesselmanlab.github.io/rna_draw/>. Nothing is uploaded: files
-are read and drawn in the browser. To run it locally:
+are read and drawn in the browser.
+
+A link can open a drawing. The editor reads `structure`, `sequence`, `name` and `theme` (`light` or
+`dark`) after the `#` of its address, a part of a link that browsers do not send to the server:
+
+```text
+https://yesselmanlab.github.io/rna_draw/#structure=((((....))))&sequence=GGCAGAAAUGCC&theme=light
+```
+
+To run it locally:
 
 ```shell
 cd web
@@ -84,22 +97,35 @@ npm start
 
 ## Python library and command line
 
-Install from GitHub. The engine is compiled during installation, so a C++17 compiler and CMake are
-required.
+### Install
 
-```shell
-python -m pip install git+https://github.com/YesselmanLab/rna_draw.git
-```
-
-On Linux (and so in Google Colab) a prebuilt wheel installs in seconds, with no compiler:
+On Linux, which includes Google Colab, a prebuilt wheel installs in seconds with no compiler. Wheels
+are built for Python 3.10 to 3.13 on every change to `main`.
 
 ```shell
 python -m pip install rna_draw --find-links https://github.com/YesselmanLab/rna_draw/releases/expanded_assets/wheels
 ```
 
+Elsewhere, install from source. The engine is compiled during installation, which takes under a
+minute and needs a C++17 compiler; CMake is fetched automatically.
+
+```shell
+python -m pip install git+https://github.com/YesselmanLab/rna_draw.git
+```
+
 ### In a notebook
 
-[Open the demo notebook in Google Colab](https://colab.research.google.com/github/YesselmanLab/rna_draw/blob/main/examples/rna_draw_demo.ipynb): figures, colors, data, strands, grids and the editor, with nothing to install on your computer.
+The [demo notebook](examples/rna_draw_demo.ipynb) walks through everything below.
+[Open it in Google Colab](https://colab.research.google.com/github/YesselmanLab/rna_draw/blob/main/examples/rna_draw_demo.ipynb)
+to try it with nothing installed on your computer.
+
+| Function | What it does |
+|---|---|
+| `rd.figure` | Draws one structure as an SVG figure. |
+| `rd.grid` | Draws many structures in one figure, at one scale. |
+| `rd.editor` | Opens a structure in the interactive editor, inside the notebook. |
+
+#### One figure
 
 `rna_draw.figure` lays out a structure and draws it as SVG in C++. A Jupyter cell that ends in a
 figure shows it inline.
@@ -117,7 +143,7 @@ rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
 | `data` | One value per nucleotide, for example reactivity. `None` marks a missing value. |
 | `numbers` | `False` for no position numbers, or the interval between them. |
 | `dark`, `background` | Colors for a dark page, and a fill behind the drawing. |
-| `exterior`, `diagram`, `orientation` | Layout options, as in the table below. |
+| `exterior`, `diagram`, `orientation` | Layout options, as in the options table below. |
 
 ```python
 drawn = rd.figure(structure, sequence, data=reactivity, style="rings")
@@ -125,33 +151,65 @@ drawn.flagged             # False: the layout passed the overlap check
 drawn.save("figure.svg")
 ```
 
+Nucleotides that overlap are drawn with a red halo, so a flagged figure shows where to look.
+
+#### Several strands
+
 A `+` or `&` separates strands. Each strand gets its own 5′ and 3′ labels, the backbone stops at the
-break, and `color="strand"` colors each strand. The editor reads the same notation in its Sequence
-and Structure fields, with a Strand color mode.
+break, and `color="strand"` colors each strand. A blunt duplex end is drawn as an ordinary pair. The
+editor reads the same notation in its Sequence and Structure fields.
 
 ```python
 rd.figure("((((((....+....))))))", "GGCAGCAAAA+AAAAGCUGCC", color="strand")
+rd.figure("((((((+))))))", "GGCAGC+GCUGCC", color="strand")
 ```
 
-`rna_draw.grid` draws several structures in one figure, all at one scale, with a name under each.
+#### A grid of structures
+
+`rna_draw.grid` draws several structures in one figure. Every tile is at the same scale, so sizes
+compare, and a name sits under each. It takes the arguments of `figure` for all tiles, or figures
+already drawn when tiles need different options. A grid wider than `width` (960 pixels by default)
+is scaled down to fit.
 
 ```python
 rd.grid(structures, sequences, names=names, columns=4, color="element")
 ```
 
-`rna_draw.editor` opens a structure in the interactive editor, inside the notebook. It runs in
-the browser from the published page, so it needs an internet connection; `url=` points it at a local
-copy instead. It opens in light colors to match the page; `dark=True` opens it dark, and the button at
-its top right switches.
+![Eight structures drawn in a grid and colored by structural element](docs/images/notebook-grid.png)
+
+#### The editor in a notebook
+
+`rna_draw.editor` opens a structure in the interactive editor, inside the notebook: move and rotate
+helices, change pairs, recolor, and export SVG or PNG. It opens in light colors to match the page;
+`dark=True` opens it dark, and the button at its top right switches between the two.
 
 ```python
-rd.editor("(((((....)))))", "GGGACUUCGGUCCC")
+rd.editor("(((((....)))))", "GGGACUUCGGUCCC", name="hairpin")
+rd.editor("(((((....)))))", "GGGACUUCGGUCCC", dark=True)
 ```
+
+The editor runs in the browser from the published page, so it needs an internet connection; `url=`
+points it at a local copy instead. Changes made in the editor stay in the editor: save or export
+from its toolbar.
 
 ### PNG figures from the command line
 
 The original renderer draws PNG files with matplotlib. Each call has the same form on the command
 line and in Python.
+
+```shell
+rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -render_type res_type -out hairpin
+```
+
+```python
+import rna_draw as rd
+
+rd.rna_draw(ss="(((((....)))))", seq="GGGACUUCGGUCCC", render_type="res_type", out="hairpin")
+```
+
+| `render_type="res_type"` | `render_type="paired"` | `data_str=...` |
+|:---:|:---:|:---:|
+| ![tRNA colored by base](docs/images/python-base.png) | ![tRNA colored by pairing](docs/images/python-paired.png) | ![tRNA colored by reactivity](docs/images/python-data.png) |
 
 ### Options
 
@@ -188,7 +246,8 @@ overlap checker is used:
 
 1. an RNApuzzler-style layout with loop-inflation repair,
 2. a constructive layout that is free of overlaps by construction,
-3. a pseudoknot layout that draws crossing pairs over a nested drawing,
+3. a pseudoknot layout that draws crossing pairs over a nested drawing (a stack of them as one mark:
+   a line beside each run of residues and one dashed line joining the two),
 4. a circle, which always succeeds and is always flagged.
 
 [docs/layout_algorithm.md](docs/layout_algorithm.md) describes each stage and the measurements behind
@@ -209,14 +268,17 @@ npm run build && npm run test:render    # the built app in headless Chromium
 cd ../electron && npm test              # desktop app smoke test
 ```
 
-Continuous integration runs all of the above on Linux for every push.
+Continuous integration runs all of the above on Linux for every push. On `main` it also publishes
+the editor to GitHub Pages and uploads the Linux wheels to the
+[`wheels` release](https://github.com/YesselmanLab/rna_draw/releases/tag/wheels).
 
 ### Repository layout
 
 | Path | Contents |
 |---|---|
 | `include/rna_layout/`, `src/layout_core/` | C++ layout engine, overlap checker, Python and WebAssembly bindings, unit tests |
-| `rna_draw/` | Python package: rendering, coloring, reactivity readers, command line |
+| `rna_draw/` | Python package: figures, grids and the notebook editor, the matplotlib renderer, reactivity readers, command line |
+| `examples/` | Demo notebook |
 | `web/` | Editor (Svelte 5, TypeScript, Vite) |
 | `electron/` | Desktop shell around the built editor |
 | `tests/`, `benchmarks/` | Python tests and the layout quality and speed benchmarks |

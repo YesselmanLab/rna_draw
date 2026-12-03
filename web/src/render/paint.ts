@@ -1,7 +1,8 @@
 /** Canvas2D drawing of one laid-out structure, with level of detail by on-screen node radius. */
 import { DEFAULT_VIEW, type Highlight, type View as ViewSettings } from "../model/annotations";
 import type { DrawnPair } from "../model/model";
-import { numberLabels, type NumberLabel } from "../model/numbers";
+import { clearestSpot, numberLabels, type NumberLabel } from "../model/numbers";
+import { crossingMarks, segmentsOf, type CrossingMarks, type Point } from "./crossings";
 import { PAIR_SYMBOLS, type Marker, type PairSymbol } from "../model/pairs";
 import type { LayoutResult, RoutedLine } from "../engine/core";
 import type { Coloring } from "./color";
@@ -149,12 +150,35 @@ export function fitView(d: Drawing, width: number, height: number, margin = 48):
   };
 }
 
-/** 5′ and 3′ beside the ends of every strand, pointing away from the strand, in layout coordinates. */
-function endLabels(d: Drawing): { x: number; y: number; text: string }[] {
-  const n = d.x.length, labels: { x: number; y: number; text: string; i: number }[] = [];
+interface Beside {
+  key: unknown[];
+  marks: CrossingMarks;
+  ends: { x: number; y: number; text: string }[];
+  numbers: NumberLabel[];
+}
+
+const besides = new WeakMap<Float64Array, Beside>();
+
+/**
+ * What sits beside the nucleotides, in layout coordinates: the pseudoknot
+ * marks, then 5′ and 3′ at the ends of every strand, then the position
+ * numbers, each label clear of what was placed before it. Placed once per
+ * geometry (`y` is new whenever it changes) and set of strands, pairs and numbering.
+ */
+function besideOf(d: Drawing): Beside {
+  const n = d.x.length, R = d.nodeR;
+  const every = d.numberEvery || numberingInterval(n), start = d.numberStart ?? 1;
+  const key = [d.strandEnds, d.crossingPairs, d.routedLines, every, start];
+  let placed = besides.get(d.y);
+  if (placed && placed.key.every((value, k) => value === key[k])) return placed;
+  const marks = crossingMarks(d, d.crossingPairs, d.routedLines);
+  const lines = segmentsOf(marks);
+  const ends: Beside["ends"] = [];
+  // An end label points away from its strand unless a nucleotide, a line or another end label is in the way.
+  const field = { x: d.x, y: d.y, nodeR: R, labels: ends, lines, reach: R * 5, enough: R * 2 };
   const end = (i: number, toward: number, text: string) => {
-    const dx = d.x[i] - d.x[toward], dy = d.y[i] - d.y[toward], reach = (d.nodeR * 2.3) / (Math.hypot(dx, dy) || 1);
-    labels.push({ x: d.x[i] + dx * reach, y: d.y[i] + dy * reach, text, i });
+    const dx = d.x[i] - d.x[toward], dy = d.y[i] - d.y[toward], length = Math.hypot(dx, dy) || 1;
+    ends.push({ ...clearestSpot(field, i, R * 2.3, dx / length, dy / length), text });
   };
   const breaks = d.strandEnds ?? [];
   // A strand of one nucleotide has no direction to label.
@@ -162,36 +186,25 @@ function endLabels(d: Drawing): { x: number; y: number; text: string }[] {
     const first = before + 1, last = breaks[k] ?? n - 1;
     if (last > first) end(first, first + 1, "5′"), end(last, last - 1, "3′");
   });
-  // Around a loop the two ends at a break point across each other, each label over the other strand's end: such a pair trades places.
-  const gap = (label: { x: number; y: number }, i: number) => Math.hypot(label.x - d.x[i], label.y - d.y[i]);
-  for (let k = 0; k + 1 < labels.length; k++) {
-    const three = labels[k], five = labels[k + 1];
-    if (five.i === three.i + 1 && gap(three, five.i) < gap(three, three.i) && gap(five, three.i) < gap(five, five.i)) {
-      [three.x, three.y, five.x, five.y] = [five.x, five.y, three.x, three.y];
-    }
-    // In a small loop both can land on one spot: they move apart, side by side like their ends.
-    const apart = d.nodeR * 2.6;
-    if (five.i === three.i + 1 && Math.hypot(three.x - five.x, three.y - five.y) < apart) {
-      const dx = d.x[five.i] - d.x[three.i], dy = d.y[five.i] - d.y[three.i], half = apart / 2 / (Math.hypot(dx, dy) || 1);
-      const mx = (three.x + five.x) / 2, my = (three.y + five.y) / 2;
-      [three.x, three.y, five.x, five.y] = [mx - dx * half, my - dy * half, mx + dx * half, my + dy * half];
-    }
-  }
-  return labels;
+  // The ends carry 5′ and 3′, so only the interval is numbered.
+  const numbers = numberLabels(d.x, d.y, R, every, start, ends, lines).filter((label) => (label.index + start) % every === 0);
+  besides.set(d.y, (placed = { key, marks, ends, numbers }));
+  return placed;
 }
 
-const numbered = new WeakMap<Float64Array, { strandEnds: Drawing["strandEnds"]; labels: NumberLabel[] }>();
-
-/** Position numbers for a drawing, placed once per geometry (`y` is new whenever it changes) and set of strands. */
-function numbersOf(d: Drawing): NumberLabel[] {
-  let placed = numbered.get(d.y);
-  if (!placed || placed.strandEnds !== d.strandEnds) {
-    const every = d.numberEvery || numberingInterval(d.x.length), start = d.numberStart ?? 1;
-    // The ends carry 5′ and 3′, so only the interval is numbered, clear of those.
-    const labels = numberLabels(d.x, d.y, d.nodeR, every, start, endLabels(d)).filter((label) => (label.index + start) % every === 0);
-    numbered.set(d.y, (placed = { strandEnds: d.strandEnds, labels }));
+/** Add `line` to the path, its corners rounded by up to `radius`; points map to the screen through `at`. */
+function roundedLine(c: CanvasRenderingContext2D, line: readonly Point[], radius: number, at: (p: Point) => Point) {
+  const points = line.map(at);
+  c.moveTo(...(points[0] as [number, number]));
+  for (let k = 1; k + 1 < points.length; k++) {
+    const [px, py] = points[k - 1], [x, y] = points[k], [nx, ny] = points[k + 1];
+    const before = Math.hypot(x - px, y - py), after = Math.hypot(nx - x, ny - y);
+    const cut = Math.min(radius, before / 2, after / 2);
+    if (cut < 1e-9) continue;
+    c.lineTo(x + ((px - x) / before) * cut, y + ((py - y) / before) * cut);
+    c.quadraticCurveTo(x, y, x + ((nx - x) / after) * cut, y + ((ny - y) / after) * cut);
   }
-  return placed.labels;
+  c.lineTo(...(points[points.length - 1] as [number, number]));
 }
 
 /** One marker of a pair symbol, centered on `(x, y)`; the triangle points along `(ux, uy)`. */
@@ -341,23 +354,19 @@ export function paint(
     }
   }
 
-  // Pseudoknot pairs: dashed connectors and routed lines.
+  // Pseudoknot pairs: a solid line beside each run of a stack, one dashed line joining the two.
   if (set.show_pairs && (d.crossingPairs.length || d.routedLines.length)) {
+    const marks = besideOf(d).marks;
+    const at = ([px, py]: Point): Point => [px * s + v.ox, py * s + v.oy];
     c.save();
-    c.setLineDash([5 * Math.max(s, 0.4), 4 * Math.max(s, 0.4)]);
     c.lineWidth = Math.max(0.8, 2 * s);
     c.strokeStyle = theme.dark ? "#8fa7b8" : "#5f7f99";
     c.beginPath();
-    for (const [i, j] of d.crossingPairs) {
-      c.moveTo(X(i), Y(i));
-      c.lineTo(X(j), Y(j));
-    }
-    for (const line of d.routedLines) {
-      for (let k = 0; k < line.points.length; k += 2) {
-        const px = line.points[k] * s + v.ox, py = line.points[k + 1] * s + v.oy;
-        k ? c.lineTo(px, py) : c.moveTo(px, py);
-      }
-    }
+    for (const line of marks.runs) roundedLine(c, line, R, at);
+    c.stroke();
+    c.setLineDash([5 * Math.max(s, 0.4), 4 * Math.max(s, 0.4)]);
+    c.beginPath();
+    for (const line of marks.links) roundedLine(c, line, R, at);
     c.stroke();
     c.restore();
   }
@@ -505,14 +514,14 @@ export function paint(
     // Position numbers, each beside its nucleotide on the side with the most room.
     c.fillStyle = theme.faint;
     c.font = `${Math.max(9, R * 0.95).toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-    for (const label of d.numberEvery === 0 ? [] : numbersOf(d)) {
+    for (const label of d.numberEvery === 0 ? [] : besideOf(d).numbers) {
       if (visible(label.index)) c.fillText(label.text, label.x * s + v.ox, label.y * s + v.oy);
     }
     // 5′ / 3′ ends.
     if (n > 1) {
       c.fillStyle = theme.ink;
       c.font = `600 ${Math.max(10, R * 1.05).toFixed(1)}px ui-sans-serif, system-ui, sans-serif`;
-      for (const label of endLabels(d)) c.fillText(label.text, label.x * s + v.ox, label.y * s + v.oy);
+      for (const label of besideOf(d).ends) c.fillText(label.text, label.x * s + v.ox, label.y * s + v.oy);
     }
   }
 

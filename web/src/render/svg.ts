@@ -34,6 +34,9 @@ class SvgContext {
   lineTo(x: number, y: number) {
     this.path += `L${num(x)} ${num(y)}`;
   }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number) {
+    this.path += `Q${num(cx)} ${num(cy)} ${num(x)} ${num(y)}`;
+  }
   closePath() {
     this.path += "Z";
   }

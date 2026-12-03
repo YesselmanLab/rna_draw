@@ -388,23 +388,176 @@ void draw_pair_arches(Svg& svg, const Scene& scene) {
   svg.stroke(arches, themed(rung_color, scene.options->dark), std::max(0.6, 1.6 * scene.scale));
 }
 
-/// Pseudoknot pairs: dashed straight connectors and routed lines.
-void draw_crossing_pairs(Svg& svg, const Scene& scene) {
-  std::string path;
+using Polyline = std::vector<Vec2>;
+
+/// How far beside its residues the line along a pseudoknot run sits, in radii.
+constexpr double run_line_radii = 1.5;
+
+/// One pseudoknot pair as drawn before bundling: its residues and the path between them.
+struct CrossingLink {
+  std::size_t five;
+  std::size_t three;
+  Polyline path;  ///< From `five` to `three`, in figure coordinates.
+};
+
+/// Every pseudoknot pair of the layout, 5' residue first, in chain order.
+std::vector<CrossingLink> crossing_links(const Scene& scene) {
+  std::vector<CrossingLink> links;
+  const auto add = [&](int i, int j, Polyline path) {
+    if (i > j) {
+      std::swap(i, j);
+      std::reverse(path.begin(), path.end());
+    }
+    links.push_back({static_cast<std::size_t>(i), static_cast<std::size_t>(j), std::move(path)});
+  };
   for (const auto& [i, j] : scene.layout->crossing_pairs) {
-    path += "M" +
-            point(scene.x[static_cast<std::size_t>(i)], scene.y[static_cast<std::size_t>(i)]) +
-            "L" + point(scene.x[static_cast<std::size_t>(j)], scene.y[static_cast<std::size_t>(j)]);
+    const auto a = static_cast<std::size_t>(i);
+    const auto b = static_cast<std::size_t>(j);
+    add(i, j, {{scene.x[a], scene.y[a]}, {scene.x[b], scene.y[b]}});
   }
   for (const RoutedLine& line : scene.layout->crossing_lines) {
-    for (std::size_t k = 0; k < line.points.size(); ++k) {
-      const Vec2 at = scene.placed(line.points[k].x, line.points[k].y);
-      path += (k == 0 ? "M" : "L") + point(at.x, at.y);
+    Polyline path;
+    for (const Vec2& at : line.points) {
+      path.push_back(scene.placed(at.x, at.y));
+    }
+    if (path.size() >= 2) {
+      add(line.i, line.j, std::move(path));
     }
   }
-  const double unit = std::max(scene.scale, 0.4);
-  svg.stroke(path, themed(crossing_color, scene.options->dark), std::max(0.8, 2 * scene.scale),
-             num(5 * unit) + " " + num(4 * unit));
+  std::sort(links.begin(), links.end(),
+            [](const CrossingLink& a, const CrossingLink& b) { return a.five < b.five; });
+  return links;
+}
+
+/// Unit vector from @p from to @p to; zero when they coincide.
+Vec2 unit(const Vec2& from, const Vec2& to) {
+  const double length = std::hypot(to.x - from.x, to.y - from.y);
+  return length < 1e-9 ? Vec2{} : Vec2{(to.x - from.x) / length, (to.y - from.y) / length};
+}
+
+/// Normal of the backbone at residue @p i (its neighbours give the tangent).
+Vec2 backbone_normal(const Scene& scene, std::size_t i) {
+  const std::size_t before = i > 0 ? i - 1 : i;
+  const std::size_t after = i + 1 < scene.size() ? i + 1 : i;
+  const Vec2 tangent = unit({scene.x[before], scene.y[before]}, {scene.x[after], scene.y[after]});
+  return {-tangent.y, tangent.x};
+}
+
+/**
+ * The line beside the residues @p first .. @p last of a pseudoknot run, on
+ * the side @p toward points to from the residue @p anchor.
+ */
+Polyline run_line(const Scene& scene, std::size_t first, std::size_t last, std::size_t anchor,
+                  const Vec2& toward) {
+  const Vec2 at_anchor = backbone_normal(scene, anchor);
+  const double side = at_anchor.x * toward.x + at_anchor.y * toward.y < 0 ? -1.0 : 1.0;
+  const double offset = side * radius_px * run_line_radii;
+  Polyline line;
+  for (std::size_t i = first; i <= last; ++i) {
+    const Vec2 normal = backbone_normal(scene, i);
+    line.push_back({scene.x[i] + normal.x * offset, scene.y[i] + normal.y * offset});
+  }
+  // The line covers its end residues whole: a radius past each center, along the backbone.
+  const auto extended = [&](std::size_t i, double along) {
+    const Vec2 normal = backbone_normal(scene, i);
+    return Vec2{scene.x[i] + normal.x * offset + normal.y * along,
+                scene.y[i] + normal.y * offset - normal.x * along};
+  };
+  line.insert(line.begin(), extended(first, -radius_px));
+  line.push_back(extended(last, radius_px));
+  return line;
+}
+
+/**
+ * The pair of the stack `links[start, end)` whose path joins the two runs:
+ * the routed one nearest the middle, since a routed path goes around the
+ * drawing, or the middle pair when none was routed.
+ */
+std::size_t joining_link(const std::vector<CrossingLink>& links, std::size_t start,
+                         std::size_t end) {
+  const std::size_t middle = start + (end - start) / 2;
+  std::size_t best = middle;
+  std::size_t best_gap = end;
+  for (std::size_t k = start; k < end; ++k) {
+    const std::size_t gap = k > middle ? k - middle : middle - k;
+    if (links[k].path.size() > 2 && gap < best_gap) {
+      best = k;
+      best_gap = gap;
+    }
+  }
+  return best;
+}
+
+/// What is drawn for the pseudoknot pairs: solid lines beside runs, dashed lines between.
+struct CrossingMarks {
+  std::vector<Polyline> runs;
+  std::vector<Polyline> links;
+};
+
+/**
+ * Pairs that stack are drawn as one, the way Rfam marks a pseudoknot: a line
+ * beside each run of residues and a single line joining the two, which is the
+ * path of the stack's middle pair. A lone pair keeps its own line.
+ */
+CrossingMarks crossing_marks(const Scene& scene) {
+  const std::vector<CrossingLink> links = crossing_links(scene);
+  CrossingMarks marks;
+  for (std::size_t start = 0; start < links.size();) {
+    std::size_t end = start + 1;
+    while (end < links.size() && links[end].five == links[end - 1].five + 1 &&
+           links[end].three + 1 == links[end - 1].three) {
+      ++end;
+    }
+    const CrossingLink& middle = links[joining_link(links, start, end)];
+    Polyline path = middle.path;
+    if (end - start > 1) {
+      const Vec2 leaves = unit(path.front(), path[1]);
+      const Vec2 arrives = unit(path.back(), path[path.size() - 2]);
+      marks.runs.push_back(
+          run_line(scene, links[start].five, links[end - 1].five, middle.five, leaves));
+      marks.runs.push_back(
+          run_line(scene, links[end - 1].three, links[start].three, middle.three, arrives));
+      // The joining line starts and stops at the run lines, not under the residues.
+      const double inset = radius_px * run_line_radii;
+      path.front() = {path.front().x + leaves.x * inset, path.front().y + leaves.y * inset};
+      path.back() = {path.back().x + arrives.x * inset, path.back().y + arrives.y * inset};
+    }
+    marks.links.push_back(std::move(path));
+    start = end;
+  }
+  return marks;
+}
+
+/// SVG path through @p line, its corners rounded by up to @p radius.
+std::string rounded_path(const Polyline& line, double radius) {
+  std::string path = "M" + point(line.front().x, line.front().y);
+  for (std::size_t k = 1; k + 1 < line.size(); ++k) {
+    const Vec2& corner = line[k];
+    const double before = std::hypot(corner.x - line[k - 1].x, corner.y - line[k - 1].y);
+    const double after = std::hypot(line[k + 1].x - corner.x, line[k + 1].y - corner.y);
+    const double cut = std::min({radius, before / 2, after / 2});
+    const Vec2 in = unit(corner, line[k - 1]);
+    const Vec2 out = unit(corner, line[k + 1]);
+    path += "L" + point(corner.x + in.x * cut, corner.y + in.y * cut) + "Q" +
+            point(corner.x, corner.y) + " " + point(corner.x + out.x * cut, corner.y + out.y * cut);
+  }
+  return path + "L" + point(line.back().x, line.back().y);
+}
+
+void draw_crossing_marks(Svg& svg, const Scene& scene, const CrossingMarks& marks) {
+  const std::string color = themed(crossing_color, scene.options->dark);
+  const double unit_px = std::max(scene.scale, 0.4);
+  std::string runs;
+  for (const Polyline& line : marks.runs) {
+    runs += rounded_path(line, radius_px);
+  }
+  svg.stroke(runs, color, std::max(0.8, 2 * scene.scale));
+  std::string links;
+  for (const Polyline& line : marks.links) {
+    links += rounded_path(line, radius_px);
+  }
+  svg.stroke(links, color, std::max(0.8, 2 * scene.scale),
+             num(5 * unit_px) + " " + num(4 * unit_px));
 }
 
 /// Trace style: each nucleotide's stretch of backbone, midpoint to midpoint, in its color.
@@ -502,47 +655,101 @@ int interval_for(std::size_t length) {
 struct EndLabel {
   Vec2 at;
   const char* text;
-  std::size_t nucleotide;
 };
 
-/**
- * Around a loop the two ends at a break point across each other, which would
- * put each label over the other strand's end: such a pair trades places.
- */
-void settle_breaks(std::vector<EndLabel>& labels, const Scene& scene) {
-  const auto gap = [&](const EndLabel& label, std::size_t i) {
-    return std::hypot(label.at.x - scene.x[i], label.at.y - scene.y[i]);
-  };
-  for (std::size_t k = 0; k + 1 < labels.size(); ++k) {
-    EndLabel& three = labels[k];
-    EndLabel& five = labels[k + 1];
-    const bool is_break = five.nucleotide == three.nucleotide + 1;
-    if (is_break && gap(three, five.nucleotide) < gap(three, three.nucleotide) &&
-        gap(five, three.nucleotide) < gap(five, five.nucleotide)) {
-      std::swap(three.at, five.at);
-    }
-    // In a small loop both can land on one spot: they move apart, side by side like their ends.
-    const double apart = radius_px * 2.6;
-    if (is_break && std::hypot(three.at.x - five.at.x, three.at.y - five.at.y) < apart) {
-      const double dx = scene.x[five.nucleotide] - scene.x[three.nucleotide];
-      const double dy = scene.y[five.nucleotide] - scene.y[three.nucleotide];
-      const double half = apart / 2 / std::max(std::hypot(dx, dy), 1e-9);
-      const Vec2 middle{(three.at.x + five.at.x) / 2, (three.at.y + five.at.y) / 2};
-      three.at = {middle.x - dx * half, middle.y - dy * half};
-      five.at = {middle.x + dx * half, middle.y + dy * half};
-    }
-  }
+/// What a label keeps clear of, and how it is scored.
+struct LabelField {
+  const std::vector<double>& x;  ///< Nucleotide centers.
+  const std::vector<double>& y;
+  double node_r;
+  const std::vector<Vec2>& labels;  ///< Labels already placed.
+  const std::vector<Line>& lines;   ///< Pseudoknot lines.
+  /// Clearance beyond this is not worth more, so the preferred direction decides.
+  double enough;
+};
+
+double distance_to(const Line& line, double px, double py) {
+  const double dx = line.second.x - line.first.x;
+  const double dy = line.second.y - line.first.y;
+  const double length_sq = dx * dx + dy * dy;
+  const double along =
+      length_sq < 1e-18
+          ? 0.0
+          : std::clamp(((px - line.first.x) * dx + (py - line.first.y) * dy) / length_sq, 0.0, 1.0);
+  return std::hypot(px - line.first.x - dx * along, py - line.first.y - dy * along);
 }
 
-/// 5' and 3' beside the ends of every strand, pointing away from the strand.
-std::vector<EndLabel> strand_end_labels(const Scene& scene) {
+/// How far the point is from everything in @p field but nucleotide @p i itself.
+double clearance(const LabelField& field, std::size_t i, double px, double py) {
+  double clear = field.enough;
+  // Only what is this close to the nucleotide can touch its label.
+  const double reach = field.enough + field.node_r * 3;
+  for (std::size_t j = 0; j < field.x.size(); ++j) {
+    if (j != i && std::abs(field.x[j] - field.x[i]) < reach &&
+        std::abs(field.y[j] - field.y[i]) < reach) {
+      clear = std::min(clear, std::hypot(px - field.x[j], py - field.y[j]));
+    }
+  }
+  // A label is wider than a disk, so a placed label counts as a radius nearer.
+  for (const Vec2& placed : field.labels) {
+    clear = std::min(clear, std::hypot(px - placed.x, py - placed.y) - field.node_r);
+  }
+  for (const Line& line : field.lines) {
+    clear = std::min(clear, distance_to(line, px, py));
+  }
+  return clear;
+}
+
+/**
+ * The clearest of 16 spots @p offset from nucleotide @p i. Among spots about
+ * as clear, the one nearest the direction @p prefer wins; @p weight is what
+ * that is worth, in radii.
+ */
+Vec2 clearest_spot(const LabelField& field, std::size_t i, double offset, const Vec2& prefer,
+                   double weight) {
+  Vec2 best{field.x[i] + prefer.x * offset, field.y[i] + prefer.y * offset};
+  double best_score = -std::numeric_limits<double>::infinity();
+  for (int k = 0; k < label_directions; ++k) {
+    const double angle = 2 * pi * k / label_directions;
+    const Vec2 spot{field.x[i] + std::cos(angle) * offset, field.y[i] + std::sin(angle) * offset};
+    const double score =
+        clearance(field, i, spot.x, spot.y) +
+        field.node_r * weight * (std::cos(angle) * prefer.x + std::sin(angle) * prefer.y);
+    if (score > best_score) {
+      best_score = score;
+      best = spot;
+    }
+  }
+  return best;
+}
+
+/// Every straight piece of the pseudoknot marks, for labels to keep off.
+std::vector<Line> lines_of(const CrossingMarks& marks) {
+  std::vector<Line> lines;
+  for (const std::vector<Polyline>* group : {&marks.runs, &marks.links}) {
+    for (const Polyline& line : *group) {
+      for (std::size_t k = 0; k + 1 < line.size(); ++k) {
+        lines.emplace_back(line[k], line[k + 1]);
+      }
+    }
+  }
+  return lines;
+}
+
+/**
+ * 5' and 3' beside the ends of every strand. Each points away from its strand
+ * unless a nucleotide, a pseudoknot line or another end label is in the way.
+ */
+std::vector<EndLabel> strand_end_labels(const Scene& scene, const std::vector<Line>& lines) {
   const std::size_t count = scene.size();
   std::vector<EndLabel> labels;
+  std::vector<Vec2> placed;
+  const LabelField field{scene.x, scene.y, radius_px, placed, lines, radius_px * 2.0};
   const auto label = [&](std::size_t at, std::size_t toward, const char* text) {
-    const double dx = scene.x[at] - scene.x[toward];
-    const double dy = scene.y[at] - scene.y[toward];
-    const double reach = radius_px * 2.3 / std::max(std::hypot(dx, dy), 1e-9);
-    labels.push_back({{scene.x[at] + dx * reach, scene.y[at] + dy * reach}, text, at});
+    const Vec2 away = unit({scene.x[toward], scene.y[toward]}, {scene.x[at], scene.y[at]});
+    const Vec2 spot = clearest_spot(field, at, radius_px * 2.3, away, 0.5);
+    labels.push_back({spot, text});
+    placed.push_back(spot);
   };
   for (std::size_t i = 0; i < count; ++i) {
     const bool first = i == 0 || scene.has_break_after(i - 1);
@@ -555,7 +762,6 @@ std::vector<EndLabel> strand_end_labels(const Scene& scene) {
       label(i, i - 1, "3\xE2\x80\xB2");
     }
   }
-  settle_breaks(labels, scene);
   return labels;
 }
 
@@ -567,15 +773,17 @@ void draw_strand_ends(Svg& svg, const std::vector<EndLabel>& ends, bool dark) {
   }
 }
 
-/// Position numbers, each clear of the strand end labels @p ends.
-void draw_numbers(Svg& svg, const Scene& scene, const std::vector<EndLabel>& ends) {
+/// Position numbers, each clear of the strand end labels @p ends and of @p lines.
+void draw_numbers(Svg& svg, const Scene& scene, const std::vector<EndLabel>& ends,
+                  const std::vector<Line>& lines) {
   const FigureOptions& options = *scene.options;
   if (options.number_every == 0) {
     return;
   }
   Numbering numbering{options.number_every > 0 ? options.number_every : interval_for(scene.size()),
                       options.number_start,
-                      {}};
+                      {},
+                      lines};
   for (const EndLabel& end : ends) {
     numbering.avoid.push_back(end.at);
   }
@@ -661,50 +869,17 @@ std::vector<NumberLabel> number_labels(const Coords& coords, double node_r,
   }
   const int step = std::max(1, numbering.interval);
   const double offset = node_r * label_offset_radii;
-  const double reach = offset + node_r * 2;  // only disks this close can touch a label
-  const auto is_near = [&](double ax, double ay, double bx, double by) {
-    return std::abs(ax - bx) < reach && std::abs(ay - by) < reach;
-  };
+  std::vector<Vec2> placed = numbering.avoid;
+  const LabelField field{x, y, node_r, placed, numbering.lines, offset + node_r * 2};
   std::vector<NumberLabel> labels;
   for (std::size_t i = 0; i < count; ++i) {
     if ((static_cast<int>(i) + start) % step != 0) {
       continue;
     }
-    const double outward = std::max(std::hypot(x[i] - center_x, y[i] - center_y), 1e-12);
-    const double out_x = (x[i] - center_x) / outward;
-    const double out_y = (y[i] - center_y) / outward;
-    NumberLabel best{static_cast<int>(i), x[i] + out_x * offset, y[i] + out_y * offset};
-    double best_score = -1.0;
-    for (int k = 0; k < label_directions; ++k) {
-      const double angle = 2 * pi * k / label_directions;
-      const double px = x[i] + std::cos(angle) * offset;
-      const double py = y[i] + std::sin(angle) * offset;
-      double clear = reach;
-      for (std::size_t j = 0; j < count; ++j) {
-        if (j != i && is_near(x[j], y[j], x[i], y[i])) {
-          clear = std::min(clear, std::hypot(px - x[j], py - y[j]));
-        }
-      }
-      // A number is wider than a disk, so a placed label counts as a radius nearer.
-      for (const NumberLabel& placed : labels) {
-        if (is_near(placed.x, placed.y, x[i], y[i])) {
-          clear = std::min(clear, std::hypot(px - placed.x, py - placed.y) - node_r);
-        }
-      }
-      for (const Vec2& other : numbering.avoid) {
-        if (is_near(other.x, other.y, x[i], y[i])) {
-          clear = std::min(clear, std::hypot(px - other.x, py - other.y) - node_r);
-        }
-      }
-      const double score =
-          clear + node_r * 0.5 * (std::cos(angle) * out_x + std::sin(angle) * out_y);
-      if (score > best_score) {
-        best_score = score;
-        best.x = px;
-        best.y = py;
-      }
-    }
-    labels.push_back(best);
+    const Vec2 outward = unit({center_x, center_y}, {x[i], y[i]});
+    const Vec2 spot = clearest_spot(field, i, offset, outward, 0.5);
+    labels.push_back({static_cast<int>(i), spot.x, spot.y});
+    placed.push_back(spot);
   }
   return labels;
 }
@@ -756,7 +931,8 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
       draw_backbone(svg, scene);
     }
     arches ? draw_pair_arches(svg, scene) : draw_pair_rungs(svg, scene);
-    draw_crossing_pairs(svg, scene);
+    const CrossingMarks marks = crossing_marks(scene);
+    draw_crossing_marks(svg, scene, marks);
     draw_overlap_halos(svg, scene);
     if (trace) {
       draw_trace(svg, scene, fills);
@@ -764,8 +940,9 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
       draw_nucleotides(svg, scene, fills);
       draw_letters(svg, scene, fills);
     }
-    const std::vector<EndLabel> ends = strand_end_labels(scene);
-    draw_numbers(svg, scene, ends);
+    const std::vector<Line> lines = lines_of(marks);
+    const std::vector<EndLabel> ends = strand_end_labels(scene, lines);
+    draw_numbers(svg, scene, ends, lines);
     draw_strand_ends(svg, ends, options.dark);
   }
 
