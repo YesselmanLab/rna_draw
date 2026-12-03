@@ -587,6 +587,24 @@ async function filing(page, { paired, loose, clickNt, press }) {
 }
 
 /** The Edit tool changes the molecule and what is painted on it follows; overlap warnings can be switched off. */
+/** Fold predicts the structure of the sequence, undoes like any edit, and follows the sequence when asked to. */
+async function folding(page) {
+  await draw(page, "GGGGAAAACCCC\n............", "Select");
+  const structure = () => page.locator("#typed-structure").inputValue();
+  const foldedTo = (brackets) => page.waitForFunction((want) => document.querySelector("#typed-structure").value === want && !document.querySelector(".busy"), brackets, { timeout: 20000 }).then(() => true, () => false);
+  await click(page, "Fold");
+  expect(await foldedTo("((((....))))"), `fold: the hairpin is predicted (${await structure()})`);
+  expect(/^-\d+\.\d kcal\/mol$/.test(await page.locator("output.fold").textContent()), "fold: the free energy is shown");
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await foldedTo("............") && (await page.locator("output.fold").textContent()) === "", "fold: undo gives the structure back and drops the energy");
+  await page.getByLabel("as I edit").check();
+  await page.locator("#typed-sequence").fill("GGGCAAAAGCCC");
+  expect(await foldedTo("((((....))))"), "fold: with refolding on, a changed sequence is folded again");
+  await page.getByLabel("as I edit").uncheck();
+  await draw(page, "GGGAAACCC&GGGAAACCC\n(((...)))&(((...)))", "Select");
+  expect(await page.getByRole("button", { name: "Fold", exact: true }).isDisabled(), "fold: two strands cannot be folded");
+}
+
 async function reshaping(page) {
   await draw(page, STRUCTURES[0].text, "Select");
   await page.keyboard.press("f");
@@ -1011,6 +1029,7 @@ for (const run of [
   if (run.interact && !ONLY_TOUR) {
     await interactions(page);
     await editing(page);
+    await folding(page);
     await reshaping(page);
     await paging(page);
   }

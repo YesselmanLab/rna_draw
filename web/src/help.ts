@@ -11,6 +11,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Edit", ["E"], "Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Colors and marks follow their nucleotides."],
     ["Box", [], "Shift-drag on empty canvas selects what the box covers."],
     ["Retype", [], "Type in the Sequence and Structure lines above the drawing; it follows as you type and keeps its colors."],
+    ["Fold", [], "Predict the structure of the sequence (ViennaRNA's minimum free energy fold) and show its free energy; “as I edit” folds again whenever the sequence changes. One strand only."],
   ]],
   ["Selection bar", [
     ["Color, Highlight", [], "Fill the selected nucleotides, or wrap them in a band of color."],

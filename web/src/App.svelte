@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { createEngine, type Diagram, type Engine, type Exterior, type LayoutResult, type Orientation } from "./engine/core";
   import createRnaLayout from "./engine/wasm/rna_layout.mjs";
   import type { LayoutReply, LayoutRequest } from "./engine/worker";
   import LayoutWorker from "./engine/worker?worker";
+  import type { FoldReply, FoldRequest } from "./engine/fold/worker";
+  import FoldWorker from "./engine/fold/worker?worker";
   import examples from "./examples.json";
   import { REFERENCE, TOUR } from "./help";
   import Gallery from "./Gallery.svelte";
@@ -231,6 +233,43 @@
       sync();
     }
   }
+
+  /** The fold last predicted for a sequence: its structure and free energy in kcal/mol. */
+  let folded = $state<{ sequence: string; structure: string; energy: number } | null>(null);
+  let folding = $state(false);
+  /** Fold again whenever the sequence changes. */
+  let refold = $state(false);
+  let folder: Worker | undefined;
+  let foldId = 0;
+  /** The one strand that can be folded: the drawing's, or the one typed before anything is drawn. */
+  const foldable = $derived(model ? (strandEnds.length ? "" : (sequence ?? "")) : /^[A-Za-z]+$/.test(typedSequence.trim()) ? typedSequence.trim() : "");
+
+  /** Predict the structure of the sequence (ViennaRNA's minimum free energy fold) and draw it. */
+  function fold() {
+    if (!foldable) return;
+    if (!folder) {
+      folder = new FoldWorker();
+      folder.onmessage = ({ data }: MessageEvent<FoldReply>) => data.id === foldId && showFold(data);
+    }
+    folding = true;
+    const request: FoldRequest = { id: ++foldId, sequence: foldable };
+    folder.postMessage(request);
+  }
+
+  /** Draw a finished fold, unless the sequence has changed since it was asked for. */
+  function showFold(reply: FoldReply) {
+    if (busy) return void setTimeout(() => reply.id === foldId && showFold(reply), RETYPE_DELAY);
+    folding = false;
+    if (reply.sequence !== foldable) return;
+    if ("error" in reply) return void (error = reply.error);
+    folded = reply;
+    if (!model) load(`${reply.sequence}\n${reply.structure}`, "");
+    else reshape((molecule) => retyped(molecule, { structure: reply.structure, sequence, strandEnds }));
+  }
+
+  $effect(() => {
+    if (refold && foldable && foldable !== folded?.sequence) untrack(fold);
+  });
 
   function retypeSoon() {
     clearTimeout(retypeTimer);
@@ -819,6 +858,7 @@
     return () => {
       observer.disconnect();
       worker.terminate();
+      folder?.terminate();
     };
   });
 
@@ -1083,6 +1123,10 @@
       onkeydown={(event) => event.key === "Enter" && retype()}
       onscroll={() => (structureField!.scrollLeft = sequenceField!.scrollLeft)}
     />
+    <span class="fold">
+      <button disabled={!foldable || folding} onclick={fold} title="Predict the structure of this sequence: ViennaRNA's minimum free energy fold. One strand only.">{folding ? "Folding…" : "Fold"}</button>
+      <label title="Fold again whenever the sequence changes"><input type="checkbox" bind:checked={refold} /> as I edit</label>
+    </span>
     <label for="typed-structure">Structure</label>
     <input
       id="typed-structure"
@@ -1096,6 +1140,7 @@
       onkeydown={(event) => event.key === "Enter" && retype()}
       onscroll={() => (sequenceField!.scrollLeft = structureField!.scrollLeft)}
     />
+    <output class="fold" title="Free energy of the predicted fold">{folded && folded.sequence === sequence && folded.structure === structure ? `${folded.energy.toFixed(1)} kcal/mol` : ""}</output>
     {#if typedNote}<span class="okline bad">✕ {typedNote}</span>{/if}
     {/if}
     {#if table.length}
@@ -1626,7 +1671,7 @@
   .strip {
     grid-area: strip;
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto 1fr auto;
     gap: 3px 10px;
     align-items: center;
     padding: 6px 12px;
@@ -1634,8 +1679,10 @@
   }
   .strip label { color: var(--muted); font-size: 12px; }
   .strip input { font: 12px/1.4 var(--mono); letter-spacing: 0.08em; background: var(--sunk); }
-  .strip .okline { grid-column: 2; margin: 0; text-align: left; }
-  .strip .label { margin: 0; }
+  .strip .okline { grid-column: 2 / -1; margin: 0; text-align: left; }
+  .strip .label { grid-column: 1; margin: 0; }
+  .strip .fold { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .pager { grid-column: 2 / -1; }
   .pager { display: flex; align-items: center; gap: 6px; }
   .pager output { min-width: 9em; color: var(--muted); font-size: 12px; }
   .pager input[type="text"] { width: 220px; font: inherit; letter-spacing: 0; }

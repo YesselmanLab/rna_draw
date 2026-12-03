@@ -40,7 +40,7 @@ A static web app (`web/`) that also runs as a desktop app (`electron/`).
 
 | | |
 |---|---|
-| **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. Full undo and redo. |
+| **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. **Fold** predicts the structure of a sequence and its free energy, once or again after every change. Full undo and redo. |
 | **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change. |
 | **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone and pair styles; light and dark themes. |
 | **Export** | SVG and PNG figures. Drawings save as `.rnadoc.json` and reopen exactly as left. |
@@ -278,6 +278,7 @@ the editor to GitHub Pages and uploads the Linux wheels to the
 | Path | Contents |
 |---|---|
 | `include/rna_layout/`, `src/layout_core/` | C++ layout engine, overlap checker, Python and WebAssembly bindings, unit tests |
+| `src/fold_wasm/` | The editor's folding module: a one-function wrapper around ViennaRNA and its build script; the built module is in `web/src/engine/fold/` |
 | `rna_draw/` | Python package: figures, grids and the notebook editor, the matplotlib renderer, reactivity readers, command line |
 | `examples/` | Demo notebook |
 | `web/` | Editor (Svelte 5, TypeScript, Vite) |
@@ -289,4 +290,7 @@ the editor to GitHub Pages and uploads the Linux wheels to the
 
 Developed by the [Yesselman Lab](https://github.com/YesselmanLab) at the University of
 Nebraska–Lincoln. The primary layout follows the RNApuzzler algorithm (Wiegreffe et al., 2019),
-reimplemented here in C++.
+reimplemented here in C++. Folding in the editor is the
+[ViennaRNA Package](https://www.tbi.univie.ac.at/RNA/) (Lorenz et al., 2011) compiled to WebAssembly,
+under [its own licence](web/src/engine/fold/VIENNARNA_LICENSE.txt); the layout engine and the Python
+library contain none of it.
