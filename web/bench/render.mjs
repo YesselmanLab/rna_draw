@@ -8,9 +8,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { click, draw, examples, frames, openApp, openSheet, setTool } from "./harness.mjs";
 
-/** `node bench/render.mjs edit` runs only the interaction and editing checks. */
-const ONLY_EDITING = process.argv[2] === "edit";
-const SHOTS = (!ONLY_EDITING && process.argv[2]) || join(tmpdir(), "rna-draw-render");
+/** `node bench/render.mjs edit` runs only the interaction and editing checks; `tour` only the help's tour. */
+const ONLY_EDITING = process.argv[2] === "edit", ONLY_TOUR = process.argv[2] === "tour";
+const SHOTS = (!ONLY_EDITING && !ONLY_TOUR && process.argv[2]) || join(tmpdir(), "rna-draw-render");
 const MODES = ["Base", "Pairing", "Element", "Position", "Data", "Plain"];
 const STYLES = ["Disks", "Rings", "Letters", "Trace"];
 const STRUCTURES = [
@@ -969,6 +969,37 @@ async function interactions(page) {
   }
 }
 
+/** The help lists every feature, and its tour carries each one out and then gives the drawing back. */
+async function touring(page) {
+  const mine = "((((...))))..((...))";
+  await draw(page, mine);
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  expect((await page.locator(".help dt").count()) >= 20, "tour: the help lists the features");
+  await page.screenshot({ path: join(SHOTS, "help.png") });
+  await click(page, "Take the tour");
+  const steps = +(await page.locator(".tour span").textContent()).split(" of ")[1];
+  const seen = {};
+  for (let at = 0; at < steps; at++) {
+    await page.waitForFunction((at) => window.rnaDraw.tourAt === at && !document.querySelector(".busy"), at, { timeout: 10000 });
+    await frames(page);
+    const title = await page.locator(".tour b").textContent();
+    seen[title] = await page.evaluate(() => {
+      const { selected, tool, style, drawing } = window.rnaDraw;
+      return { selected: selected.length, tool, style, nucleotides: drawing?.x.length ?? 0, tiles: document.querySelectorAll(".gallery canvas, .tile").length, legend: document.querySelector(".legend")?.textContent ?? "", exporting: !!document.querySelector('[aria-label="Export"][role="dialog"]') };
+    });
+    expect(seen[title].nucleotides > 0, `tour: "${title}" draws something`);
+    await page.screenshot({ path: join(SHOTS, `tour-${String(at + 1).padStart(2, "0")}.png`) });
+    await page.locator(".tour").getByRole("button", { name: at + 1 < steps ? "Next" : "Done", exact: true }).click();
+  }
+  expect(seen["Select"]?.selected > 1, "tour: the Select step selects a helix");
+  expect(seen["Move and rotate"]?.tool === "rotate" && seen["Edit the molecule"]?.tool === "edit", "tour: the tool steps pick their tools");
+  expect(seen["Color by data"]?.legend.includes("no data") || /\d/.test(seen["Color by data"]?.legend ?? ""), "tour: the data step colors by value");
+  expect(seen["Shapes and layers"]?.style === "letters", "tour: the layers step draws letters");
+  expect(seen["Save and export"]?.exporting, "tour: the export step opens the export menu");
+  await frames(page);
+  expect((await page.locator(".tour").count()) === 0 && (await page.locator("#typed-structure").inputValue()) === mine, "tour: ending it gives the drawing back");
+}
+
 await mkdir(SHOTS, { recursive: true });
 const started = Date.now();
 for (const run of [
@@ -976,21 +1007,24 @@ for (const run of [
   { tag: "dark@1x", options: { colorScheme: "dark", deviceScaleFactor: 1 }, structures: STRUCTURES.filter((s) => s.text.length < 2000), shots: ["tRNA-Phe"] },
   { tag: "small@3x", options: { colorScheme: "dark", deviceScaleFactor: 3, viewport: { width: 700, height: 560 } }, structures: STRUCTURES.slice(0, 3) },
 ]) {
-  if (ONLY_EDITING && !run.interact) continue;
+  if ((ONLY_EDITING || ONLY_TOUR) && !run.interact) continue;
   const { page, errors, landing, close } = await openApp(run.options);
   expect(!landing.drawn && landing.card.includes("Open a structure") && landing.status.includes("No structure open"), `${run.tag}: the app starts on the landing screen with nothing drawn`);
   expect((await page.locator(".landing").count()) === 0, `${run.tag}: the landing screen goes once a structure is open`);
-  if (!ONLY_EDITING) await matrix(page, run.tag, run);
-  if (run.interact) await interactions(page);
-  if (run.interact) await editing(page);
-  if (run.interact) await reshaping(page);
-  if (run.interact) await paging(page);
+  if (!ONLY_EDITING && !ONLY_TOUR) await matrix(page, run.tag, run);
+  if (run.interact && !ONLY_EDITING) await touring(page);
+  if (run.interact && !ONLY_TOUR) {
+    await interactions(page);
+    await editing(page);
+    await reshaping(page);
+    await paging(page);
+  }
   expect(errors.length === 0, `${run.tag}: console errors: ${errors.join(" | ")}`);
   await close();
 }
 
 await writeFile(join(SHOTS, "failures.txt"), failures.join("\n"));
-if (!ONLY_EDITING) expect(sampled > 10000, `only ${sampled} nucleotide colors were compared`);
+if (!ONLY_EDITING && !ONLY_TOUR) expect(sampled > 10000, `only ${sampled} nucleotide colors were compared`);
 console.log(`${checks} checks (${sampled.toLocaleString()} nucleotide colors compared) in ${((Date.now() - started) / 1000).toFixed(0)} s, ${failures.length} failed. Screenshots: ${SHOTS}`);
 for (const failure of failures.slice(0, 60)) console.log(`  FAIL ${failure}`);
 process.exit(failures.length ? 1 : 0);

@@ -5,6 +5,7 @@
   import type { LayoutReply, LayoutRequest } from "./engine/worker";
   import LayoutWorker from "./engine/worker?worker";
   import examples from "./examples.json";
+  import { REFERENCE, TOUR } from "./help";
   import Gallery from "./Gallery.svelte";
   import { matches, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
   import { parseValues } from "./io/parse";
@@ -285,14 +286,14 @@
 
   function load(content: string, label: string) {
     text = content;
-    draw(label);
+    return draw(label);
   }
 
   function loadExample(example: Entry) {
     const lines = [`>${example.label}`];
     if (example.sequence) lines.push(example.sequence);
     lines.push(example.structure);
-    load(lines.join("\n"), example.label);
+    return load(lines.join("\n"), example.label);
   }
 
   /** The structures of an opened table, to page through; `tableAt` is the one drawn. */
@@ -672,6 +673,7 @@
     else if (command && event.key.toLowerCase() === "y") redo();
     else if (command) return;
     else if (event.key === "Escape" && popover) popover = null;
+    else if (event.key === "Escape" && tourAt >= 0) endTour();
     else if (event.key in NUDGES && model?.selected.size && (tool === "move" || tool === "rotate")) {
       const [dx, dy] = NUDGES[event.key];
       const step = model.nudgeStep * (event.shiftKey ? 5 : 1);
@@ -788,7 +790,7 @@
         drawing, view, coloring, style, lod, width, height, dark,
         selected: model ? [...model.selected].sort((a, b) => a - b) : [],
         kind: model?.kind ?? null,
-        tool, layoutSeconds, drawMs,
+        tool, layoutSeconds, drawMs, tourAt,
         flagged: model?.flagged ?? false,
         overlaps: model?.overlaps ?? [],
         canUndo: model?.canUndo ?? false,
@@ -904,6 +906,61 @@
     valuesText = Array.from(pairMap, (partner, i) =>
       (((partner < 0 ? 0.55 : 0.08) + 0.4 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1)) * (partner < 0 ? 1 : 0.5)).toFixed(2),
     ).join(" ");
+  }
+
+  /** The tour step shown, or -1 when the tour is off. */
+  let tourAt = $state(-1);
+  /** Puts back what was on screen before the tour. */
+  let afterTour = () => {};
+  /** A nucleotide of the anticodon arm of the tour's tRNA: the helix the tour selects, colors and turns. */
+  const TOUR_HELIX = 28;
+  /** How long a tour step waits for its layout, in 25 ms ticks. */
+  const TOUR_WAIT_TICKS = 200;
+
+  /** Show tour step `at`: draw its example afresh and carry out what the step describes. */
+  async function showTour(at: number) {
+    const { key } = TOUR[at];
+    tourAt = at;
+    [table, tableAt, tableQuery, gridSize, valuesText, numberEvery, swatchRow] = [[], 0, "", 0, "", undefined, null];
+    [tool, colorMode, style] = [key === "edit" ? "edit" : key === "move" ? "rotate" : "select", "base", key === "layers" ? "letters" : "disks"];
+    diagram = key === "layout" ? "arc_plot" : "standard";
+    if (key === "table") [table, tableName, gridSize] = [examples.slice(0, 3), "examples", GRID_SIZES[0]];
+    await loadExample(examples[key === "pseudoknot" || key === "layout" ? 1 : 0]);
+    for (let tick = 0; busy && tick < TOUR_WAIT_TICKS; tick++) await new Promise((done) => setTimeout(done, 25));
+    if (tourAt !== at) return; // the tour moved on while this step was drawn
+    if (key === "select" || key === "color" || key === "move") {
+      commit((m) => {
+        m.selectScope("helix", TOUR_HELIX);
+        if (key === "select") return;
+        m.annotations.color(m.selected, SWATCHES[1]);
+        m.annotations.highlight(m.selected, SWATCHES[0]);
+        if (key === "move") m.rotateSelection(0.5);
+      });
+    } else if (key === "edit") edit((m) => m.selectScope("residue", TOUR_HELIX));
+    else if (key === "data") {
+      colorMode = "data";
+      fillDemoValues();
+    } else if (key === "layers") numberEvery = 10;
+    else if (key === "export") popover = "export";
+  }
+
+  function startTour() {
+    const kept = { name, table, tableName, tableAt, gridSize, colorMode, style, valuesText, numberEvery, tool, diagram };
+    const saved = model ? (JSON.parse(JSON.stringify(toDocument(model, opened))) as Record<string, unknown>) : null;
+    afterTour = async () => {
+      if (saved) openDrawing(await checker, saved, kept.name);
+      ({ table, tableName, tableAt, gridSize, colorMode, style, valuesText, numberEvery, tool } = kept);
+      // A circle or arc plot is not saved as a drawing: lay it out again.
+      if (saved && kept.diagram !== "standard") setOption(diagram, kept.diagram, (next) => (diagram = next));
+    };
+    popover = null;
+    showTour(0);
+  }
+
+  function endTour() {
+    tourAt = -1;
+    popover = null;
+    afterTour();
   }
 
   /** The never-silent verdict, re-read after every edit. */
@@ -1280,6 +1337,7 @@
             {#each examples.slice(0, 3) as example}
               <button class="link" onclick={() => loadExample(example)}>{example.label}</button>
             {/each}
+            or <button class="link" onclick={startTour}>take the tour</button>
           </p>
         </div>
       </div>
@@ -1297,6 +1355,17 @@
       </div>
     {/if}
     {#if hoverText}<div class="readout">{hoverText}</div>{/if}
+    {#if tourAt >= 0}
+      <div class="tour" role="dialog" aria-label="Tour">
+        <b>{TOUR[tourAt].title}</b><span>{tourAt + 1} of {TOUR.length}</span>
+        <p>{TOUR[tourAt].text}</p>
+        <div class="row">
+          <button disabled={tourAt === 0} onclick={() => showTour(tourAt - 1)}>Back</button>
+          {#if tourAt + 1 < TOUR.length}<button class="primary" onclick={() => showTour(tourAt + 1)}>Next</button>{/if}
+          <button class:primary={tourAt + 1 === TOUR.length} onclick={endTour} title="Back to your drawing (Esc)">{tourAt + 1 < TOUR.length ? "End tour" : "Done"}</button>
+        </div>
+      </div>
+    {/if}
 
     {#if result && drawing && coloring}
       {@const legend = coloring.legend}
@@ -1328,23 +1397,24 @@
     {/if}
     <div class="corner end">
       {#if popover === "help"}
-        <div class="pop help" role="dialog" aria-label="Gestures"><dl>
-          <dt>Select <kbd>V</kbd></dt><dd>Click a nucleotide; click again for its helix or loop, then everything. Shift-click adds one. It never moves anything.</dd>
-          <dt>Move <kbd>M</kbd></dt><dd>Drag a helix to move it with everything beyond it; near another piece it settles one step away. Drag a loop nucleotide to move it. Arrow keys nudge the selection.</dd>
-          <dt>Rotate <kbd>R</kbd></dt><dd>Drag a helix to turn it about its junction.</dd>
-          <dt>Retype</dt><dd>Type in the Sequence and Structure lines above the drawing; it follows as you type and keeps its colors.</dd>
-          <dt>Edit <kbd>E</kbd></dt><dd>Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Colors and marks follow their nucleotides.</dd>
-          <dt>Box</dt><dd>Shift-drag on empty canvas selects what the box covers.</dd>
-          <dt>View</dt><dd>Drag empty canvas or scroll to pan; pinch or wheel to zoom. <kbd>F</kbd> fits, <kbd>Z</kbd> zooms to the selection, <kbd>Esc</kbd> clears it.</dd>
-          <dt>Files</dt><dd>Drop a structure file or a saved drawing anywhere on the canvas.</dd>
-        </dl></div>
+        <div class="pop help" role="dialog" aria-label="Help">
+          <button class="primary" onclick={startTour} title="Each feature shown on an example; your drawing comes back when the tour ends">Take the tour</button>
+          {#each REFERENCE as [group, entries]}
+            <h3>{group}</h3>
+            <dl>
+              {#each entries as [term, keys, text]}
+                <dt>{term} {#each keys as key}<kbd>{key}</kbd> {/each}</dt><dd>{text}</dd>
+              {/each}
+            </dl>
+          {/each}
+        </div>
       {/if}
       <div class="zoom" role="group" aria-label="Zoom">
         <button onclick={() => zoomAt(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
         <button class="fit" onclick={fit} aria-label="Fit" title="Fit to window (F)">{Math.round(view.scale * 100)}%</button>
         <button onclick={() => zoomAt(1.25)} aria-label="Zoom in" title="Zoom in (+)">+</button>
       </div>
-      <button class="icon" aria-expanded={popover === "help"} onclick={() => (popover = "help")} aria-label="Gestures and shortcuts" title="Gestures and shortcuts">?</button>
+      <button class="icon" aria-expanded={popover === "help"} onclick={() => (popover = "help")} aria-label="Help" title="Help: every feature, the shortcuts and a tour">?</button>
     </div>
   </div>
 
@@ -1597,11 +1667,28 @@
   .pop.end { left: auto; right: 0; width: 236px; }
   .pop.sheet { width: min(400px, calc(100vw - 24px)); }
   .pop.sheet input { width: 100%; }
-  .pop.help { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; width: 320px; font-size: 12.5px; }
+  .pop.help { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; width: min(360px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 170px)); overflow-y: auto; font-size: 12.5px; }
+  .help h3 { margin: 14px 0 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
   .help dl { margin: 0; }
-  .help dt { font-weight: 600; margin-top: 8px; }
-  .help dt:first-child { margin-top: 0; }
+  .help dt { font-weight: 600; margin-top: 6px; }
   .help dd { margin: 1px 0 0; color: var(--muted); }
+  .tour {
+    position: absolute;
+    z-index: 22;
+    left: 50%;
+    bottom: 56px;
+    transform: translateX(-50%);
+    width: min(420px, calc(100% - 24px));
+    box-sizing: border-box;
+    background: var(--panel);
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line));
+    border-radius: 11px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+    box-shadow: var(--float);
+  }
+  .tour span { float: right; color: var(--faint); font-size: 12px; }
+  .tour p { margin: 4px 0 10px; color: var(--muted); line-height: 1.45; }
   kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); }
 
   .label { display: block; margin: 10px 0 5px; color: var(--muted); font-size: 12px; }

@@ -1,0 +1,55 @@
+/** The words of the editor's help: the reference under the ? button and the steps of the tour. */
+
+/** One line of the reference: what it is called, the keys that reach it, and what it does. */
+type Entry = readonly [name: string, keys: readonly string[], text: string];
+
+export const REFERENCE: readonly (readonly [group: string, entries: readonly Entry[]])[] = [
+  ["Tools", [
+    ["Select", ["V"], "Click a nucleotide; click again for its helix or loop, then everything. Shift-click adds one. It never moves anything."],
+    ["Move", ["M"], "Drag a helix to move it with everything beyond it; near another piece it settles one step away. Drag a loop nucleotide to move it. Arrow keys nudge the selection."],
+    ["Rotate", ["R"], "Drag a helix to turn it about its junction."],
+    ["Edit", ["E"], "Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Colors and marks follow their nucleotides."],
+    ["Box", [], "Shift-drag on empty canvas selects what the box covers."],
+    ["Retype", [], "Type in the Sequence and Structure lines above the drawing; it follows as you type and keeps its colors."],
+  ]],
+  ["Selection bar", [
+    ["Color, Highlight", [], "Fill the selected nucleotides, or wrap them in a band of color."],
+    ["Pair symbol", [], "Give the selected pairs a Leontis–Westhof or other symbol; symbols show when zoomed in."],
+    ["Flip, Reset", [], "Mirror a helix at a strand end, or put the selection back where the layout drew it."],
+  ]],
+  ["Look", [
+    ["Color", [], "By base, pairing, element, position, strand or your own data; Plain leaves only the colors you gave."],
+    ["Shape", [], "Disks, rings, letters alone, or a trace of the backbone for large molecules."],
+    ["Data", [], "Open a table with a value per nucleotide (SHAPE, DMS) or paste the values. Missing values stay grey."],
+    ["Layers", [], "Size and show the circles, letters, backbone, pair marks and numbers."],
+    ["Layout", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, turn, tighten or loosen; draw pseudoknots as helices."],
+  ]],
+  ["View", [
+    ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom."],
+    ["Fit", ["F"], "Fit the drawing to the window; double-click empty canvas does the same."],
+    ["Zoom to selection", ["Z"], "Esc clears the selection."],
+  ]],
+  ["Files", [
+    ["Open", [], "Dot-bracket, FASTA, CT or BPSEQ; a saved drawing; or drop any of them on the canvas."],
+    ["Tables", [], "A CSV, TSV, JSON or Parquet file of structures opens as a list to page through, search, or show many at once."],
+    ["Save", ["⌘S"], "A .rnadoc.json file that opens again exactly as it was."],
+    ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want."],
+    ["Undo, Redo", ["⌘Z", "⇧⌘Z"], "Every move, color and edit steps back."],
+  ]],
+];
+
+/** The steps of the tour; the editor carries each one out on an example as it is shown. */
+export const TOUR = [
+  { key: "open", title: "Open a structure", text: "Paste dot-bracket, open a file, or drop one on the canvas. This is tRNA-Phe. Every drawing is checked for nucleotides that touch; the badge at the lower left reports it." },
+  { key: "select", title: "Select", text: "Click a nucleotide, then click again to widen to its helix, then to everything. Here one helix is selected, and the bar beside it shows what can be done with it." },
+  { key: "color", title: "Color and highlight", text: "Color fills the selected nucleotides; Highlight wraps them in a band. Both stay with their nucleotides through every later change." },
+  { key: "move", title: "Move and rotate", text: "With the Rotate tool, drag a helix to turn it about its junction, as was just done here; the Move tool drags it. Reset puts it back, and every step can be undone." },
+  { key: "edit", title: "Edit the molecule", text: "With the Edit tool, drag between two nucleotides to pair them, or click one to change its letter, unpair, insert or delete. Typing in the Sequence and Structure lines does the same." },
+  { key: "data", title: "Color by data", text: "Open a table of reactivities or paste one value per nucleotide. These are made-up values; a missing value stays grey, never zero. The other choices color by base, pairing, element, position or strand." },
+  { key: "layers", title: "Shapes and layers", text: "Draw disks, rings, letters or a trace. Under Layers, size the circles, letters, backbone and pair marks, and choose which nucleotides are numbered." },
+  { key: "pseudoknot", title: "Pseudoknots", text: "Pairs written with [ ] are drawn as a line beside each strand, joined by a dashed line. Under Layout, “Pseudoknots as helices” moves the strands together instead." },
+  { key: "layout", title: "Other drawings", text: "The same structure as an arc plot; a circle plot is the third choice. Layout also sets the exterior loop and orientation, mirrors or turns the drawing, and spreads or tightens it." },
+  { key: "table", title: "Many structures", text: "A CSV, TSV, JSON or Parquet file of structures opens as a table: page through it, search names, sequences and structures, or show many at once. Click one to edit it." },
+  { key: "export", title: "Save and export", text: "Save keeps the drawing as a file that opens again exactly as it was. Export writes an SVG or PNG in the current theme; the sun or moon at the top right switches it." },
+  { key: "python", title: "From Python", text: "The same drawings come from the rna_draw package: figure() and grid() make figures in scripts and notebooks, and editor() opens this editor in a notebook cell." },
+] as const;
