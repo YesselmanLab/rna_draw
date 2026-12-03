@@ -16,7 +16,7 @@ const rl_layout = M.cwrap("rl_layout_puzzler", "number", ["string", "number", "n
 const rl_count = M.cwrap("rl_check_overlaps_count", "number", ["number", "number", "number", "number", "number", "number", "number", "number"]);
 const rl_report = M.cwrap("rl_check_overlaps_report", "number", ["number", "number", "number", "number", "number", "number", "number", "number", "number", "number"]);
 const rl_err = M.cwrap("rl_last_error", "string", []);
-const rl_guaranteed = M.cwrap("rl_layout_guaranteed", "number", ["string", ...Array(13).fill("number")]);
+const rl_guaranteed = M.cwrap("rl_layout_guaranteed", "number", ["string", ...Array(14).fill("number")]);
 const rl_pairs = M.cwrap("rl_last_crossing_pairs", "number", ["number", "number"]);
 const rl_lines = M.cwrap("rl_last_crossing_lines", "number", ["number", "number", "number", "number"]);
 const EXTERIOR = ["auto", "line", "arc", "circle"];
@@ -77,7 +77,7 @@ function crossings(meta) {
 function guaranteed(ss, postpassBudget, totalBudget, compactionBudget, areaMinBudget, pseudoknotBudget) {
   const n = ss.length;
   const px = M._malloc(8 * n), py = M._malloc(8 * n), pm = M._malloc(4 * META);
-  const rc = rl_guaranteed(ss, 10.0, 0, 0, 0, 0, postpassBudget, totalBudget, compactionBudget, areaMinBudget, pseudoknotBudget, px, py, pm);
+  const rc = rl_guaranteed(ss, 10.0, 0, 0, 0, 0, 1, postpassBudget, totalBudget, compactionBudget, areaMinBudget, pseudoknotBudget, px, py, pm);
   if (rc < 0) throw new Error(rl_err());
   const x = new Float64Array(M.HEAPF64.buffer, px, n).slice();
   const y = new Float64Array(M.HEAPF64.buffer, py, n).slice();

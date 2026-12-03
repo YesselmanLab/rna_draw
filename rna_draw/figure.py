@@ -60,6 +60,7 @@ def figure(
     diagram: str = "standard",
     orientation: str = "auto",
     dock_pseudoknots: bool = False,
+    helix_width: float = 1.0,
 ) -> Figure:
     """Lay out and draw a secondary structure.
 
@@ -84,6 +85,8 @@ def figure(
         dock_pseudoknots: Move one run of each pseudoknot stem next to its partner and draw
             the stem as a helix, stretching the linkers either side. Otherwise nothing moves
             and a dashed line joins the two runs.
+        helix_width: Distance across a pair as a multiple of the default; above 1 leaves
+            room between the strands.
 
     Returns:
         The figure; check `flagged` to learn whether the layout is clean. Nucleotides in an
@@ -113,6 +116,7 @@ def figure(
         diagram=diagram,
         orientation=orientation,
         dock_pseudoknots=dock_pseudoknots,
+        helix_width=helix_width,
     )
     return Figure(svg, flagged, engine_name, num_overlaps)
 

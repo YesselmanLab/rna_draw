@@ -22,7 +22,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Shape", [], "Disks, rings, letters alone, or a trace of the backbone for large molecules."],
     ["Data", [], "Open a table with a value per nucleotide (SHAPE, DMS) or paste the values. Missing values stay grey."],
     ["Layers", [], "Size and show the circles, letters, backbone, pair marks and numbers."],
-    ["Layout", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, turn, tighten or loosen; draw pseudoknots as helices."],
+    ["Layout", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, turn, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
   ]],
   ["View", [
     ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom."],

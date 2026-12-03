@@ -678,6 +678,7 @@ struct FigureArgs {
   int number_every = rna_layout::render::number_by_length;
   int number_start = 1;
   bool dock_pseudoknots = false;  ///< `LayoutOptions::dock_pseudoknots`.
+  double helix_width = 1.0;       ///< `LayoutOptions::helix_width`.
 };
 
 /**
@@ -719,6 +720,7 @@ py::tuple render_figure_binding(const FigureArgs& args, const LayoutOptionNames&
   layout_options.orientation = option_from_name<rna_layout::Orientation>(
       names.orientation, orientation_names, "orientation");
   layout_options.dock_pseudoknots = args.dock_pseudoknots;
+  layout_options.helix_width = args.helix_width;
   render::FigureOptions figure;
   figure.color = option_from_name<render::ColorMode>(args.color, color_names, "color");
   figure.style = option_from_name<render::NucleotideStyle>(args.style, style_names, "style");
@@ -1204,9 +1206,9 @@ PYBIND11_MODULE(_layout_core, m) {
          const std::string& style, const std::vector<double>& values, bool dark,
          const std::string& background, int number_every, int number_start,
          const std::string& exterior, const std::string& diagram, const std::string& orientation,
-         bool dock_pseudoknots) {
+         bool dock_pseudoknots, double helix_width) {
         return render_figure_binding({structure, sequence, color, style, values, dark, background,
-                                      number_every, number_start, dock_pseudoknots},
+                                      number_every, number_start, dock_pseudoknots, helix_width},
                                      {exterior, diagram, orientation});
       },
       py::arg("structure"), py::arg("sequence") = "", py::arg("color") = "base",
@@ -1215,6 +1217,7 @@ PYBIND11_MODULE(_layout_core, m) {
       py::arg("number_every") = rna_layout::render::number_by_length, py::arg("number_start") = 1,
       py::arg("exterior") = "auto", py::arg("diagram") = "standard",
       py::arg("orientation") = "auto", py::arg("dock_pseudoknots") = false,
+      py::arg("helix_width") = 1.0,
       "Lay out a structure and draw it as SVG: (svg, flagged, engine_name, "
       "num_overlaps). '+' or '&' in the structure separates strands. "
       "color='base'|'paired'|'element'|'position'|'data'|'strand'|'plain', "

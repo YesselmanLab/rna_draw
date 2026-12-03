@@ -71,12 +71,14 @@ struct ShrinkTrace {
  * @param tree      Structure tree of @p structure; must outlive the result.
  * @param pair_map  Partner per nucleotide.
  * @param structure Dot-bracket, quoted in error messages.
+ * @param spacing   Distances the drawing is built with.
  * @throws EngineError On the reach cap, a packer giving up, a degenerate
  *     loop, or a dirty layout at every margin scale.
  */
 [[nodiscard]] SoundLayout build_verified(const structure_tree::StructureTree& tree,
                                          const std::vector<int>& pair_map,
-                                         const std::string& structure);
+                                         const std::string& structure,
+                                         const DrawSpacing& spacing = {});
 
 /**
  * Shrink a sound layout: rotate-then-compact against compact-only, the
@@ -97,6 +99,7 @@ struct ShrinkTrace {
  * @throws EngineError Over 4,000 nt, on a pseudoknot, and wherever
  *     `build_verified` throws; never returns a dirty layout.
  */
-[[nodiscard]] Coords layout(const std::string& structure, const ConstructiveBudgets& budgets = {});
+[[nodiscard]] Coords layout(const std::string& structure, const ConstructiveBudgets& budgets = {},
+                            double helix_width = 1.0);
 
 }  // namespace rna_layout::constructive

@@ -101,4 +101,6 @@ def render_figure(
     exterior: str = "auto",
     diagram: str = "standard",
     orientation: str = "auto",
+    dock_pseudoknots: bool = False,
+    helix_width: float = 1.0,
 ) -> tuple[str, bool, str, int]: ...

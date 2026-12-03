@@ -225,12 +225,12 @@ Coords rescale_or_keep_clean(const Coords& coords, const std::vector<int>& pair_
  *==========================================================================*/
 
 SoundLayout build_verified(const st::StructureTree& tree, const std::vector<int>& pair_map,
-                           const std::string& structure) {
+                           const std::string& structure, const DrawSpacing& spacing) {
   const int n = static_cast<int>(pair_map.size());
   int last_overlaps = 0;
   for (const double margin_scale : margin_scales) {
     try {
-      Envelope envelope(tree, DrawSpacing{}, margin_scale);
+      Envelope envelope(tree, spacing, margin_scale);
       Coords coords = place_exterior(envelope, n);
       const overlap::OverlapResult report =
           overlap::check_overlaps(coords.x, coords.y, pair_map, overlap::OverlapParams{});
@@ -279,7 +279,8 @@ Coords compact_or_keep(const SoundLayout& sound, const std::vector<int>& pair_ma
                                                                                 : plain_result;
 }
 
-Coords layout(const std::string& structure, const ConstructiveBudgets& budgets) {
+Coords layout(const std::string& structure, const ConstructiveBudgets& budgets,
+              double helix_width) {
   const int n = static_cast<int>(structure.size());
   if (n > max_nucleotides) {
     throw EngineError("ConstructiveEngine declines structures over " +
@@ -294,7 +295,9 @@ Coords layout(const std::string& structure, const ConstructiveBudgets& budgets) 
   }
   const std::vector<int> pair_map = make_pair_map(structure);
   const st::StructureTree tree = st::build_structure_tree(pair_map);
-  const SoundLayout sound = build_verified(tree, pair_map, structure);
+  DrawSpacing spacing;
+  spacing.pair_space *= helix_width;
+  const SoundLayout sound = build_verified(tree, pair_map, structure, spacing);
   return rescale_or_keep_clean(compact_or_keep(sound, pair_map, budgets), pair_map);
 }
 

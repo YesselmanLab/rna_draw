@@ -73,6 +73,9 @@ struct LayoutOptions {
   /// is drawn as a helix (`pseudoknot_docking.hpp`); otherwise nothing moves
   /// and a line joins the two runs.
   bool dock_pseudoknots = false;
+  /// Distance across a pair as a multiple of the default, so pair symbols and
+  /// labels get room between the strands. Standard diagram only.
+  double helix_width = 1.0;
   Exterior exterior = Exterior::Auto;
   Diagram diagram = Diagram::Standard;
   Orientation orientation = Orientation::Auto;

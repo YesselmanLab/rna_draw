@@ -108,8 +108,9 @@ int min_witnesses(const Coords& coords, const std::vector<int>& pair_map) {
 
 /// `_layout_at_clearance`: the production puzzler call (no flipping, the
 /// engine's default config-change cap), rescaled to `primary_space`.
-Coords layout_at_clearance(const std::string& structure, double clearance) {
+Coords layout_at_clearance(const std::string& structure, double clearance, double helix_width) {
   PuzzlerOptions options;
+  options.paired *= helix_width;
   options.allow_flipping = false;
   options.max_config_changes = 0;
   options.clearance = clearance;
@@ -118,6 +119,12 @@ Coords layout_at_clearance(const std::string& structure, double clearance) {
     raw = layout_puzzler(structure, options);
   } catch (const std::exception& error) {
     throw EngineError("escalating_clearance failed: " + std::string(error.what()));
+  }
+  // Puzzler's loop geometry has no answer for some loops around a wide pair.
+  const auto finite = [](double value) { return std::isfinite(value); };
+  if (!std::all_of(raw.x.begin(), raw.x.end(), finite) ||
+      !std::all_of(raw.y.begin(), raw.y.end(), finite)) {
+    throw EngineError("escalating_clearance placed a nucleotide nowhere");
   }
   return rescale_coords(raw, primary_space);
 }
@@ -151,7 +158,8 @@ Coords apply_postpass_gate(Coords coords, const std::vector<int>& pair_map,
 
 }  // namespace
 
-Coords escalating_layout(const std::string& structure, const std::vector<double>& ladder) {
+Coords escalating_layout(const std::string& structure, const std::vector<double>& ladder,
+                         double helix_width) {
   const std::size_t n = structure.size();
   if (n < 2) {
     return Coords{std::vector<double>(n, 0.0), std::vector<double>(n, 0.0)};
@@ -170,7 +178,7 @@ Coords escalating_layout(const std::string& structure, const std::vector<double>
   Coords best_coords;
   int best_count = -1;
   for (const double clearance : ladder) {
-    Coords coords = layout_at_clearance(structure, clearance);
+    Coords coords = layout_at_clearance(structure, clearance, helix_width);
     const int count = min_witnesses(coords, pair_map);
     if (best_count < 0 || count < best_count) {
       best_count = count;
@@ -488,7 +496,7 @@ std::optional<LayoutResult> try_production(const std::string& structure,
   const std::vector<int> pair_map = make_pair_map(structure);
   Coords primary;
   try {
-    primary = escalating_layout(structure);
+    primary = escalating_layout(structure, production_clearance_ladder, options.helix_width);
   } catch (const EngineError&) {
     return std::nullopt;
   }
@@ -517,14 +525,15 @@ std::optional<LayoutResult> try_constructive(const std::string& structure,
   }
   Coords coords;
   try {
-    coords = constructive::layout(structure, options.constructive_budgets);
+    coords = constructive::layout(structure, options.constructive_budgets, options.helix_width);
   } catch (const EngineError&) {
     return std::nullopt;
   }
   std::optional<LayoutResult> result = at_largest_clean_radius(
       std::move(coords), make_pair_map(structure), options.target, "constructive");
   if (result) {
-    result->flagged = true;
+    // At another helix width this tier is the usual one, not the last resort.
+    result->flagged = options.helix_width == 1.0;
   }
   return result;
 }

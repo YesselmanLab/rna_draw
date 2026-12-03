@@ -97,12 +97,15 @@ constexpr double primary_space = 20.0;
  * keeping the level with the fewest overlaps over the default adaptive
  * ladder and stopping at zero. Mirrors `EscalatingClearanceEngine.layout`.
  *
+ * @p helix_width scales the distance across a pair (`LayoutOptions::helix_width`).
+ *
  * @return Rescaled coordinates; all zeros below 2 nucleotides.
  * @throws EngineError On a pseudoknot, an empty loop (checked before any
  *     puzzler call), or a failed puzzler call.
  */
 [[nodiscard]] Coords escalating_layout(
-    const std::string& structure, const std::vector<double>& ladder = production_clearance_ladder);
+    const std::string& structure, const std::vector<double>& ladder = production_clearance_ladder,
+    double helix_width = 1.0);
 
 /*===========================================================================
  *  Pipeline (pipeline.py)

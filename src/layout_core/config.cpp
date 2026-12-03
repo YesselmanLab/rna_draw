@@ -44,12 +44,14 @@ double approximate_config_arc_radius(double paired, double unpaired, int stems, 
   const double upper_bound = (paired / 2) / std::sin((angle / (stems + backbones)) / 2);
 
   double radius = 0.5 * (lower_bound + upper_bound);
-  radius = std::fmax(radius, 0.5 * paired);
-  radius = std::fmax(radius, 0.5 * unpaired);
+  // No chord fits a circle smaller than this. A loop too short to close around a wide pair has
+  // no root above it: the radius then stays here and the loop's backbone steps stretch.
+  const double smallest = 0.5 * std::fmax(paired, unpaired);
+  radius = std::fmax(radius, smallest);
 
   for (int iteration = 0; iteration < kMaxRadiusIterations; ++iteration) {
     const double dx = newton_step(paired, unpaired, stems, backbones, angle, radius);
-    radius -= dx;
+    radius = std::fmax(radius - dx, smallest);
     if (std::fabs(dx) < geom::kEpsilon3) {
       break;
     }

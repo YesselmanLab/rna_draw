@@ -108,6 +108,16 @@ def test_a_pseudoknot_stack_is_drawn_as_one_mark():
     assert rd.figure("((((..[..))))..]").svg.count("stroke-dasharray") == 1
 
 
+def test_helix_width_moves_the_strands_apart():
+    # The first engine cannot close these small loops around a wide pair.
+    structure = "(((.(((...)))...)))"
+    for width in (1.5, 2.5):
+        wide = rd.figure(structure, helix_width=width)
+        assert not wide.flagged
+        assert wide.num_overlaps == 0
+        assert "2147483647" not in wide.svg  # every nucleotide has a place
+
+
 def test_docking_draws_a_pseudoknot_as_a_helix():
     docked = rd.figure("((((..[[[[..))))..]]]]", dock_pseudoknots=True)
     assert not docked.flagged
