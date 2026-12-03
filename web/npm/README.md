@@ -16,5 +16,5 @@ const { svg, flagged } = await draw("((((....))))", { sequence: "GGCAGAAAUGCC" }
 document.querySelector("#figure").innerHTML = svg;
 ```
 
-Options (coloring, styles, per-nucleotide data, themes, several strands, pseudoknots) and the rest of
+MIT licence. Options (coloring, styles, per-nucleotide data, themes, several strands, pseudoknots) and the rest of
 the API are in the [documentation](https://yesselmanlab.github.io/rna_draw/docs/javascript/).

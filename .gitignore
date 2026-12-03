@@ -8,6 +8,7 @@ build/
 node_modules/
 web/dist/
 web/npm/dist/
+web/npm/LICENSE
 web/src/engine/wasm/
 build-wasm/
 build-fold/

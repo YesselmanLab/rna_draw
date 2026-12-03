@@ -16,7 +16,10 @@ export default defineConfig({
       name: "engine-beside-the-library",
       enforce: "pre",
       resolveId: (source) => (source.endsWith(`/${ENGINE[0]}`) ? { id: `./${ENGINE[0]}`, external: true } : null),
-      closeBundle: () => ENGINE.forEach((file) => copyFileSync(`src/engine/wasm/${file}`, `npm/dist/${file}`)),
+      closeBundle: () => {
+        ENGINE.forEach((file) => copyFileSync(`src/engine/wasm/${file}`, `npm/dist/${file}`));
+        copyFileSync("../LICENSE", "npm/LICENSE"); // npm packs the licence beside package.json
+      },
     },
   ],
 });

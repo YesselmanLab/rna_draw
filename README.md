@@ -90,6 +90,8 @@ and uploads the Linux wheels to the
 
 ## Credits
 
+rna_draw is released under the [MIT licence](LICENSE).
+
 Developed by the [Yesselman Lab](https://github.com/YesselmanLab) at the University of
 Nebraska–Lincoln. The primary layout follows the RNApuzzler algorithm (Wiegreffe et al., 2019),
 reimplemented here in C++. Folding in the editor is the

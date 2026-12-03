@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Draw nucleic acid secondary structures as SVG: an overlap-checked layout engine (C++ compiled to WebAssembly) for browsers and Node.",
   "keywords": ["RNA", "DNA", "secondary structure", "dot-bracket", "SVG", "bioinformatics", "visualization"],
+  "license": "MIT",
   "homepage": "https://yesselmanlab.github.io/rna_draw/docs/javascript/",
   "repository": { "type": "git", "url": "git+https://github.com/YesselmanLab/rna_draw.git", "directory": "web/npm" },
   "type": "module",
