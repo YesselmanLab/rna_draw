@@ -76,16 +76,59 @@ export function unpair({ structure, sequence, strandEnds, pairMap }: Molecule, i
   return { structure: symbols.join(""), sequence, strandEnds, map: unchanged(structure.length) };
 }
 
-/** Add one unpaired nucleotide after `index` (-1: before the first), on the strand of the nucleotide it comes before. */
-export function insertAfter({ structure, sequence, strandEnds }: Molecule, index: number): Reshaped {
-  const at = index + 1;
-  const splice = (text: string, piece: string) => text.slice(0, at) + piece + text.slice(at);
-  const map = Int32Array.from({ length: structure.length }, (_, i) => (i < at ? i : i + 1));
+/** A stretch of nucleotides to insert: its dot-bracket, and its letters when they were given. */
+export interface Piece {
+  structure: string;
+  sequence?: string;
+}
+
+/**
+ * A piece as it is typed: letters (`GAAA`, an unpaired run), dot-bracket (`((((....))))`), or both
+ * separated by a space. Throws, saying why, when the two differ in length or a bracket has no partner.
+ */
+export function readPiece(text: string): Piece {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const sequence = words.find((word) => /^[A-Za-z]+$/.test(word))?.toUpperCase();
+  const brackets = words.find((word) => /^[.()[\]{}<>]+$/.test(word));
+  if (!words.length || words.length > 2 || words.length !== (sequence ? 1 : 0) + (brackets ? 1 : 0)) throw new Error("A piece to insert is letters, dot-bracket, or both separated by a space.");
+  const structure = brackets ?? ".".repeat(sequence!.length);
+  if (sequence && sequence.length !== structure.length) throw new Error(`The piece has ${sequence.length} letters but ${structure.length} structure symbols.`);
+  for (const [open, close] of FAMILIES) {
+    let depth = 0;
+    for (const symbol of structure) {
+      depth += symbol === open ? 1 : symbol === close ? -1 : 0;
+      if (depth < 0) break;
+    }
+    if (depth !== 0) throw new Error(`The piece's ${open}${close} brackets do not pair up.`);
+  }
+  return { structure, sequence };
+}
+
+/** Add `piece` (one unpaired nucleotide unless given) after `index` (-1: before the first), on the strand of the nucleotide it comes before. */
+export function insertAfter({ structure, sequence, strandEnds }: Molecule, index: number, piece: Piece = { structure: "." }): Reshaped {
+  const at = index + 1, grown = piece.structure.length;
+  const splice = (text: string, added: string) => text.slice(0, at) + added + text.slice(at);
+  const map = Int32Array.from({ length: structure.length }, (_, i) => (i < at ? i : i + grown));
   return {
-    structure: splice(structure, "."),
-    sequence: sequence === undefined ? undefined : splice(sequence, UNKNOWN_BASE),
-    strandEnds: movedEnds(strandEnds, map, structure.length + 1),
+    structure: splice(structure, piece.structure),
+    sequence: sequence === undefined ? undefined : splice(sequence, piece.sequence ?? UNKNOWN_BASE.repeat(grown)),
+    strandEnds: movedEnds(strandEnds, map, structure.length + grown),
     map,
+  };
+}
+
+/** Stack a new pair on the pair of `index`, inside it: one nucleotide after its 5′ end and one before its 3′ end, paired. */
+export function addPair({ structure, sequence, strandEnds, pairMap }: Molecule, index: number): Reshaped {
+  if (pairMap[index] < 0) throw new Error(`Nucleotide ${index + 1} is not paired; select a pair to add one to.`);
+  const [i, j] = index < pairMap[index] ? [index, pairMap[index]] : [pairMap[index], index];
+  const grown = (text: string, five: string, three: string) => text.slice(0, i + 1) + five + text.slice(i + 1, j) + three + text.slice(j);
+  const moved = (k: number) => (k <= i ? k : k < j ? k + 1 : k + 2);
+  return {
+    structure: grown(structure, structure[i], structure[j]),
+    sequence: sequence === undefined ? undefined : grown(sequence, UNKNOWN_BASE, UNKNOWN_BASE),
+    // A strand that ended on the pair's 5′ nucleotide now ends on the new one after it.
+    strandEnds: strandEnds.map((end) => (end === i ? i + 1 : moved(end))),
+    map: Int32Array.from({ length: structure.length }, (_, k) => moved(k)),
   };
 }
 

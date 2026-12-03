@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createEngine, type Engine } from "../engine/core";
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
 import { EditorModel } from "./model";
-import { insertAfter, pairUp, remove, retyped, unpair, withStrands, written, type Molecule } from "./structure";
+import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule } from "./structure";
 
 let engine: Engine;
 beforeAll(async () => {
@@ -42,6 +42,26 @@ describe("editing the structure", () => {
     const { structure, sequence, map } = insertAfter(molecule("((...))", "GGAAACC"), 3);
     expect([structure, sequence, [...map]]).toEqual(["((....))", "GGAANACC", [0, 1, 2, 3, 5, 6, 7]]);
     expect(insertAfter(molecule("(...)"), -1)).toMatchObject({ structure: ".(...)", sequence: undefined });
+  });
+
+  it("inserts a typed piece: a run, a hairpin, or both lines", () => {
+    expect(readPiece("gaaa")).toEqual({ structure: "....", sequence: "GAAA" });
+    expect(readPiece("((...))")).toEqual({ structure: "((...))", sequence: undefined });
+    expect(readPiece(" GGAAACC  ((...)) ")).toEqual({ structure: "((...))", sequence: "GGAAACC" });
+    expect(() => readPiece("((...)")).toThrow(/do not pair up/);
+    expect(() => readPiece("GG ((...))")).toThrow(/2 letters but 7/);
+    expect(() => readPiece("")).toThrow(/letters, dot-bracket/);
+    const { structure, sequence, map } = insertAfter(molecule("((...))", "GGAAACC"), 6, readPiece("((...))"));
+    expect([structure, sequence, [...map]]).toEqual(["((...))((...))", "GGAAACCNNNNNNN", [0, 1, 2, 3, 4, 5, 6]]);
+    expect(insertAfter(molecule("(...)", "GAAAC"), 2, readPiece("UU")).sequence).toBe("GAAUUAC");
+  });
+
+  it("stacks a new pair inside the selected one, from either end", () => {
+    const { structure, sequence, map } = addPair(molecule("((...))", "GGAAACC"), 5);
+    expect([structure, sequence, [...map]]).toEqual(["(((...)))", "GGNAAANCC", [0, 1, 3, 4, 5, 7, 8]]);
+    expect(addPair(molecule(".[[...]]"), 1).structure).toBe(".[[[...]]]");
+    expect(() => addPair(molecule("((...))"), 3)).toThrow(/not paired/);
+    expect(written(addPair({ ...molecule("(((())))", "GGCCGGCC"), strandEnds: [3] }, 3))).toBe("GGCCN+NGGCC\n(((((+)))))");
   });
 
   it("deletes nucleotides, unpairing their partners, but never all of them", () => {

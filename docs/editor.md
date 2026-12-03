@@ -30,6 +30,19 @@ A table needs a `structure` column (also read: `dot_bracket`, `secondary_structu
 columns `sequence`, `name` and `data` (or `reactivity`, `dms`, `shape`) are used when present. JSON
 may be a list of rows or any orientation written by `pandas.DataFrame.to_json`.
 
+## Insert a piece, lengthen a helix
+
+With the Edit tool, select a nucleotide and the bar beside it offers:
+
+- **Add pair** stacks a new pair inside the selected pair. The selection stays, so each further click
+  lengthens the helix by one pair.
+- **Insert** adds what is typed in the box beside it after the selection: letters for an unpaired run
+  (`GAAA`), dot-bracket for a structure (`((((....))))`), or both separated by a space
+  (`GGGGAAAACCCC ((((....))))`). With the box empty it adds one nucleotide. A piece without letters is
+  filled with `N`.
+
+Each is one undo step, and colors and marks stay with their nucleotides.
+
 ## Fold a sequence
 
 **Fold**, beside the Sequence line, predicts the structure of the sequence and shows its free energy

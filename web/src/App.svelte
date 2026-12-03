@@ -16,7 +16,7 @@
   import { DEFAULT_VIEW, type View as DisplaySettings } from "./model/annotations";
   import { EditorModel, type Result, type ScopeKey } from "./model/model";
   import { PAIR_SYMBOLS } from "./model/pairs";
-  import { insertAfter, pairUp, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
+  import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
   import { COLOR_MODES, colorize, legible, withFills, type ColorMode } from "./render/color";
   import { STYLES, fitView, hitTest, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
 
@@ -786,6 +786,11 @@
     return { pair: picked.length === 2 && open.length === 2 ? (picked as [number, number]) : null, paired: open.length < picked.length };
   });
   const lastSelected = () => Math.max(...model!.selected);
+  /** The 5′ nucleotide of the selected pair nearest its loop, where Add pair stacks the next one. */
+  const innermostPaired = () => Math.max(...[...model!.selected].filter((i) => result!.pairMap[i] >= 0).map((i) => Math.min(i, result!.pairMap[i])));
+  /** What Insert adds, as typed; empty for one nucleotide. */
+  let piece = $state("");
+  const insertPiece = () => reshape((molecule) => insertAfter(molecule, lastSelected(), piece.trim() ? readPiece(piece) : undefined));
   function deleteSelection() {
     const gone = [...model!.selected];
     reshape((molecule) => remove(molecule, gone));
@@ -1340,9 +1345,6 @@
             <button disabled={!editable.pair} onclick={() => reshape((molecule) => pairUp(molecule, ...editable.pair!))}
               title="Pair two unpaired nucleotides: Shift-click the second one, or just drag from one to the other">Pair</button>
             <button disabled={!editable.paired} onclick={() => reshape((molecule) => unpair(molecule, model!.selected))} title="Open every pair in the selection">Unpair</button>
-            <i class="sep"></i>
-            <button onclick={() => reshape((molecule) => insertAfter(molecule, lastSelected()))} title="Add a nucleotide after the selection">Insert</button>
-            <button onclick={deleteSelection} title="Delete the selected nucleotides (Delete)">Delete</button>
           {:else}
           {#each ["Color", "Highlight"] as const as what}
             <button class:on={swatchRow === what} aria-expanded={swatchRow === what} onclick={() => (swatchRow = swatchRow === what ? null : what)}>{what}</button>
@@ -1377,6 +1379,15 @@
         </div>
         {#if tool === "edit"}
           <!-- The Edit tool changes the molecule, not its colors. -->
+          <div class="line">
+            <button disabled={!editable.paired} onclick={() => reshape((molecule) => addPair(molecule, innermostPaired()))} title="Stack a new pair inside the selected pair; click again to keep lengthening the helix">Add pair</button>
+            <i class="sep"></i>
+            <input class="piece" type="text" spellcheck="false" autocomplete="off" aria-label="Piece to insert" placeholder="N" bind:value={piece}
+              title="What Insert adds: letters (GAAA), dot-bracket ((((....)))) or both separated by a space. Empty adds one nucleotide."
+              onkeydown={(event) => event.key === "Enter" && insertPiece()} />
+            <button onclick={insertPiece} title="Add the piece, or one nucleotide, after the selection">Insert</button>
+            <button onclick={deleteSelection} title="Delete the selected nucleotides (Delete)">Delete</button>
+          </div>
         {:else if swatchRow === "Color"}
           {@render swatches("Color", () => commit((m) => m.annotations.uncolor(m.selected)))}
         {:else if swatchRow === "Highlight"}
@@ -1848,6 +1859,7 @@
   .selbar button:not(.link), .selbar select { height: 28px; padding-block: 0; }
   .selbar .seg button { flex: none; padding-inline: 9px; }
   .selbar select { width: 124px; }
+  .selbar .piece { flex: 1; min-width: 200px; height: 28px; font: 12px var(--mono); }
   .selbar b.selection { padding: 0 6px; }
   .selbar .count { color: var(--muted); font-size: 12px; padding: 0 4px; white-space: nowrap; }
   .selbar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }

@@ -132,9 +132,11 @@ export class EditorModel {
   /**
    * Take over an edited molecule and its layout. Nucleotide `i` of the old
    * one is now `map[i]` (-1: deleted); colors, highlights, pair symbols and
-   * data follow their nucleotides.
+   * data follow their nucleotides, and those selected stay selected, so an
+   * edit can be repeated.
    */
   restructure(structure: string, layout: LayoutResult, map: Int32Array): Result {
+    const kept = [...this.selected].map((i) => map[i]).filter((i) => i >= 0);
     this.structure = structure;
     this.annotations.remap(map);
     if (this.reactivity) {
@@ -142,7 +144,10 @@ export class EditorModel {
       map.forEach((to, from) => to >= 0 && (values[to] = this.reactivity!.values[from]));
       this.reactivity = { ...this.reactivity, values };
     }
-    return this.adopt(layout);
+    const outcome = this.adopt(layout);
+    if (kept.length === 1) this.selectScope("residue", kept[0]);
+    else this.selectIndices(kept);
+    return outcome;
   }
 
   relayout(options: LayoutOptions = {}): Result {

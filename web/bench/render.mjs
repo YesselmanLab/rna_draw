@@ -683,10 +683,25 @@ async function reshaping(page) {
   await click(page, "Insert");
   now = await settle().then(molecule);
   expect(now.n === 76 && now.sequence[11] === "N" && now.fills[loose] === "#d55e00", "Insert adds an unknown nucleotide after the selection, and the color moves back");
-  await press("Control+z");
-  await press("Control+z");
+  await clickNt(11);
+  await page.getByLabel("Piece to insert").fill("GGGGAAAACCCC ((((....))))");
+  await click(page, "Insert");
+  now = await settle().then(molecule);
+  expect(now.n === 88 && now.sequence.slice(12, 24) === "GGGGAAAACCCC" && now.pairs[12] === 23 && now.pairs[15] === 20, `Insert adds a typed hairpin after the selection (${now.n} nt)`);
+  await page.getByLabel("Piece to insert").fill("((..");
+  await click(page, "Insert");
+  expect((await settle().then(molecule)).n === 88 && (await page.locator(".notes").textContent()).includes("do not pair up"), "a piece with an unpaired bracket is refused, with the reason");
+  await page.getByLabel("Piece to insert").fill("");
+  await clickNt(12);
+  for (let k = 0; k < 2; k++) {
+    await click(page, "Add pair");
+    await settle();
+  }
   now = await molecule();
-  expect(now.n === 76 && now.sequence === start.sequence && now.pairs.join() === start.pairs.join() && now.fills[loose] === "#d55e00", "two undos bring the molecule back");
+  expect(now.n === 92 && now.pairs[12] === 27 && now.pairs[17] === 22 && now.sequence.slice(13, 15) === "NN", `Add pair lengthens the selected helix, a pair a click with the selection kept (${now.n} nt)`);
+  for (let k = 0; k < 5; k++) await press("Control+z");
+  now = await molecule();
+  expect(now.n === 76 && now.sequence === start.sequence && now.pairs.join() === start.pairs.join() && now.fills[loose] === "#d55e00", "undos bring the molecule back");
 
   await clickNt(paired);
   await click(page, "Unpair");
