@@ -69,8 +69,8 @@ constexpr std::array<Themed, 4> strand_colors{{{"#5aa9e6", "#0072b2"},
 constexpr Themed canvas_color{"#0b0e0d", "#fbfcfc"};
 constexpr Themed ink_color{"#e8ecea", "#1a1f1d"};
 constexpr Themed faint_color{"#6b756f", "#8a938f"};
-constexpr Themed backbone_color{"#4a5450", "#a7b0ac"};
-constexpr Themed rung_color{"#6c7873", "#8e9995"};
+constexpr Themed backbone_color{"#616966", "#888f8c"};
+constexpr Themed rung_color{"#6c7873", "#7a8480"};
 constexpr Themed crossing_color{"#8fa7b8", "#5f7f99"};
 constexpr Themed overlap_color{"#e5484d", "#d1383d"};
 constexpr Themed disk_edge_color{"rgba(0,0,0,.35)", "rgba(0,0,0,.22)"};
@@ -119,17 +119,50 @@ std::vector<std::string> ramp(const std::vector<std::string>& stops, int steps) 
   return colors;
 }
 
-/// Dark or white text, whichever has the higher contrast (WCAG relative luminance) on @p hex.
-std::string ink_on(const std::string& hex) {
+/// WCAG relative luminance of a color.
+double luminance_of(const std::string& hex) {
   const auto linear = [](int channel) {
     const double c = channel / 255.0;
     return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
   };
   const std::array<int, 3> rgb = channels_of(hex);
-  const double luminance =
-      0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
-  // Dark ink (#0f1413, luminance 0.007) wins when the color is lighter than the crossover.
-  return (luminance + 0.05) / 0.057 > 1.05 / (luminance + 0.05) ? "#0f1413" : "#ffffff";
+  return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+}
+
+double contrast(double a, double b) { return (std::max(a, b) + 0.05) / (std::min(a, b) + 0.05); }
+
+/// Dark or white text, whichever has the higher contrast on @p hex.
+std::string ink_on(const std::string& hex) {
+  const double fill = luminance_of(hex);
+  return contrast(fill, luminance_of("#0f1413")) > contrast(fill, 1.0) ? "#0f1413" : "#ffffff";
+}
+
+/// The contrast a color drawn bare on the canvas must reach (WCAG 1.4.11, graphics and large text).
+constexpr double bare_contrast = 3.0;
+/// Steps from a color to black or white among which `legible` picks.
+constexpr int legible_steps = 16;
+
+/**
+ * @p hex as drawn with no disk behind it (a letter, ring or trace on the canvas): itself when it
+ * shows well enough, else moved toward black on a light canvas or white on a dark one, by the
+ * fewest sixteenths that do. Mirrors `legible` in color.ts.
+ */
+std::string legible(const std::string& hex, bool dark) {
+  const double ground = luminance_of(themed(canvas_color, dark));
+  const int toward = ground > 0.18 ? 0 : 255;
+  const std::array<int, 3> rgb = channels_of(hex);
+  for (int step = 0; step <= legible_steps; ++step) {
+    char mixed[8];
+    const auto mix = [&](int channel) {
+      return static_cast<int>(
+          std::lround(channel + static_cast<double>(toward - channel) * step / legible_steps));
+    };
+    std::snprintf(mixed, sizeof mixed, "#%02x%02x%02x", mix(rgb[0]), mix(rgb[1]), mix(rgb[2]));
+    if (contrast(luminance_of(mixed), ground) >= bare_contrast) {
+      return mixed;
+    }
+  }
+  return hex;
 }
 
 /// A, U, G or C for a sequence letter (T read as U, any case), else 0.
@@ -1089,7 +1122,13 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
   }
 
   Svg svg;
-  const std::vector<std::string> fills = fills_of(scene);
+  std::vector<std::string> fills = fills_of(scene);
+  if (drawn_style(scene) != NucleotideStyle::disks) {
+    // Without a disk behind it, a color has to show against the canvas itself.
+    for (std::string& fill : fills) {
+      fill = legible(fill, options.dark);
+    }
+  }
   const bool trace = options.style == NucleotideStyle::trace;
   if (count > 0) {
     if (!trace) {

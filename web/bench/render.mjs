@@ -69,7 +69,8 @@ function inspect() {
   let sampled = 0, wrong = 0;
   const stride = Math.max(1, Math.floor(n / 400));
   for (let i = 0; i < n; i += stride) {
-    const color = coloring.palette[coloring.index[i]];
+    const given = coloring.palette[coloring.index[i]];
+    const color = style === "disks" && !trace ? given : window.rnaDraw.legible(given);
     let point;
     if (trace) {
       if (R * (lod === 0 ? 2.2 / d.nodeR : 0.9) < 3) continue; // a hairline: antialiased, no solid pixel
@@ -567,7 +568,8 @@ async function filing(page, { paired, loose, clickNt, press }) {
   expect(svg.name === "tRNA-Phe.svg" && !read.error && read.width > 300 && read.height > 300, `the SVG is a valid image (${read.width}×${read.height}) ${read.error}`);
   expect(read.texts >= 76 + 7 && read.paths > 5 && read.rect === 1, `it has the letters, numbers and background (${read.texts} texts)`);
   const accent = await page.evaluate(() => getComputedStyle(document.querySelector(".stage")).getPropertyValue("--accent").trim());
-  expect(!svg.body.toString().includes(accent) && svg.body.toString().includes("#cc79a7") && svg.body.toString().includes("#f0e442"), "the SVG has the colors and highlight but not the selection ring");
+  const pink = await page.evaluate(() => window.rnaDraw.legible("#cc79a7"));
+  expect(!svg.body.toString().includes(accent) && ["#cc79a7", pink].some((color) => svg.body.toString().includes(color)) && svg.body.toString().includes("#f0e442"), "the SVG has the colors and highlight but not the selection ring");
   await page.getByLabel("Transparent background").check();
   expect(!(await saved("Export SVG")).body.toString().includes("<rect"), "a transparent SVG has no background");
   const png = await saved("Export PNG");

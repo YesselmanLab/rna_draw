@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { createEngine, type Diagram, type Engine, type Exterior, type LayoutResult, type Orientation } from "./engine/core";
   import createRnaLayout from "./engine/wasm/rna_layout.mjs";
   import type { LayoutReply, LayoutRequest } from "./engine/worker";
@@ -15,7 +15,7 @@
   import { EditorModel, type Result, type ScopeKey } from "./model/model";
   import { PAIR_SYMBOLS } from "./model/pairs";
   import { insertAfter, pairUp, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
-  import { COLOR_MODES, colorize, withFills, type ColorMode } from "./render/color";
+  import { COLOR_MODES, colorize, legible, withFills, type ColorMode } from "./render/color";
   import { STYLES, fitView, hitTest, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
 
   const ZOOM_MIN = 0.05;
@@ -456,17 +456,23 @@
     frame ||= requestAnimationFrame(render);
   }
 
-  /** Height the floating controls take at the top and bottom of the stage; a fitted drawing stays between them. */
-  const CHROME = { top: 36, bottom: 44 };
-  /** A stage shorter than this is too small to give any of it up. */
-  const CHROME_MIN_HEIGHT = 420;
-
+  /** Fit the drawing to the stage, clear of the controls that float on it, once they are laid out. */
   function fit() {
     fitted = true;
-    if (!drawing || width <= 0 || height <= 0) return;
-    const { top, bottom } = height < CHROME_MIN_HEIGHT ? { top: 0, bottom: 0 } : CHROME;
-    const inner = fitView(drawing, width, height - top - bottom);
-    view = { ...inner, oy: inner.oy + top };
+    tick().then(() => {
+      if (!fitted || !drawing || !stage || width <= 0 || height <= 0) return;
+      const frame = stage.getBoundingClientRect();
+      const boxes = (selector: string) => [...stage!.querySelectorAll(selector)].map((el) => el.getBoundingClientRect());
+      const bottom = Math.max(0, ...boxes(".corner").map((box) => frame.bottom - box.top));
+      // The hint's row is kept free whether or not the hint shows, so a fit does not depend on the selection.
+      const hint = Math.max(0, ...boxes(".toolhint, .rail button:first-child").map((box) => box.bottom - frame.top));
+      const rail = boxes(".rail")[0] as DOMRect | undefined;
+      // Beside the tool rail or below it, whichever leaves the drawing larger.
+      const places = [{ left: rail ? rail.right - frame.left : 0, top: hint }, { left: 0, top: Math.max(hint, rail ? rail.bottom - frame.top : 0) }];
+      const fits = places.map(({ left, top }) => ({ left, top, inner: fitView(drawing!, width - left, height - top - bottom) }));
+      const best = fits[0].inner.scale >= fits[1].inner.scale ? fits[0] : fits[1];
+      view = { ...best.inner, ox: best.inner.ox + best.left, oy: best.inner.oy + best.top };
+    });
   }
 
   /** Fill the stage with these nucleotides and some room around them. */
@@ -791,6 +797,8 @@
         selected: model ? [...model.selected].sort((a, b) => a - b) : [],
         kind: model?.kind ?? null,
         tool, layoutSeconds, drawMs, tourAt,
+        /** A color as drawn with no disk behind it, for bench/render.mjs. */
+        legible: (color: string) => legible(color, theme().canvas),
         flagged: model?.flagged ?? false,
         overlaps: model?.overlaps ?? [],
         canUndo: model?.canUndo ?? false,

@@ -9,6 +9,7 @@ import { click, draw, examples, openApp } from "./harness.mjs";
 
 const OUT = process.argv[2] || join(tmpdir(), "rna-draw-audit");
 const STYLES = ["Disks", "Rings", "Letters", "Trace"];
+const MODES = ["Base", "Pairing", "Element", "Position", "Strand", "Data", "Plain"];
 /** Windows the controls are checked at: desktop, small laptop, phone. */
 const WINDOWS = [[1440, 900], [1024, 700], [390, 844]];
 /** Random structures drawn, on top of the examples and the fixed ones; AUDIT_RANDOM=10 for a quick look. */
@@ -134,6 +135,35 @@ function measure() {
   const interval = Math.min(numbers[0] ?? Infinity, ...numbers.slice(1).map((value, k) => value - numbers[k]));
   for (let number = interval; number <= n; number += interval) if (!numbers.includes(number)) defect("number-left-out", String(number), R);
 
+  // Contrast (WCAG 1.4.3 large text and 1.4.11 graphics: 3 to 1): every text against what it sits on, every line against the canvas.
+  const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgb = (color) => {
+    pen.clearRect(0, 0, 1, 1);
+    pen.fillStyle = color;
+    pen.fillRect(0, 0, 1, 1);
+    return [...pen.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  };
+  const over = (color, opacity, under) => rgb(color).map((v, k) => v * opacity + under[k] * (1 - opacity));
+  const luminance = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, k) => sum + v * [0.2126, 0.7152, 0.0722][k], 0);
+  const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+  const canvas = rgb(getComputedStyle(document.querySelector(".stage")).getPropertyValue("--canvas").trim());
+  const opacity = (el) => +(el.getAttribute("opacity") ?? 1) * +(el.getAttribute("fill-opacity") ?? 1);
+  const filled = [...host.querySelectorAll("path, circle")].filter((shape) => (shape.getAttribute("fill") ?? "none") !== "none");
+  for (const el of host.querySelectorAll("text")) {
+    const b = el.getBBox();
+    [probe.x, probe.y] = [b.x + b.width / 2, b.y + b.height / 2];
+    const disk = filled.findLast((shape) => shape.isPointInFill(probe));
+    const under = disk ? over(disk.getAttribute("fill"), opacity(disk), canvas) : canvas;
+    const ratio = contrast(over(el.getAttribute("fill") ?? "#000", opacity(el), under), under);
+    if (ratio < 3) defect("text-low-contrast", `${el.getAttribute("fill")} on ${disk ? disk.getAttribute("fill") : "canvas"}: ${ratio.toFixed(1)}`, (3 - ratio) * R);
+  }
+  // A stroke around a filled shape is that shape's rim, not a line on the canvas.
+  const rims = new Set(filled.map((shape) => shape.getAttribute("d")));
+  for (const el of strokes.filter((line) => !rims.has(line.getAttribute("d")))) {
+    const ratio = contrast(over(el.getAttribute("stroke"), +(el.getAttribute("opacity") ?? 1) * +(el.getAttribute("stroke-opacity") ?? 1), canvas), canvas);
+    if (ratio < 3) defect("line-low-contrast", `${el.getAttribute("stroke")}: ${ratio.toFixed(1)}`, (3 - ratio) * R);
+  }
+
   // The picture: an even margin, neither tight nor wasteful.
   if (n) {
     const all = host.querySelector("svg").getBBox();
@@ -143,6 +173,32 @@ function measure() {
   }
   host.remove();
   return { defects, svg };
+}
+
+/** Runs in the page: nucleotides of the fitted drawing that lie under a control floating on the canvas, or off it. */
+function measureScreen() {
+  const { drawing: d, view } = window.rnaDraw;
+  const stage = document.querySelector(".stage").getBoundingClientRect();
+  const R = d.nodeR * view.scale;
+  const covers = [...document.querySelectorAll(".rail, .zoom, .corner > .icon, .corner .chip, .selbar")].map((el) => [el, el.getBoundingClientRect()]);
+  const hint = document.querySelector(".toolhint");
+  if (hint) {
+    const words = document.createRange();
+    words.selectNodeContents(hint);
+    for (const rect of words.getClientRects()) covers.push([hint, rect]);
+  }
+  const under = new Map();
+  let off = 0;
+  for (let i = 0; i < d.x.length; i++) {
+    const x = stage.left + d.x[i] * view.scale + view.ox, y = stage.top + d.y[i] * view.scale + view.oy;
+    if (x - R < stage.left || y - R < stage.top || x + R > stage.right || y + R > stage.bottom) off++;
+    for (const [el, r] of covers) {
+      if (x + R > r.left && x - R < r.right && y + R > r.top && y - R < r.bottom) under.set(el, (under.get(el) ?? 0) + 1);
+    }
+  }
+  const defects = [...under].map(([el, count]) => ({ name: "drawing-under-control", detail: `under .${el.className.split(" ")[0]} at scale ${view.scale.toFixed(2)}`, size: count }));
+  if (off) defects.push({ name: "drawing-off-canvas", detail: `${off} nt`, size: off });
+  return defects;
 }
 
 /** Runs in the page: controls that are cut off, off the window, or overlapping one another. */
@@ -187,8 +243,9 @@ const { page, errors, close } = await openApp();
 /** name → { count, drawings, worst: { size, where, detail, svg } } */
 const found = new Map();
 const record = (where, { name, detail, size }, svg) => {
-  const entry = found.get(name) ?? found.set(name, { count: 0, drawings: new Set(), worst: { size: -1 } }).get(name);
+  const entry = found.get(name) ?? found.set(name, { count: 0, drawings: new Set(), details: new Map(), worst: { size: -1 } }).get(name);
   entry.count++;
+  entry.details.set(detail, (entry.details.get(detail) ?? 0) + 1);
   entry.drawings.add(where);
   if (size > entry.worst.size) entry.worst = { size, where, detail, svg };
 };
@@ -205,22 +262,45 @@ for (const item of list) {
     for (const defect of defects) record(`${item.label} · ${style}`, defect, svg);
   }
 }
+// Every way of coloring, in both themes, on one structure with a sequence.
+await draw(page, list[0].text);
+for (const theme of ["first", "other"]) {
+  for (const mode of MODES) {
+    await click(page, mode);
+    if (mode === "Data") await click(page, "Fill with demo values");
+    for (const style of STYLES) {
+      await click(page, style);
+      const { defects, svg } = await page.evaluate(measure);
+      drawn++;
+      for (const defect of defects) record(`${list[0].label} · ${mode} · ${style} · ${theme} theme`, defect, svg);
+    }
+  }
+  await click(page, "Switch theme");
+}
+await click(page, "Base");
 await click(page, "Disks");
 for (const [width, height] of WINDOWS) {
   await page.setViewportSize({ width, height });
   await draw(page, list[0].text);
   for (const defect of await page.evaluate(measureControls)) record(`window ${width}×${height}`, defect);
+  // Every drawing as it is first shown, fitted to this window.
+  for (const item of list) {
+    await draw(page, item.text);
+    for (const defect of await page.evaluate(measureScreen)) record(`${item.label} · window ${width}×${height}`, defect);
+  }
 }
 for (const error of errors) record("console", { name: "console-error", detail: error, size: 0 });
 await close();
 
 const rows = [...found].sort((a, b) => b[1].count - a[1].count);
 let failed = 0;
-console.log(`${drawn} drawings (${list.length} structures × ${STYLES.length} styles) and ${WINDOWS.length} windows in ${Math.round((Date.now() - started) / 1000)} s\n`);
-for (const [name, { count, drawings, worst }] of rows) {
+console.log(`${drawn} drawings of ${list.length} structures (styles, colorings, themes), each fitted to ${WINDOWS.length} windows, in ${Math.round((Date.now() - started) / 1000)} s\n`);
+for (const [name, { count, drawings, details, worst }] of rows) {
   const allowed = ALLOWED[name] ?? 0;
   if (count > allowed) failed++;
   console.log(`${count > allowed ? "FAIL" : "known"}  ${name}: ${count} in ${drawings.size} (allowed ${allowed}); worst ${worst.size} in "${worst.where}": ${worst.detail}`);
+  // What it is most often: the same detail many times over is one cause.
+  for (const [detail, times] of [...details].sort((a, b) => b[1] - a[1]).slice(0, 6)) console.log(`         ${times} × ${detail}`);
   if (worst.svg) await writeFile(join(OUT, `${name}.svg`), worst.svg);
 }
 for (const name of Object.keys(ALLOWED)) {

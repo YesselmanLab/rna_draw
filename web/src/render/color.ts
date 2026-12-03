@@ -82,15 +82,40 @@ export function ramp(stops: string[], steps = RAMP_STEPS): string[] {
   return out;
 }
 
-/** Dark or white text, whichever has the higher contrast (WCAG relative luminance) on `hex`. */
-function inkOn(hex: string): string {
+/** WCAG relative luminance of a color. */
+function luminance(hex: string): number {
   const [r, g, b] = rgb(hex).map((channel) => {
     const c = channel / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  // Dark ink (#0f1413, luminance 0.007) wins when the color is lighter than the crossover.
-  return (luminance + 0.05) / 0.057 > 1.05 / (luminance + 0.05) ? "#0f1413" : "#ffffff";
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+/** Dark or white text, whichever has the higher contrast on `hex`. */
+function inkOn(hex: string): string {
+  const fill = luminance(hex);
+  return contrast(fill, luminance("#0f1413")) > contrast(fill, 1) ? "#0f1413" : "#ffffff";
+}
+
+/** The contrast a color drawn bare on the canvas must reach (WCAG 1.4.11, graphics and large text). */
+const BARE_CONTRAST = 3;
+/** Steps from a color to black or white among which `legible` picks. */
+const LEGIBLE_STEPS = 16;
+
+/**
+ * `hex` as drawn with no disk behind it (a letter, ring or trace on `canvas`): itself when it shows well enough, else
+ * moved toward black on a light canvas or white on a dark one, by the fewest sixteenths that do. Mirrors `legible` in
+ * render_svg.cpp.
+ */
+export function legible(hex: string, canvas: string): string {
+  const ground = luminance(canvas), toward = ground > 0.18 ? 0 : 255;
+  for (let step = 0; step <= LEGIBLE_STEPS; step++) {
+    const mixed = `#${rgb(hex).map((channel) => Math.round(channel + ((toward - channel) * step) / LEGIBLE_STEPS).toString(16).padStart(2, "0")).join("")}`;
+    if (contrast(luminance(mixed), ground) >= BARE_CONTRAST) return mixed;
+  }
+  return hex;
 }
 
 /**

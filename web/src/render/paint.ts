@@ -5,7 +5,7 @@ import { clearestSpot, labelHalf, numberLabels, type NumberLabel } from "../mode
 import { crossingMarks, segmentsOf, type CrossingMarks, type Point } from "./crossings";
 import { PAIR_SYMBOLS, type Marker, type PairSymbol } from "../model/pairs";
 import type { LayoutResult, RoutedLine } from "../engine/core";
-import type { Coloring } from "./color";
+import { legible, type Coloring } from "./color";
 
 export const STYLES = ["disks", "rings", "letters", "trace"] as const;
 export type Style = (typeof STYLES)[number];
@@ -279,7 +279,14 @@ export function paint(
     return px > -R && px < width + R && py > -R && py < height + R;
   };
 
-  const { index, palette, inks } = look.coloring;
+  // Letters need a sequence and room; without either they fall back to disks.
+  const lettered = d.sequence !== undefined && lod > 1 && R > 4.5;
+  // With the circles off, the letters stand alone (or only the backbone is left).
+  const wanted: Style = set.show_spheres || look.style === "trace" ? look.style : "letters";
+  const style: Style = wanted === "letters" && !lettered ? "disks" : wanted;
+  const { index, inks } = look.coloring;
+  // Without a disk behind it, a color has to show against the canvas itself.
+  const palette = style === "disks" && lod > 0 ? look.coloring.palette : look.coloring.palette.map((color) => legible(color, theme.canvas));
   // Visible nucleotides by palette slot: one path per color, not per nucleotide.
   const slots: number[][] = palette.map(() => []);
   for (let i = 0; i < n; i++) if (visible(i)) slots[index[i]].push(i);
@@ -295,7 +302,7 @@ export function paint(
   c.lineJoin = "round";
 
   // Backbone.
-  c.strokeStyle = theme.dark ? "#4a5450" : "#a7b0ac";
+  c.strokeStyle = theme.dark ? "#616966" : "#888f8c";
   c.lineWidth = (Math.max(0.7, 2.2 * s) * set.backbone_pct) / 100;
   c.beginPath();
   for (let i = 0; i < n; i++) starts(i) ? c.moveTo(X(i), Y(i)) : c.lineTo(X(i), Y(i));
@@ -317,7 +324,7 @@ export function paint(
   const own = new Set(symbols.map((pair) => pair.i));
 
   // Base pairs: rungs, or arches in the arc plot.
-  const rung = theme.dark ? "#6c7873" : "#8e9995";
+  const rung = theme.dark ? "#6c7873" : "#7a8480";
   const rungWidth = (Math.max(0.6, 1.6 * s) * set.pair_pct) / 100;
   c.strokeStyle = rung;
   c.lineWidth = rungWidth;
@@ -498,11 +505,6 @@ export function paint(
     return lod;
   }
 
-  // Letters need a sequence and room; without either they fall back to disks.
-  const lettered = d.sequence !== undefined && lod > 1 && R > 4.5;
-  // With the circles off, the letters stand alone (or only the backbone is left).
-  const wanted: Style = set.show_spheres || look.style === "trace" ? look.style : "letters";
-  const style: Style = wanted === "letters" && !lettered ? "disks" : wanted;
   const circles = (list: number[], radius: number) => {
     c.beginPath();
     for (const i of list) {

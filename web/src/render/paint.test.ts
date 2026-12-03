@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createEngine, DIAGRAMS, EXTERIORS, type Diagram, type Engine, type Exterior } from "../engine/core";
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
 import examples from "../examples.json";
-import { COLOR_MODES, colorize, type Coloring } from "./color";
+import { COLOR_MODES, colorize, legible, type Coloring } from "./color";
 import { crossingMarks } from "./crossings";
 import { bounds, fitView, hitTest, numberingInterval, paint, STYLES, toDrawing, toEngine, type Drawing, type Look, type Style, type Theme, type View } from "./paint";
 
@@ -144,8 +144,7 @@ function paintAndCheck(d: Drawing, v: View, look: Look, theme: Theme, hover = -1
   const R = d.nodeR * s;
   const X = (i: number) => d.x[i] * s + v.ox;
   const Y = (i: number) => d.y[i] * s + v.oy;
-  const { index, palette, inks } = look.coloring;
-  const colors = new Set(palette);
+  const { index, inks } = look.coloring;
 
   expect(rec.numbers.every(Number.isFinite), "every coordinate, radius and width is finite").toBe(true);
   expect(rec.cleared).toBe(1);
@@ -158,6 +157,9 @@ function paintAndCheck(d: Drawing, v: View, look: Look, theme: Theme, hover = -1
   const lettered = d.sequence !== undefined && lod === 2 && R > 4.5;
   const style: Style = look.style === "letters" && !lettered ? "disks" : look.style;
   const trace = lod === 0 || style === "trace";
+  // Only a disk shows its color as given; bare on the canvas, a color is made to stand out from it.
+  const palette = style === "disks" && !trace ? look.coloring.palette : look.coloring.palette.map((color) => legible(color, theme.canvas));
+  const colors = new Set(palette);
 
   // Overlap halos: every overlapping nucleotide, at any zoom — never silent.
   const halos = rec.fills.filter((f) => f.style === theme.red);
@@ -553,7 +555,8 @@ describe("display settings", () => {
     const rec = new Recorder();
     const coloring = colorize("base", { pairMap: d.pairMap, sequence: d.sequence }, theme.dark);
     const lod = paint(rec as unknown as CanvasRenderingContext2D, d, view, theme, WIDTH, HEIGHT, { style, coloring, settings });
-    return { rec, lod, colors: new Set(coloring.palette), scale };
+    // As given on a disk, and as drawn bare on the canvas.
+    return { rec, lod, colors: new Set([...coloring.palette, ...coloring.palette.map((color) => legible(color, theme.canvas))]), scale };
   };
   const disks = (rec: Recorder, colors: Set<string>) => rec.fills.filter((f) => colors.has(f.style)).flatMap((f) => f.path.arcs);
   const backbone = (rec: Recorder) => rec.strokes.find((p) => p.path.lines.length === 9 && p.path.moves.length === 1);
