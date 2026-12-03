@@ -82,7 +82,8 @@ struct NumberLabel {
  * @param layout   A layout from `layout_guaranteed`.
  * @param sequence One letter per nucleotide, or empty for none.
  * @param options  Coloring, style and labels.
- * @return The SVG text, sized to the drawing with a margin for its labels.
+ * @return The SVG text, sized to the drawing with a margin for its labels. A
+ *     nucleotide in one of the layout's overlaps has a red halo.
  * @throws std::invalid_argument if @p sequence or `options.values` is neither
  *     empty nor as long as the layout, or a strand end is out of range.
  */

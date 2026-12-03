@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -64,6 +65,7 @@ constexpr Themed faint_color{"#6b756f", "#8a938f"};
 constexpr Themed backbone_color{"#4a5450", "#a7b0ac"};
 constexpr Themed rung_color{"#6c7873", "#8e9995"};
 constexpr Themed crossing_color{"#8fa7b8", "#5f7f99"};
+constexpr Themed overlap_color{"#e5484d", "#d1383d"};
 constexpr Themed disk_edge_color{"rgba(0,0,0,.35)", "rgba(0,0,0,.22)"};
 
 const std::vector<std::string>& position_stops(bool dark) {
@@ -269,9 +271,8 @@ class Svg {
     if (path.empty()) {
       return;
     }
-    elements_ += "<path d=\"" + path + "\" fill=\"none\" stroke=\"" + color +
-                 "\" stroke-width=\"" + num(width) +
-                 "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"" +
+    elements_ += "<path d=\"" + path + "\" fill=\"none\" stroke=\"" + color + "\" stroke-width=\"" +
+                 num(width) + "\" stroke-linecap=\"round\" stroke-linejoin=\"round\"" +
                  (dash.empty() ? "" : " stroke-dasharray=\"" + dash + "\"") + "/>\n";
   }
 
@@ -293,7 +294,8 @@ class Svg {
   std::string elements_;
 };
 
-const char* const sans_family = "font-family=\"ui-sans-serif, system-ui, Helvetica, Arial, sans-serif\"";
+const char* const sans_family =
+    "font-family=\"ui-sans-serif, system-ui, Helvetica, Arial, sans-serif\"";
 const char* const mono_family = "font-family=\"ui-monospace, SFMono-Regular, Menlo, monospace\"";
 
 std::string font(const char* family, double size_px, int weight, const std::string& color) {
@@ -390,7 +392,8 @@ void draw_pair_arches(Svg& svg, const Scene& scene) {
 void draw_crossing_pairs(Svg& svg, const Scene& scene) {
   std::string path;
   for (const auto& [i, j] : scene.layout->crossing_pairs) {
-    path += "M" + point(scene.x[static_cast<std::size_t>(i)], scene.y[static_cast<std::size_t>(i)]) +
+    path += "M" +
+            point(scene.x[static_cast<std::size_t>(i)], scene.y[static_cast<std::size_t>(i)]) +
             "L" + point(scene.x[static_cast<std::size_t>(j)], scene.y[static_cast<std::size_t>(j)]);
   }
   for (const RoutedLine& line : scene.layout->crossing_lines) {
@@ -423,6 +426,38 @@ NucleotideStyle drawn_style(const Scene& scene) {
                                                                        : wanted;
 }
 
+/// The nucleotides of an overlapping primitive: itself, both ends of a
+/// backbone segment, or both ends of a pair.
+std::vector<int> nucleotides_of(const overlap::PrimId& id, const std::vector<int>& pair_map) {
+  const int last = static_cast<int>(pair_map.size()) - 1;
+  if (id.kind == overlap::PrimKind::bb && id.index < last) {
+    return {id.index, id.index + 1};
+  }
+  const int partner = pair_map[static_cast<std::size_t>(id.index)];
+  if (id.kind == overlap::PrimKind::pair && partner >= 0) {
+    return {id.index, partner};
+  }
+  return {id.index};
+}
+
+/// A red halo under every nucleotide in an overlap, as the editor draws: a
+/// figure of a flagged layout never looks clean.
+void draw_overlap_halos(Svg& svg, const Scene& scene) {
+  std::set<int> overlapping;
+  for (const overlap::Witness& witness : scene.layout->witnesses) {
+    for (const overlap::PrimId& id : {witness.id_a, witness.id_b}) {
+      const std::vector<int> touched = nucleotides_of(id, scene.layout->pair_map);
+      overlapping.insert(touched.begin(), touched.end());
+    }
+  }
+  const std::string paint =
+      "fill=\"" + themed(overlap_color, scene.options->dark) + "\" opacity=\"0.25\"";
+  for (const int i : overlapping) {
+    const auto at = static_cast<std::size_t>(i);
+    svg.circle(scene.x[at], scene.y[at], radius_px + 8 * scene.scale, paint);
+  }
+}
+
 void draw_nucleotides(Svg& svg, const Scene& scene, const std::vector<std::string>& fills) {
   const bool dark = scene.options->dark;
   const NucleotideStyle style = drawn_style(scene);
@@ -434,10 +469,10 @@ void draw_nucleotides(Svg& svg, const Scene& scene, const std::vector<std::strin
                  "fill=\"" + fills[i] + "\" stroke=\"" + themed(disk_edge_color, dark) +
                      "\" stroke-width=\"" + num(std::max(0.5, scene.scale)) + "\"");
     } else {
-      svg.circle(scene.x[i], scene.y[i], radius_px - ring / 2,
-                 "fill=\"" + themed(canvas_color, dark) + "\"" +
-                     (ring > 0 ? " stroke=\"" + fills[i] + "\" stroke-width=\"" + num(ring) + "\""
-                               : ""));
+      svg.circle(
+          scene.x[i], scene.y[i], radius_px - ring / 2,
+          "fill=\"" + themed(canvas_color, dark) + "\"" +
+              (ring > 0 ? " stroke=\"" + fills[i] + "\" stroke-width=\"" + num(ring) + "\"" : ""));
     }
   }
 }
@@ -452,7 +487,7 @@ void draw_letters(Svg& svg, const Scene& scene, const std::vector<std::string>& 
   for (std::size_t i = 0; i < scene.size(); ++i) {
     const std::string color = style == NucleotideStyle::disks ? ink_on(fills[i])
                               : bare                          ? fills[i]
-                                                              : themed(ink_color, scene.options->dark);
+                                     : themed(ink_color, scene.options->dark);
     svg.text(scene.x[i], scene.y[i] + radius_px * 0.06, std::string(1, (*scene.sequence)[i]),
              font(sans_family, size, bare ? 700 : 600, color));
   }
@@ -669,6 +704,7 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
     }
     arches ? draw_pair_arches(svg, scene) : draw_pair_rungs(svg, scene);
     draw_crossing_pairs(svg, scene);
+    draw_overlap_halos(svg, scene);
     if (trace) {
       draw_trace(svg, scene, fills);
     } else {
@@ -679,8 +715,8 @@ std::string render_svg(const LayoutResult& layout, const std::string& sequence,
     draw_strand_ends(svg, scene);
   }
 
-  const std::string size = "width=\"" + std::to_string(width) + "\" height=\"" +
-                           std::to_string(height) + "\"";
+  const std::string size =
+      "width=\"" + std::to_string(width) + "\" height=\"" + std::to_string(height) + "\"";
   std::string out = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " +
                     std::to_string(width) + " " + std::to_string(height) + "\" " + size + ">\n";
   if (!options.background.empty()) {

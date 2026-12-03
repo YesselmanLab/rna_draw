@@ -98,6 +98,21 @@ void test_figure() {
               "the trace style draws no disks, and numbers can be turned off");
 }
 
+void test_overlap_halos() {
+  LayoutResult layout = layout_guaranteed(hairpin);
+  const std::string halo = "fill=\"#d1383d\" opacity=\"0.25\"";
+  expect_true(count_of(render_svg(layout, hairpin_sequence), halo) == 0,
+              "a clean layout has no halo");
+  // Nucleotide 2 on the backbone segment 5-6, and pair 0-11 on nucleotide 2 again.
+  layout.witnesses.push_back(
+      {overlap::OverlapKind::disk_capsule, {overlap::PrimKind::nt, 2}, {overlap::PrimKind::bb, 5}});
+  layout.witnesses.push_back({overlap::OverlapKind::disk_capsule,
+                              {overlap::PrimKind::pair, 0},
+                              {overlap::PrimKind::nt, 2}});
+  expect_true(count_of(render_svg(layout, hairpin_sequence), halo) == 5,
+              "one halo per nucleotide in an overlap: 0, 2, 5, 6 and 11");
+}
+
 void test_data_colors() {
   const LayoutResult layout = layout_guaranteed(hairpin);
   FigureOptions options;
@@ -106,7 +121,8 @@ void test_data_colors() {
   options.values[4] = 1.0;
   options.values[5] = std::nan("");
   const std::string svg = render_svg(layout, hairpin_sequence, options);
-  expect_true(count_of(svg, "fill=\"#a8102c\"") == 1, "the greatest value takes the top of the ramp");
+  expect_true(count_of(svg, "fill=\"#a8102c\"") == 1,
+              "the greatest value takes the top of the ramp");
   expect_true(count_of(svg, "fill=\"#b4bcb8\"") == 1, "a missing value takes the no-data color");
   options.values.pop_back();
   expect_true(throws_invalid_argument([&] { (void)render_svg(layout, hairpin_sequence, options); }),
@@ -155,6 +171,7 @@ int main() {
   test_elements();
   test_number_labels();
   test_figure();
+  test_overlap_halos();
   test_data_colors();
   test_strands();
   if (g_failures == 0) {

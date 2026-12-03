@@ -71,7 +71,8 @@ def figure(
         orientation: `"auto"`, `"wide"` or `"tall"`.
 
     Returns:
-        The figure; check `flagged` to learn whether the layout is clean.
+        The figure; check `flagged` to learn whether the layout is clean. Nucleotides in an
+        overlap are drawn with a red halo.
 
     Raises:
         ValueError: The structure, sequence, data or an option cannot be drawn.
