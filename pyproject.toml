@@ -8,10 +8,22 @@ version = "0.1.0"
 description = "Draw nucleic acid secondary structures with layouts that are checked for overlaps."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Joe Yesselman", email = "jyesselm@unl.edu" }]
-classifiers = ["Programming Language :: Python :: 3"]
+keywords = ["RNA", "secondary structure", "visualization", "bioinformatics"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C++",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Topic :: Scientific/Engineering :: Visualization",
+]
 dependencies = ["matplotlib", "numpy", "seaborn"]
+
+[project.urls]
+Homepage = "https://github.com/YesselmanLab/rna_draw"
+Documentation = "https://yesselmanlab.github.io/rna_draw/docs/"
+Editor = "https://yesselmanlab.github.io/rna_draw/"
 
 [project.optional-dependencies]
 # pytest-timeout caps individual `@pytest.mark.timeout(...)`-marked cases
@@ -31,6 +43,20 @@ cmake.source-dir = "."
 # as-is; the compiled `_layout_core` extension is installed alongside it by
 # CMakeLists.txt's `install(TARGETS ... DESTINATION rna_draw)`.
 wheel.packages = ["rna_draw"]
+# The source distribution carries what the Python package builds from, not the editor, tests or docs.
+sdist.exclude = [
+    ".*", "AGENTS.md", "mkdocs.yml", "benchmarks", "docs", "electron", "examples", "tests", "web",
+    "src/fold_wasm", "src/layout_core/tests",
+]
+
+[tool.cibuildwheel]
+build = "cp3*"
+skip = "*-musllinux_* *-win32 *_i686"
+archs = "auto64"
+test-command = "python -c \"import rna_draw as rd; assert not rd.figure('((((+))))').flagged\""
+
+[tool.cibuildwheel.macos]
+archs = "x86_64 arm64"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

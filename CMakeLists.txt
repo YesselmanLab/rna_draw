@@ -21,7 +21,11 @@ endif()
 # deterministic (no FMA contraction or expression-reassociation drift
 # across builds). Applied to every native target below via
 # `RNA_DRAW_FP_FLAGS`.
-set(RNA_DRAW_FP_FLAGS -ffp-contract=off)
+if(MSVC)
+  set(RNA_DRAW_FP_FLAGS /fp:precise)
+else()
+  set(RNA_DRAW_FP_FLAGS -ffp-contract=off)
+endif()
 
 # pybind11 is a build-system requirement (pyproject.toml [build-system]);
 # locate its CMake config via the interpreter that is actually building us,
