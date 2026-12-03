@@ -6,6 +6,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Send the package to PyPI (for a release whose upload failed)
+        type: boolean
+        default: false
 
 jobs:
   wheels:
@@ -29,7 +34,7 @@ jobs:
       - run: pipx run build --sdist
       - uses: actions/upload-artifact@v4
         with:
-          name: sdist
+          name: wheels-sdist
           path: dist/*.tar.gz
 
   # The editor is built once; each system then wraps it in its own installer.
@@ -90,7 +95,7 @@ jobs:
         run: gh release upload "${{ github.event.release.tag_name }}" $(ls electron/dist/*.{dmg,exe,AppImage,deb,rpm} 2>/dev/null) --clobber
 
   pypi:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || inputs.publish
     needs: [wheels, sdist]
     runs-on: ubuntu-latest
     environment: pypi
@@ -99,6 +104,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: wheels-*  # the package only: the editor and the installers are artifacts too
           path: dist
           merge-multiple: true
       - uses: pypa/gh-action-pypi-publish@release/v1
