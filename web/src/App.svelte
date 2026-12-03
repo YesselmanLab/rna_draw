@@ -6,7 +6,7 @@
   import LayoutWorker from "./engine/worker?worker";
   import examples from "./examples.json";
   import Gallery from "./Gallery.svelte";
-  import { readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
+  import { matches, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
   import { parseValues } from "./io/parse";
   import { openDocument, toDocument } from "./model/document";
   import { exportDrawing, exportFrame, toSvg } from "./render/svg";
@@ -304,11 +304,8 @@
   /** Whether each is drawn without the ends every sequence in the table shares. */
   let trimsShared = $state(false);
   const shared = $derived(sharedEnds(table));
-  /** The rows whose name, sequence or other cells hold what is searched for; all of them when nothing is. */
-  const tableMatches = $derived.by(() => {
-    const query = tableQuery.trim().toLowerCase();
-    return table.flatMap((entry, at) => (!query || entry.label.toLowerCase().includes(query) || entry.sequence?.toLowerCase().includes(query) || entry.detail?.toLowerCase().includes(query) ? [at] : []));
-  });
+  /** The rows that hold what is searched for; all of them when nothing is. */
+  const tableMatches = $derived(table.flatMap((entry, at) => (matches(entry, tableQuery) ? [at] : [])));
 
   function showEntry(at: number) {
     tableAt = at;
@@ -1043,7 +1040,8 @@
         <input
           type="text"
           aria-label="Search structures"
-          placeholder="Search name, sequence, any column"
+          placeholder="Search name, sequence, structure, any column"
+          title="Rows holding every word: a name, a stretch of sequence (T or U) or of dot-bracket such as ((((....)))), or a cell of any column"
           value={tableQuery}
           oninput={(event) => {
             tableQuery = event.currentTarget.value;
@@ -1691,6 +1689,7 @@
   .selbar .count { color: var(--muted); font-size: 12px; padding: 0 4px; white-space: nowrap; }
   .selbar .sep { width: 1px; height: 18px; background: var(--line); margin: 0 3px; }
   .selbar .swatches { padding: 3px 6px 4px; }
+  .selbar .swatches button:not(.link) { height: 22px; } /* round, not the bar's button height */
   .selbar button.icon { width: 28px; }
 
   .notes { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: grid; gap: 6px; justify-items: center; max-width: min(520px, calc(100% - 140px)); pointer-events: none; }

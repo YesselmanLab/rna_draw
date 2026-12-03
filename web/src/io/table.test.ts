@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFrame, readTable, sharedEnds, trimmed } from "./table";
+import { matches, readFrame, readTable, sharedEnds, trimmed } from "./table";
 
 describe("a table of structures", () => {
   it("reads name, sequence and structure by header, in any column order", () => {
@@ -30,6 +30,13 @@ describe("a table of structures", () => {
     expect(trimmed(entries[0], 1, 4).structure).toBe("...(((...)))");
     expect(sharedEnds([entries[0], entries[0]])).toEqual({ head: 16, tail: 0 });
     expect(sharedEnds([entries[0], { label: "c", structure: "(...)" }])).toEqual({ head: 0, tail: 0 });
+  });
+
+  it("searches by name, sequence, structure and other cells, every word at once", () => {
+    const entry = { label: "Hairpin 7", sequence: "GGCGAAAGCC", structure: "(((....)))", detail: "source: lab" };
+    for (const query of ["", "hairpin", "gaaa", "CGAAAG", "gcgaaagc ((....))", "(....) lab"]) expect(matches(entry, query), query).toBe(true);
+    expect(matches({ ...entry, sequence: "GGCGTTAGCC" }, "guua")).toBe(true);
+    for (const query of ["((((", "uuuu", "hairpin ((((", "[["]) expect(matches(entry, query), query).toBe(false);
   });
 
   it("reads a JSON data frame in every layout pandas writes", () => {

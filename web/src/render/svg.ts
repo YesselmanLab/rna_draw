@@ -37,6 +37,9 @@ class SvgContext {
   quadraticCurveTo(cx: number, cy: number, x: number, y: number) {
     this.path += `Q${num(cx)} ${num(cy)} ${num(x)} ${num(y)}`;
   }
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number) {
+    this.path += `C${num(c1x)} ${num(c1y)} ${num(c2x)} ${num(c2y)} ${num(x)} ${num(y)}`;
+  }
   closePath() {
     this.path += "Z";
   }

@@ -110,8 +110,8 @@ export interface Theme {
 }
 
 const TAU = 2 * Math.PI;
-/** Width of a highlight tube, in node radii: wider than a disk, so the color shows around it. */
-const HIGHLIGHT_WIDTH = 3;
+/** Width of a highlight tube, in node radii: wider than a pair is long, so the two strands of a helix join into one band with no slit between. */
+const HIGHLIGHT_WIDTH = 3.2;
 
 /** The box around everything drawn at a position: nucleotide centers and routed pseudoknot lines. */
 export function bounds(d: Pick<Drawing, "x" | "y"> & Partial<Pick<Drawing, "routedLines">>): { minX: number; minY: number; maxX: number; maxY: number } {
@@ -394,10 +394,15 @@ export function paint(
     c.beginPath();
     for (const i of group.indices) {
       if (i >= n || (marked.has(i - 1) && !starts(i))) continue; // each run is drawn from its first nucleotide
-      c.moveTo(X(i), Y(i));
       let end = i;
-      while (!ends(end) && marked.has(end + 1)) c.lineTo(X(++end), Y(end));
+      while (!ends(end) && marked.has(end + 1)) end++;
+      // A smooth curve through every nucleotide of the run (Catmull-Rom), so the band bends like a tube instead of in straight pieces.
+      c.moveTo(X(i), Y(i));
       if (end === i) c.lineTo(X(i), Y(i)); // one nucleotide: a round dot
+      for (let k = i; k < end; k++) {
+        const before = Math.max(k - 1, i), after = Math.min(k + 2, end);
+        c.bezierCurveTo(X(k) + (X(k + 1) - X(before)) / 6, Y(k) + (Y(k + 1) - Y(before)) / 6, X(k + 1) - (X(after) - X(k)) / 6, Y(k + 1) - (Y(after) - Y(k)) / 6, X(k + 1), Y(k + 1));
+      }
     }
     c.stroke();
     c.globalAlpha = 1;

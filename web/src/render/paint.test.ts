@@ -111,6 +111,10 @@ class Recorder {
   }
   closePath() {}
   quadraticCurveTo() {}
+  /** A curved segment counts as a line to its end point. */
+  bezierCurveTo(_c1x: number, _c1y: number, _c2x: number, _c2y: number, x: number, y: number) {
+    this.lineTo(x, y);
+  }
   setLineDash(dash: number[]) {
     this.seen(...dash);
     this.dash = dash;

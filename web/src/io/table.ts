@@ -36,6 +36,18 @@ function cells(text: string, delimiter: string): string[][] {
   return rows.filter((row) => row.some((cell) => cell.trim()));
 }
 
+/**
+ * Whether `entry` holds every word of `query` in its name, sequence (any case, T read as U), structure (a
+ * stretch of dot-bracket, as written) or other cells.
+ */
+export function matches(entry: Entry, query: string): boolean {
+  const rna = (text: string) => text.toLowerCase().replaceAll("t", "u");
+  return query.split(/\s+/).filter(Boolean).every((word) => {
+    const lower = word.toLowerCase();
+    return entry.structure.includes(word) || entry.label.toLowerCase().includes(lower) || !!entry.detail?.toLowerCase().includes(lower) || !!entry.sequence && rna(entry.sequence).includes(rna(word));
+  });
+}
+
 /** The longest cell that is part of a row's `detail`, in characters. */
 const DETAIL_CELL = 40;
 
