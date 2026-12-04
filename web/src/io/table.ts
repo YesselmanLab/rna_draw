@@ -65,7 +65,7 @@ export function tableEntries(rows: Row[]): Entry[] {
   const names = Object.keys(rows[0] ?? {});
   const column = (aliases: string[]) => aliases.map((alias) => names.find((name) => name.trim().toLowerCase() === alias)).find((name) => name !== undefined) ?? "";
   const [structure, sequence, label, values] = [column(COLUMNS.structure), column(COLUMNS.sequence), column(COLUMNS.label), column(COLUMNS.values)];
-  if (!structure) throw new Error(`no "structure" column among: ${names.join(", ") || "(empty table)"}`);
+  if (!structure) throw new Error(`no "structure" column among: ${names.join(", ") || "(empty table)"}. A table needs one named ${COLUMNS.structure.join(", ")}`);
   const text = (cell: unknown) => (cell === null || cell === undefined ? "" : String(cell).trim());
   const others = names.filter((name) => ![structure, sequence, label, values].includes(name));
   return rows.flatMap((row, k) => {

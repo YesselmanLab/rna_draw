@@ -22,13 +22,16 @@ example primer sites) can be trimmed.
 | Kind | Formats |
 |---|---|
 | Structure | dot-bracket (`.dbn`, `.db`, `.txt`), FASTA, CT, BPSEQ |
-| Drawing | `.rnadoc.json` |
+| Session (what Save writes) | `.rnadoc.json` |
 | Table | CSV, TSV, JSON, JSON Lines, Parquet |
 | Reactivity | `.shape`, `.map`, ShapeMapper profiles, delimited text |
 
 A table needs a `structure` column (also read: `dot_bracket`, `secondary_structure`, `ss`). The
 columns `sequence`, `name` and `data` (or `reactivity`, `dms`, `shape`) are used when present. JSON
 may be a list of rows or any orientation written by `pandas.DataFrame.to_json`.
+
+A structure file with several `>name` records opens with a scene for each, named by its record.
+The same guide is in the editor: **Files Open reads**, under the name at the top left.
 
 **Open** in the top bar reads all of them, and so does dropping a file on the drawing. A reactivity
 file, or a table with no structure column, colors the drawing shown instead of replacing it.
@@ -46,14 +49,17 @@ With the Edit tool, select a nucleotide and the bar beside it offers:
 
 Each is one undo step, and colors and marks stay with their nucleotides.
 
-## Scenes and more than one structure
+## Sessions, scenes and more than one structure
 
-A file holds one drawing or many **scenes**. The rows of an opened table are scenes, and **+ Scene**
-in the top bar adds one as a copy of the scene shown, to lay out, recolor or replace. With more than
+A **session** is one drawing or many **scenes**, saved together in one file. The rows of an opened table are scenes, and **+ Scene**
+in the top bar adds one as a copy of the scene shown and shows the scenes side by side, the new one
+outlined; click it to lay it out, recolor or replace it. With more than
 one scene, the controls beside **Save** page through them, search them, delete the one shown, and
-show many side by side; the name at the top left renames it. Every scene is drawn in the same style: shape, color
+show many side by side; the name at the top left
+opens the session's name and the shown scene's name, and both can be changed. Scenes from a table take
+their names from its `name` column. Every scene is drawn in the same style: shape, color
 choice and layers are set once for the file. A table row you edit is kept as you left it. Save writes
-every scene to the one `.rnadoc.json` file; the Python package reads the first scene and keeps the
+every scene to the one `.rnadoc.json` file, named after the session, and Open brings them all back; the Python package reads the first scene and keeps the
 rest when it saves. Undo steps back within a scene, not across a switch of scenes.
 
 To draw several strands together, type them in one structure with `+` between them

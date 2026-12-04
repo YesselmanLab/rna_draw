@@ -15,9 +15,11 @@
     style: Style;
     settings: Settings;
     dark: boolean;
+    /** The scene the editor holds, marked among the tiles. */
+    current: number;
     onpick: (at: number) => void;
   }
-  const { tiles, engine, options, colorMode, style, settings, dark, onpick }: Props = $props();
+  const { tiles, engine, options, colorMode, style, settings, dark, current, onpick }: Props = $props();
 
   /** Room between a drawing and the edge of its tile, in pixels. */
   const TILE_MARGIN = 14;
@@ -33,8 +35,11 @@
     observer.observe(root!);
     return () => observer.disconnect();
   });
-  /** Columns that keep every tile on screen and near `TILE_ASPECT`. */
-  const columns = $derived(Math.max(1, Math.min(tiles.length, Math.round(Math.sqrt((tiles.length * width) / (TILE_ASPECT * Math.max(height, 1)))))));
+  /** The number of columns that gives the largest tiles: each count's tile is as wide as its cell allows at the tile's shape. */
+  const columns = $derived.by(() => {
+    const size = (count: number) => Math.min(width / count, (TILE_ASPECT * height) / Math.ceil(tiles.length / count));
+    return tiles.reduce((best, _, k) => (size(k + 1) > size(best) ? k + 1 : best), 1);
+  });
 
   const layouts = new Map<string, LayoutResult>();
   function layoutOf(structure: string, strandEnds: readonly number[]): LayoutResult {
@@ -100,7 +105,7 @@
 
 <div class="gallery" bind:this={root} style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}>
   {#each tiles as { at, entry }, k (at)}
-    <button onclick={() => onpick(at)} title={entry.detail ?? "Open in the editor"}>
+    <button class:on={at === current} aria-current={at === current} onclick={() => onpick(at)} title={entry.detail ?? "Open in the editor"}>
       <canvas bind:this={canvases[k]}></canvas>
       <span>{entry.label}<small>{entry.structure.length.toLocaleString()} nt</small></span>
     </button>
@@ -132,6 +137,7 @@
     cursor: pointer;
   }
   button:hover { border-color: var(--accent); }
+  button.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
   canvas { width: 100%; height: 100%; min-height: 0; }
   span { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-top: 1px solid var(--line); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   small { color: var(--muted); }

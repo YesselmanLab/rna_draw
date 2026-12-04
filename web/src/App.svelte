@@ -7,7 +7,7 @@
   import type { FoldReply, FoldRequest } from "./engine/fold/worker";
   import FoldWorker from "./engine/fold/worker?worker";
   import examples from "./examples.json";
-  import { REFERENCE, TOUR } from "./help";
+  import { FILE_GUIDE, REFERENCE, TOUR } from "./help";
   import Gallery from "./Gallery.svelte";
   import { matches, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
   import { parseValues } from "./io/parse";
@@ -404,8 +404,8 @@
   let scenes = $state.raw<Scene[]>([{ kept: null }]);
   let sceneAt = $state(0);
   const rowScenes = (rows: Entry[]): Scene[] => rows.map((entry) => ({ kept: null, entry }));
-  /** The file the scenes came from, named in place of one drawing while the grid shows many. */
-  let fileName = $state("");
+  /** The session: every scene on screen, saved together in one file and named after the file it came from. */
+  let session = $state("");
   let sceneQuery = $state("");
   /** Whether each table row is drawn without the ends every sequence in the table shares. */
   let trimsShared = $state(false);
@@ -425,6 +425,36 @@
   }
   /** The scenes that hold what is searched for; all of them when nothing is. */
   const found = $derived(scenes.flatMap((_, at) => (matches(entryOf(at), sceneQuery) ? [at] : [])));
+
+  /** Open `rows` as a session, a scene each; rows that carry values are colored by them. */
+  function openRows(rows: Entry[], label: string) {
+    [scenes, sceneAt, session, sceneQuery] = [rowScenes(rows), 0, label, ""];
+    if (rows[0].values) colorMode = "data";
+    openScene();
+  }
+
+  /** The records of a structure file that holds several: a `>name` line, then dot-bracket with or without a sequence line before it. */
+  function records(content: string): Entry[] | null {
+    const parts = content.split(/^>/m).slice(1).map((part) => part.split("\n").map((line) => line.trim()).filter(Boolean));
+    if (parts.length < 2 || !parts.every((lines) => lines.length === 2 || lines.length === 3)) return null;
+    return parts.map(([label, ...lines]) => ({ label, structure: lines.at(-1)!, sequence: lines.length > 1 ? lines[0] : undefined }));
+  }
+
+  /** Made-up reactivities for a structure: high where unpaired, low where paired. */
+  const demoValues = (paired: boolean[]) =>
+    paired.map((pair, i) => (((pair ? 0.08 : 0.55) + 0.4 * Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1)) * (pair ? 0.5 : 1)).toFixed(2));
+  /** Example sessions: several scenes in one file. */
+  const SESSIONS: { label: string; detail: string; rows: Entry[] }[] = [
+    { label: "Five RNAs", detail: `${examples.length} scenes`, rows: examples },
+    {
+      label: "Hairpin series, made-up reactivities",
+      detail: "6 scenes",
+      rows: [4, 5, 6, 7, 8, 9].map((pairs) => {
+        const structure = `..${"(".repeat(pairs)}....${")".repeat(pairs)}..`;
+        return { label: `${pairs} pairs`, structure, sequence: `AA${"G".repeat(pairs)}GAAA${"C".repeat(pairs)}AA`, values: demoValues([...structure].map((symbol) => symbol !== ".")) };
+      }),
+    },
+  ];
 
   /** Draw the scene shown: as it was kept, or from its table row. */
   function openScene() {
@@ -490,8 +520,10 @@
       if (rows === "data") return await openData(file);
       if (rows && !rows.length) throw new Error("no row holds a structure");
       // A file is the whole list: its rows, its scenes, or the one drawing it holds.
+      const several = rows ?? (parsed ? null : records(content));
+      if (several) return openRows(several, label);
       let input;
-      if (!rows && !parsed) {
+      if (!parsed) {
         try {
           input = (await checker).parseStructure(content, file.name);
         } catch (err) {
@@ -500,11 +532,8 @@
           return;
         }
       }
-      [scenes, sceneAt, fileName, sceneQuery] = [rows ? rowScenes(rows) : [{ kept: null }], 0, file.name, ""];
-      if (rows) {
-        if (rows[0].values) colorMode = "data";
-        openScene();
-      } else if (parsed) await openScenes(parsed, label);
+      [scenes, sceneAt, session, sceneQuery] = [[{ kept: null }], 0, label, ""];
+      if (parsed) await openScenes(parsed, label);
       else load(written(input!), input!.name ?? label);
     } catch (err) {
       error = `${file.name}: ${err instanceof Error ? err.message : String(err)}`;
@@ -595,13 +624,14 @@
     openScene();
   }
 
-  /** A new scene starts as a copy of the one shown, to lay out again, recolor or replace. */
+  /** A new scene starts as a copy of the one shown, to lay out again, recolor or replace; the grid then shows it among the rest. */
   function addScene() {
     if (busy) return;
     keepScene(true);
     name = `Scene ${scenes.length + 1}`;
     scenes = [...scenes, { kept: { ...scenes[sceneAt].kept!, name } }];
     sceneAt = scenes.length - 1;
+    gridSize ||= GRID_SIZES[0]; // show it beside the others: the new scene is seen to be there
   }
 
   function removeScene(at: number) {
@@ -630,7 +660,8 @@
 
   /** Open a saved file: one drawing, or the scenes of several. */
   async function openScenes(data: Record<string, unknown>, label: string) {
-    const { scenes: rest, scene_at: at, ...first } = data;
+    const { scenes: rest, scene_at: at, session: saved, ...first } = data;
+    if (typeof saved === "string" && saved) session = saved;
     const documents = [first, ...(Array.isArray(rest) ? rest : [])] as Record<string, unknown>[];
     scenes = documents.map(({ scene, ...document }, k) => {
       const saved = scene as Record<string, unknown> | undefined;
@@ -640,7 +671,7 @@
     await restore(scenes[sceneAt].kept!); // the look the file was saved with, which its other scenes take too
   }
 
-  /** One scene saves as the drawing it is; several save as the first, with the rest beside it under `scenes`. */
+  /** One scene saves as the drawing it is; a session of several saves as the first, with the rest beside it under `scenes`. */
   async function saveDrawing() {
     if (!(model ?? edited)) return;
     keepScene(true);
@@ -653,9 +684,9 @@
       const own = row ? { valuesText: row.values?.join(" ") ?? "", diagram: "standard" as Diagram } : scene.kept!.look!;
       return { ...document, scene: { name: nameOf(at), ...savedLook({ ...look, valuesText: own.valuesText, diagram: own.diagram }) } };
     });
-    const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt } : scenes[0].kept!.document, null, 1);
-    // Many scenes are saved under their file's name, one under its own.
-    const stem = (rest.length && fileName.replace(/(\.rnadoc)?\.[^.]+$/, "")) || name || "untitled";
+    const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt, session } : scenes[0].kept!.document, null, 1);
+    // A session is saved under its own name, one drawing under the drawing's.
+    const stem = (rest.length && session) || name || "untitled";
     download(`${stem}.rnadoc.json`, new Blob([body], { type: "application/json" }));
   }
 
@@ -1196,10 +1227,7 @@
   /** Stand-in values for trying the data coloring: unpaired nucleotides read higher. */
   function fillDemoValues() {
     if (!drawing) return;
-    const { pairMap } = drawing;
-    valuesText = Array.from(pairMap, (partner, i) =>
-      (((partner < 0 ? 0.55 : 0.08) + 0.4 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1)) * (partner < 0 ? 1 : 0.5)).toFixed(2),
-    ).join(" ");
+    valuesText = demoValues(Array.from(drawing.pairMap, (partner) => partner >= 0)).join(" ");
   }
 
   /** The tour step shown, or -1 when the tour is off. */
@@ -1219,7 +1247,7 @@
     if (model) model.annotations.view = { ...DEFAULT_VIEW }; // each step starts from the plain look
     [tool, colorMode, style] = [key === "edit" ? "edit" : key === "move" ? "rotate" : key === "pseudoknot" || key === "layout" ? "move" : "select", "base", key === "layers" ? "letters" : "disks"];
     diagram = key === "layout" ? "arc_plot" : "standard";
-    if (key === "table") [scenes, fileName, gridSize] = [rowScenes(examples.slice(0, 3)), "examples", GRID_SIZES[0]];
+    if (key === "table") [scenes, session, gridSize] = [rowScenes(examples.slice(0, 3)), "examples", GRID_SIZES[0]];
     await loadExample(examples[key === "pseudoknot" || key === "layout" ? 1 : 0]);
     for (let tick = 0; busy && tick < TOUR_WAIT_TICKS; tick++) await new Promise((done) => setTimeout(done, 25));
     if (tourAt !== at) return; // the tour moved on while this step was drawn
@@ -1240,10 +1268,10 @@
   }
 
   function startTour() {
-    const drawn = snapshot(), kept = { scenes, sceneAt, fileName, gridSize, tool };
+    const drawn = snapshot(), kept = { scenes, sceneAt, session, gridSize, tool };
     afterTour = async () => {
       await restore(drawn);
-      ({ scenes, sceneAt, fileName, gridSize, tool } = kept);
+      ({ scenes, sceneAt, session, gridSize, tool } = kept);
     };
     popover = null;
     showTour(0);
@@ -1287,7 +1315,7 @@
     <div class="anchor">
       <button class="docchip" class:on={popover === "structure"} aria-expanded={popover === "structure"} onclick={() => (popover = "structure")} title="Name, sequence and structure">
         {#if gridShown}
-          <span class="doc">{fileName || name || "untitled"}</span>
+          <span class="doc">{session || name || "untitled"}</span>
           <small>{scenes.length.toLocaleString()} scenes</small>
         {:else}
           <span class="doc">{structure ? name || "untitled" : "No structure open"}</span>
@@ -1297,7 +1325,11 @@
       </button>
       {#if popover === "structure"}
         <div class="pop sheet" role="dialog" aria-label="Structure">
-          <label class="label" for="doc-name">Name</label>
+          {#if scenes.length > 1}
+            <label class="label" for="session-name" title="A session is every scene together; Save writes them all to one file with this name">Session · {scenes.length.toLocaleString()} scenes</label>
+            <input id="session-name" type="text" bind:value={session} placeholder="untitled" />
+          {/if}
+          <label class="label" for="doc-name">{scenes.length > 1 ? `Scene ${sceneAt + 1} name` : "Name"}</label>
           <input id="doc-name" type="text" bind:value={name} placeholder="untitled" />
           <span class="label">Sequence and structure</span>
           {@render structureBox(6)}
@@ -1306,12 +1338,16 @@
             {#each examples as example}
               <button onclick={() => drawFresh(() => loadExample(example))}><span>{example.label}</span><small>{example.detail}</small></button>
             {/each}
+            {#each SESSIONS as { label, detail, rows }}
+              <button onclick={() => ((popover = null), openRows(rows, label))}><span>{label}</span><small>{detail}</small></button>
+            {/each}
           </div>
+          {@render fileGuide()}
         </div>
       {/if}
     </div>
     <button class="ghost" onclick={() => fileInput?.click()} title="Open any file, here or by dropping it on the drawing: a structure (dot-bracket, FASTA, CT, BPSEQ), a table of structures (CSV, TSV, JSON, Parquet), a saved drawing, or a table of values for the drawing shown">Open</button>
-    <button class="ghost" disabled={!model || tourAt >= 0} onclick={addScene} aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace. Every scene is drawn in the same style, and Save keeps them all in one file.">+<span class="word">&nbsp;Scene</span></button>
+    <button class="ghost" disabled={!model || tourAt >= 0} onclick={addScene} aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace, shown beside the others. Every scene is drawn in the same style, and Save keeps them all in one file.">+<span class="word">&nbsp;Scene</span></button>
     <input
       bind:this={fileInput}
       class="structure-file"
@@ -1323,7 +1359,7 @@
         event.currentTarget.value = "";
       }}
     />
-    <button class="ghost" disabled={!model} onclick={saveDrawing} title="Save the drawing as a .rnadoc.json file (⌘S)">Save</button>
+    <button class="ghost" disabled={!model} onclick={saveDrawing} title={scenes.length > 1 ? `Save the session: all ${scenes.length.toLocaleString()} scenes in one .rnadoc.json file, to open again as they are (⌘S)` : "Save the drawing as a .rnadoc.json file, to open again as it is (⌘S)"}>Save</button>
   {#if scenes.length > 1}
     {@const { here, start, end } = scenePage}
     <div class="pager" role="group" aria-label="Scenes">
@@ -1430,6 +1466,18 @@
     </label>
   {/snippet}
 
+  {#snippet fileGuide()}
+    <details class="files">
+      <summary>Files Open reads</summary>
+      <dl>
+        {#each FILE_GUIDE as [kind, endings, needs]}
+          <dt>{kind} <small>{endings}</small></dt>
+          <dd>{needs}</dd>
+        {/each}
+      </dl>
+    </details>
+  {/snippet}
+
   {#snippet structureBox(rows: number)}
     <textarea
       bind:value={text}
@@ -1517,6 +1565,7 @@
         {style}
         {settings}
         {dark}
+        current={sceneAt}
         onpick={(at) => {
           gridSize = 0;
           showScene(at);
@@ -1630,8 +1679,9 @@
       <div class="landing">
         <div class="card">
           <h3>Open a structure</h3>
-          <p>Drop a .dbn, .ct, .bpseq, FASTA or .rnadoc.json file here, or paste a dot-bracket.</p>
+          <p>Press Open or drop a file here, or paste a dot-bracket.</p>
           {@render structureBox(4)}
+          {@render fileGuide()}
           <p class="try">
             Or try
             {#each examples.slice(0, 3) as example}
@@ -2015,6 +2065,12 @@
   .okline.bad { color: var(--red); font-weight: 400; }
   .error { margin: 8px 0 0; color: var(--red); font-size: 12px; }
   .examples { display: grid; gap: 5px; }
+  .files { margin-top: 12px; color: var(--muted); font-size: 12px; }
+  .files summary { cursor: pointer; }
+  .files dl { margin: 6px 0 0; }
+  .files dt { color: var(--ink); font-weight: 600; margin-top: 6px; }
+  .files dt small { color: var(--faint); font: 11px var(--mono); }
+  .files dd { margin: 2px 0 0; }
   .examples button { display: flex; justify-content: space-between; align-items: baseline; text-align: left; }
   .examples small { color: var(--faint); font-family: var(--mono); font-size: 11px; }
 

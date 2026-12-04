@@ -31,14 +31,22 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Zoom to selection", ["Z"], "Esc clears the selection."],
   ]],
   ["Files", [
-    ["Open", [], "One button for every file: a structure (dot-bracket, FASTA, CT, BPSEQ), a saved drawing, a table of structures, or reactivities for the drawing shown. Dropping a file on the canvas does the same."],
-    ["Scenes", [], "One file holds many drawings. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene in the top bar adds a copy of the one shown. The controls beside Save page through them, search them, delete the one shown, or show many at once; the name at the top left renames it. Every scene is drawn in the same style."],
-    ["Save", ["⌘S"], "A .rnadoc.json file that opens again exactly as it was, with every scene."],
+    ["Open", [], "One button for every file: a structure (dot-bracket, FASTA, CT, BPSEQ), a saved drawing, a table of structures, or reactivities for the drawing shown. Dropping a file on the canvas does the same. “Files Open reads”, under the name at the top left, says what each must hold."],
+    ["Scenes and sessions", [], "A session is every scene together, saved in one file. The name at the top left opens the session name and the name of the scene shown; both can be changed, and a table or a file of several records names its scenes itself. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene in the top bar adds a copy of the one shown and shows them side by side. The controls beside Save page through them, search them, delete the one shown, or show many at once; the name at the top left renames it. Every scene is drawn in the same style."],
+    ["Save", ["⌘S"], "Saves the session: one .rnadoc.json file with every scene, which Open brings back exactly as it was."],
     ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],
     ["Undo, Redo", ["⌘Z", "⇧⌘Z"], "Every move, color and edit steps back."],
   ]],
 ];
+
+/** What Open reads: the kind of file, its endings, and what it must hold. Shown beside the examples and on the empty editor. */
+export const FILE_GUIDE = [
+  ["Structure", ".dbn .db .txt .fa .fasta .ct .bpseq", "Dot-bracket, with an optional >name line and sequence line before it. A file with several >name records opens as a session, a scene for each."],
+  ["Table", ".csv .tsv .json .jsonl .parquet", "One structure per row; each row becomes a scene. Needs a column named structure (or dot_bracket, secondary_structure, ss). Columns named sequence, name and data (or reactivity, dms, shape) are used when present; a data cell lists one value per nucleotide."],
+  ["Session", ".rnadoc.json", "What Save writes: every scene with its layout, colors and names, opened again as it was left."],
+  ["Reactivities", ".shape .map .csv .tsv .txt", "One value per nucleotide for the drawing already shown, which it colors. Open a structure first."],
+] as const;
 
 /** The steps of the tour; the editor carries each one out on an example as it is shown. */
 export const TOUR = [

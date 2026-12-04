@@ -614,6 +614,46 @@ async function folding(page) {
 
 /** The <rna-draw> element (public/embed.js) shows a drawing as a figure in a frame, and follows its attributes. */
 /** Scenes hold several drawings in one file, all drawn in one style; a structure can be added to a drawing as a strand. */
+/** A session: every scene, named, saved in one file and opened again as it was; scenes read from a file of several records. */
+async function sessions(page) {
+  const pager = page.getByRole("group", { name: "Scenes" });
+  const count = () => pager.locator("output").textContent();
+  const shown = () => page.locator("header .doc").textContent();
+  const settle = () => page.waitForFunction(() => !document.querySelector(".busy")).then(() => frames(page));
+  const close = () => page.locator(".scrim").click({ position: { x: 1400, y: 800 } });
+  await openSheet(page);
+  expect((await page.locator(".files dt").count()) === 4, "session: the sheet says what each kind of file must hold");
+  await click(page, "Hairpin series, made-up reactivities 6 scenes");
+  await settle();
+  expect((await count()) === "1 of 6" && (await shown()) === "4 pairs" && (await page.locator("#color-by").inputValue()) === "data", `session: an example opens several scenes, colored by their values (${await count()})`);
+  await click(page, "Next scene");
+  await settle();
+  await openSheet(page);
+  await page.locator("#session-name").fill("hairpins");
+  await page.locator("#doc-name").fill("Renamed");
+  await close();
+  const [download] = await Promise.all([page.waitForEvent("download"), click(page, "Save")]);
+  const file = JSON.parse(await readFile(await download.path(), "utf8"));
+  const names = [file, ...file.scenes].map((scene) => scene.scene.name).join();
+  expect(download.suggestedFilename() === "hairpins.rnadoc.json" && file.session === "hairpins", `session: Save names the file after the session (${download.suggestedFilename()})`);
+  expect(names === "4 pairs,Renamed,6 pairs,7 pairs,8 pairs,9 pairs" && file.scenes.every((scene) => scene.scene.values && scene.source.structure.ss), `session: Save writes every scene with its name and values (${names})`);
+  await draw(page, "(((...)))"); // something else on screen, so the reload is what brings the session back
+  await page.locator("input.structure-file").setInputFiles({ name: "other.rnadoc.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await pager.waitFor();
+  await settle();
+  expect((await count()) === "2 of 6" && (await shown()) === "Renamed", `session: the saved file opens every scene again, on the one it was saved on (${await count()})`);
+  await openSheet(page);
+  expect((await page.locator("#session-name").inputValue()) === "hairpins", "session: the session keeps its name through a save");
+  await close();
+  await click(page, "Next scene");
+  await settle();
+  expect((await shown()) === "6 pairs" && (await page.locator("#typed-structure").inputValue()) === "..((((((....))))))..", "session: a scene never opened before the save comes back too");
+  await page.locator("input.structure-file").setInputFiles({ name: "three.dbn", mimeType: "text/plain", buffer: Buffer.from(">first\nGGGAAACCC\n(((...)))\n>second\n((((....))))\n>third\nGGAAACC\n((...))\n") });
+  await settle();
+  expect((await count()) === "1 of 3" && (await shown()) === "first", `session: a file of several records opens a scene for each, named by its record (${await count()})`);
+  await draw(page, "((((....))))");
+}
+
 async function scenes(page) {
   await draw(page, "GGGGAAAACCCC\n((((....))))");
   const pager = page.getByRole("group", { name: "Scenes" });
@@ -625,7 +665,10 @@ async function scenes(page) {
   const settle = () => page.waitForFunction(() => !document.querySelector(".busy")).then(() => frames(page));
   expect((await pager.count()) === 0, "scenes: one drawing shows no scene list");
   await click(page, "Add scene");
-  expect((await count()) === "2 of 2" && (await shown()) === "Scene 2", `scenes: a new scene is added and shown (${await count()})`);
+  await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 2);
+  expect((await count()) === "1–2 of 2" && (await page.locator(".gallery button.on").textContent()).trim().startsWith("Scene 2"), `scenes: a new scene is shown beside the first, and marked (${await count()})`);
+  await page.locator("#scene-view").selectOption({ label: "Show one" });
+  expect((await count()) === "2 of 2" && (await shown()) === "Scene 2", `scenes: the new scene is the one in the editor (${await count()})`);
   await page.getByRole("group", { name: "Shape" }).getByRole("button", { name: "Rings" }).click();
   await page.getByLabel("Show backbone").uncheck();
   await draw(page, "((((....))))+(((...)))");
@@ -862,7 +905,7 @@ async function paging(page) {
   await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 3 && [...document.querySelectorAll(".gallery canvas")].every((tile) => tile.width > 0));
   const inked = await page.evaluate(() => [...document.querySelectorAll(".gallery canvas")].every((tile) => new Set(tile.getContext("2d").getImageData(0, 0, tile.width, tile.height).data).size > 8));
   expect(inked && (await page.locator(".pager output").textContent()) === "1–3 of 3", "the grid draws every row of the table at once");
-  expect((await page.locator("header .doc").textContent()) === "set.csv" && (await page.getByLabel("Sequence", { exact: true }).count()) === 0, "the grid names the table, not one row, and hides the one row's lines");
+  expect((await page.locator("header .doc").textContent()) === "set" && (await page.getByLabel("Sequence", { exact: true }).count()) === 0, "the grid names the table, not one row, and hides the one row's lines");
   await page.locator(".gallery button", { hasText: "three" }).click();
   now = await shown();
   expect(now.name === "three" && (await page.locator(".gallery").count()) === 0, "a click on a tile opens that row in the editor");
@@ -877,6 +920,7 @@ async function paging(page) {
   now = await shown();
   expect(now.sequence === "GCGAAACGA", `an edited row comes back as it was left (${now.sequence})`);
   await click(page, "Add scene");
+  await page.locator("#scene-view").selectOption({ label: "Show one" });
   now = await shown();
   expect(now.count === "4 of 4" && now.sequence === "GCGAAACGA", `a scene added to a table is its next entry (${now.count})`);
 
@@ -1190,6 +1234,7 @@ for (const run of [
     await embedding(page);
     await panels(page);
     await scenes(page);
+    await sessions(page);
     await reshaping(page);
     await paging(page);
   }
