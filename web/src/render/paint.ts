@@ -40,6 +40,8 @@ export interface Drawing {
   arches: boolean;
   /** Selected nucleotides, ringed in the accent color. */
   selected?: Iterable<number>;
+  /** Nucleotides whose partner differs between the target structure and the predicted fold, haloed in amber. */
+  differing?: number[];
   /** The point a selected helix rotates about. */
   pivot?: [number, number] | null;
   /** Highlighted groups, each a soft band under its nucleotides. */
@@ -61,7 +63,7 @@ const screenLines = new WeakMap<LayoutResult, RoutedLine[]>();
  */
 export function toDrawing(
   layout: LayoutResult, x: Float64Array, y: Float64Array,
-  rest: Pick<Drawing, "sequence" | "strandEnds" | "overlapping" | "selected" | "pivot" | "highlights" | "pairs" | "numberStart" | "numberEvery">,
+  rest: Pick<Drawing, "sequence" | "strandEnds" | "overlapping" | "selected" | "differing" | "pivot" | "highlights" | "pairs" | "numberStart" | "numberEvery">,
 ): Drawing {
   let routedLines = screenLines.get(layout);
   if (!routedLines) {
@@ -85,7 +87,7 @@ export function toDrawing(
 export function themeOf(element: Element, dark: boolean): Theme {
   const css = getComputedStyle(element);
   const token = (key: string) => css.getPropertyValue(key).trim();
-  return { dark, canvas: token("--canvas"), ink: token("--ink"), faint: token("--faint"), red: token("--red"), accent: token("--accent") };
+  return { dark, canvas: token("--canvas"), ink: token("--ink"), faint: token("--faint"), red: token("--red"), amber: token("--amber"), accent: token("--accent") };
 }
 
 /** The engine-space point under a screen point. */
@@ -106,6 +108,7 @@ export interface Theme {
   ink: string;
   faint: string;
   red: string;
+  amber: string;
   accent: string;
 }
 
@@ -192,7 +195,7 @@ function besideOf(d: Drawing): Beside {
     if (last > first) end(first, first + 1, "5′"), end(last, last - 1, "3′");
   });
   // The ends carry 5′ and 3′, so only the interval is numbered.
-  const numbers = numberLabels(d.x, d.y, R, every, start, ends, lines);
+  const numbers = numberLabels({ x: d.x, y: d.y, nodeR: R, pairMap: d.pairMap, strandEnds: d.strandEnds }, every, start, ends, lines);
   besides.set(d.y, (placed = { key, marks, ends, numbers }));
   return placed;
 }
@@ -226,12 +229,19 @@ function roundedLine(c: CanvasRenderingContext2D, line: readonly Point[], radius
   c.lineTo(...(points[points.length - 1] as [number, number]));
 }
 
-/** One marker of a pair symbol, centered on `(x, y)`; the triangle points along `(ux, uy)`. */
-/** Half the size of a pair marker when there is room, in node radii. */
-const MARKER_RADII = 0.36;
+/** Half the size of a pair marker when there is room, and the width of its outline, in node radii. */
+const MARKER_RADII = 0.36, MARKER_LINE = 0.13;
 /** How far from the middle of the pair each of two markers is centered, and how far a marker reaches along the pair (the triangle's tip), in marker sizes. */
 const MARKER_SHIFT = 1.3, MARKER_REACH = 1.25;
+/** How far `symbol`'s markers reach from the middle of the pair, in marker sizes. */
+const markerReach = (symbol: PairSymbol) => (symbol.markers.length === 2 ? MARKER_SHIFT + MARKER_REACH : MARKER_REACH);
+/**
+ * The distance across a pair, in node radii, at which `symbol`'s markers are drawn full size between two
+ * disks: a disk, two outline widths of clearance and the markers' reach, either side of the middle.
+ */
+export const symbolSpan = (symbol: PairSymbol): number => (symbol.markers.length ? 2 * (1 + 2 * MARKER_LINE + MARKER_RADII * markerReach(symbol)) : 0);
 
+/** One marker of a pair symbol, centered on `(x, y)`; the triangle points along `(ux, uy)`. */
 function marker(c: CanvasRenderingContext2D, shape: Marker, x: number, y: number, size: number, ux: number, uy: number) {
   if (shape === "circle") {
     c.moveTo(x + size, y);
@@ -420,14 +430,15 @@ export function paint(
     c.globalAlpha = 1;
   }
 
-  // The selection: a ring around each selected nucleotide, and the pivot it rotates about.
-  const selected = [...(d.selected ?? [])].filter(visible);
-  if (selected.length) {
-    const ring = Math.max(R + 3.2 * Math.max(s, 0.5), 3.5);
-    c.fillStyle = theme.accent;
+  // Halos under the shapes: amber where target and fold differ, then the selection in the accent color.
+  const ring = Math.max(R + 3.2 * Math.max(s, 0.5), 3.5);
+  for (const [list, color] of [[d.differing ?? [], theme.amber], [[...(d.selected ?? [])], theme.accent]] as const) {
+    const shown = list.filter(visible);
+    if (!shown.length) continue;
+    c.fillStyle = color;
     c.globalAlpha = 0.9;
     c.beginPath();
-    for (const i of selected) {
+    for (const i of shown) {
       c.moveTo(X(i) + ring, Y(i));
       c.arc(X(i), Y(i), ring, 0, TAU);
     }
@@ -529,11 +540,12 @@ export function paint(
 
   overlapRings();
 
-  // Pair markers, over the shapes: filled for cis, open for trans; two sit either side of the middle, the first toward the 5′ nucleotide.
-  // They take the room between the two letters, less a line's width of clearance at each end (half a glyph's width is about a third of the font size).
+  // Pair markers: filled for cis, open for trans; two sit either side of the middle, the first toward the 5′ nucleotide.
+  // They take the room between the two nucleotides as drawn (disks or rings, else their letters), less two outline
+  // widths of clearance at each end (half a glyph's width is about a third of the font size); with no room, none is drawn.
   const letterSize = ((style === "letters" ? 1.75 : style === "rings" ? 1.05 : 1.15) * set.letter_pct) / 100;
-  const glyphHalf = lettered && style !== "trace" ? 0.34 * R * letterSize : 0;
-  const markerLine = Math.max(1, 0.13 * R);
+  const shapeHalf = (style === "disks" || style === "rings") && set.show_spheres ? R : lettered && style !== "trace" ? 0.34 * R * letterSize : 0;
+  const markerLine = Math.max(1, MARKER_LINE * R);
   c.strokeStyle = rung;
   c.lineWidth = markerLine;
   for (const filled of symbols.length ? [false, true] : []) {
@@ -545,7 +557,8 @@ export function paint(
       const ux = (X(j) - X(i)) / length, uy = (Y(j) - Y(i)) / length;
       const mx = (X(i) + X(j)) / 2, my = (Y(i) + Y(j)) / 2;
       const two = symbol.markers.length === 2;
-      const size = Math.min(MARKER_RADII * R, (length / 2 - glyphHalf - 2 * markerLine) / (two ? MARKER_SHIFT + MARKER_REACH : MARKER_REACH));
+      const size = Math.min(MARKER_RADII * R, (length / 2 - shapeHalf - 2 * markerLine) / markerReach(symbol));
+      if (size <= 0) continue;
       symbol.markers.forEach((shape, k) => marker(c, shape, mx + ux * (two ? (k ? 1 : -1) * MARKER_SHIFT * size : 0), my + uy * (two ? (k ? 1 : -1) * MARKER_SHIFT * size : 0), size, ux, uy));
     }
     c.fill();

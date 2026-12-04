@@ -9,7 +9,7 @@
   import examples from "./examples.json";
   import { FILE_GUIDE, REFERENCE, TOUR } from "./help";
   import Gallery from "./Gallery.svelte";
-  import { filterTest, matches, NO_FILTER, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
+  import { filterTest, matches, NO_FILTER, partners, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
   import { parseValues } from "./io/parse";
   import { SCHEMA, openDocument, toDocument } from "./model/document";
   import { exportDrawing, exportFrame, toSvg } from "./render/svg";
@@ -18,7 +18,7 @@
   import { PAIR_SYMBOLS } from "./model/pairs";
   import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
   import { COLOR_MODES, colorize, legible, withFills, type ColorMode } from "./render/color";
-  import { STYLES, fitView, hitTest, inkExtent, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
+  import { STYLES, fitView, hitTest, inkExtent, paint, symbolSpan, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
 
   const ZOOM_MIN = 0.05;
   const ZOOM_MAX = 50;
@@ -36,13 +36,13 @@
   type Tool = keyof typeof TOOLS;
   /** What the Edit tool does and how, shown in the side panel while it is in hand. */
   const EDITS = [
-    ["Pair", "Drag from one nucleotide to another."],
+    ["Pair", "Drag from one nucleotide to another. A pair that crosses others becomes a pseudoknot, written [ ]."],
     ["Change a letter", "Click a nucleotide, then press A, C, G or U."],
     ["Unpair, add a pair", "Click a paired nucleotide and use the bar beside it."],
     ["Insert", "Click a nucleotide, type a piece such as GAAA or ((((....)))) in the bar, then Insert."],
     ["Delete", "Click a nucleotide, or box several, then press Delete."],
     ["Retype", "Type in the Sequence and Structure lines above; the drawing follows."],
-    ["Target, MFE", "MFE shows the predicted fold of the sequence; Target puts the given structure back."],
+    ["Target, MFE", "Below: MFE shows the predicted fold of the sequence; Target puts the given structure back."],
     ["Several strands", "Type them in the Structure line with + between them."],
   ];
   const BASES = ["A", "C", "G", "U"];
@@ -275,7 +275,9 @@
   /** Whether the drawing shows the predicted fold, following the sequence, in place of the structure as given. */
   let showsMfe = $state(false);
   /** The structure as given, kept while the predicted fold is shown in its place. */
-  let target: string | null = null;
+  let target = $state<string | null>(null);
+  /** Whether nucleotides that pair differently in the target and in the predicted fold are marked. */
+  let marksDifferences = $state(false);
   /** Folding is offered below this many nucleotides (Joe, 2026-12-03). */
   const FOLD_LIMIT = 500;
   let folder: Worker | undefined;
@@ -305,6 +307,7 @@
     if (reply.sequence !== foldable) return;
     if ("error" in reply) return void (error = reply.error);
     folded = reply;
+    if (!showsMfe) return; // folded only to mark the differences
     if (!model) load(`${reply.sequence}\n${reply.structure}`, "");
     else reshape((molecule) => retyped(molecule, { structure: reply.structure, sequence, strandEnds }));
   }
@@ -325,9 +328,17 @@
   }
 
   $effect(() => {
-    if (showsMfe && foldable && foldable !== folded?.sequence) untrack(fold);
+    if ((showsMfe || marksDifferences) && foldable && foldable !== folded?.sequence) untrack(fold);
     // An undo or an edit of the pairing leaves a structure that is no longer the fold.
     else if (showsMfe && !folding && (!foldable || folded?.structure !== structure)) showsMfe = false;
+  });
+
+  /** Nucleotides whose partner in the target is not their partner in the predicted fold. */
+  const differing = $derived.by(() => {
+    const other = showsMfe ? target : folded?.structure;
+    if (!marksDifferences || tool !== "edit" || !model || folded?.sequence !== sequence || other?.length !== structure.length) return [];
+    const shown = partners(structure), compared = partners(other);
+    return [...shown.keys()].filter((i) => shown[i] !== compared[i]);
   });
 
   function retypeSoon() {
@@ -1062,7 +1073,7 @@
     if (!model) return toDrawing(result, result.x, result.y, { sequence, strandEnds, overlapping: [] });
     // The model's own layout: undo can step back to an earlier one than the last result.
     return toDrawing(model.layout, model.x, model.y, {
-      sequence, strandEnds: model.annotations.strandEnds, overlapping: overlapWarnings ? model.overlaps : [], selected: model.selected, pivot: model.pivot,
+      sequence, strandEnds: model.annotations.strandEnds, overlapping: overlapWarnings ? model.overlaps : [], selected: model.selected, differing, pivot: model.pivot,
       highlights: model.annotations.highlights, pairs: model.drawnPairs(), numberStart: model.annotations.view.number_start, numberEvery,
     });
   });
@@ -1247,6 +1258,16 @@
 
   /** The document's display settings, as the Layers panel shows them. */
   const settings = $derived.by(() => (void revision, model ? { ...model.annotations.view } : DEFAULT_VIEW));
+  /** The narrowest helix width, on the slider's steps, at which every pair symbol is drawn full size between its two nucleotides. */
+  const symbolWidth = $derived.by(() => {
+    let need = helixWidth;
+    for (const { i, j, kind, symbol } of (diagram === "standard" && drawing?.pairs) || []) {
+      const span = kind === "nested" ? (symbolSpan(PAIR_SYMBOLS.get(symbol)!) * drawing!.nodeR * settings.sphere_pct) / 100 : 0;
+      need = Math.max(need, (helixWidth * span) / Math.hypot(drawing!.x[j] - drawing!.x[i], drawing!.y[j] - drawing!.y[i]));
+    }
+    return Math.min(HELIX_WIDEST, Math.ceil(need * 10 - 1e-6) / 10);
+  });
+  const HELIX_WIDEST = 2.5;
   /** Number every this many positions: 0 for none, undefined to go by length. Not saved with the document. */
   let numberEvery = $state<number | undefined>(undefined);
   /** True while a slider is being dragged, so the whole drag is one undo step. */
@@ -1523,13 +1544,6 @@
       onkeydown={(event) => event.key === "Enter" && retype()}
       onscroll={() => (structureField!.scrollLeft = sequenceField!.scrollLeft)}
     />
-    <span class="fold seg" role="group" aria-label="Structure shown">
-      {#if !model || structure.length < FOLD_LIMIT}
-        <button class:on={!showsMfe} aria-pressed={!showsMfe} onclick={showTarget} title="Show the structure as given">Target</button>
-        <button class:on={showsMfe} aria-pressed={showsMfe} disabled={!foldable || folding} onclick={showMfe}
-          title="Show the structure this sequence is predicted to fold into (ViennaRNA's minimum free energy fold), folded again whenever the sequence changes. One strand, under {FOLD_LIMIT} nt.">{folding ? "Folding…" : "MFE"}</button>
-      {/if}
-    </span>
     <label for="typed-structure">Structure</label>
     <input
       id="typed-structure"
@@ -1544,7 +1558,6 @@
       onkeydown={(event) => event.key === "Enter" && retype()}
       onscroll={() => (sequenceField!.scrollLeft = structureField!.scrollLeft)}
     />
-    <output class="fold" title="Free energy of the predicted fold">{folded && folded.sequence === sequence && folded.structure === structure ? `${folded.energy.toFixed(1)} kcal/mol` : ""}</output>
     {#if typedNote}<span class="okline bad">✕ {typedNote}</span>{/if}
     {/if}
   </div>
@@ -1556,7 +1569,13 @@
     </label>
   {/snippet}
 
-  {#snippet fileGuide()}
+  {#snippet widenForSymbols()}
+  {#if symbolWidth > helixWidth}
+    <button onclick={() => setOption(helixWidth, symbolWidth, (next) => (helixWidth = next))} title="Pair symbols are drawn small to fit between their two nucleotides. This lays the drawing out again with helices wide enough ({Math.round(symbolWidth * 100)}%) to draw them full size; moves made by hand are lost.">Widen helices for symbols</button>
+  {/if}
+{/snippet}
+
+{#snippet fileGuide()}
     <details class="files">
       <summary>Files Open reads</summary>
       <dl>
@@ -1730,6 +1749,7 @@
                 </optgroup>
               {/each}
             </select>
+            {@render widenForSymbols()}
           {/if}
           <i class="sep"></i>
           <button disabled={!canFlip} onclick={() => commit((m) => m.flipSelection())}
@@ -1968,7 +1988,20 @@
       <dl class="guide">
         {#each EDITS as [what, how]}<dt>{what}</dt><dd>{how}</dd>{/each}
       </dl>
-
+      <div class="row">
+    <span class="seg" role="group" aria-label="Structure shown">
+      {#if !model || structure.length < FOLD_LIMIT}
+        <button class:on={!showsMfe} aria-pressed={!showsMfe} onclick={showTarget} title="Show the structure as given">Target</button>
+        <button class:on={showsMfe} aria-pressed={showsMfe} disabled={!foldable || folding} onclick={showMfe}
+          title="Show the structure this sequence is predicted to fold into (ViennaRNA's minimum free energy fold), folded again whenever the sequence changes. One strand, under {FOLD_LIMIT} nt.">{folding ? "Folding…" : "MFE"}</button>
+      {/if}
+    </span>
+        <output class="fold" title="Free energy of the predicted fold">{folded && folded.sequence === sequence && folded.structure === structure ? `${folded.energy.toFixed(1)} kcal/mol` : ""}</output>
+      </div>
+      <label class="ctl" title="Mark every nucleotide that pairs differently in the target and in the predicted fold (ViennaRNA's minimum free energy fold). One strand, under {FOLD_LIMIT} nt."><input type="checkbox" bind:checked={marksDifferences} disabled={!foldable} />Mark where target and MFE differ</label>
+      {#if marksDifferences && model && folded?.sequence === sequence}
+        <p class="hint" class:warn={differing.length > 0}>{differing.length ? `${differing.length} of ${structure.length} nucleotides pair differently` : "The sequence folds into the target"}</p>
+      {/if}
     </section>
     {:else}
     <section class="layout">
@@ -1978,9 +2011,10 @@
       {@render choice("layout-orientation", "Orientation", "Turn the drawing so it is wider than tall, or taller than wide", orientation, [["auto", "Auto"], ["wide", "Wide"], ["tall", "Tall"]], (v) => setOption(orientation, v as Orientation, (next) => (orientation = next)))}
       <label class="ctl" title="Move each pseudoknot strand next to its partner and draw the pairs as a helix; the linkers either side stretch"><input type="checkbox" checked={dockPseudoknots} onchange={(e) => setOption(dockPseudoknots, e.currentTarget.checked, (next) => (dockPseudoknots = next))} />Pseudoknots as helices</label
       ><label class="ctl" title="Distance between the two strands of every helix; wider leaves room for pair symbols"><span>Helix width</span>
-        <input type="range" min="100" max="250" step="10" value={helixWidth * 100} disabled={diagram !== "standard"} onchange={(e) => setOption(helixWidth, e.currentTarget.valueAsNumber / 100, (next) => (helixWidth = next))} />
+        <input type="range" min="100" max={HELIX_WIDEST * 100} step="10" value={helixWidth * 100} disabled={diagram !== "standard"} onchange={(e) => setOption(helixWidth, e.currentTarget.valueAsNumber / 100, (next) => (helixWidth = next))} />
         <output>{Math.round(helixWidth * 100)}%</output>
       </label>
+      {@render widenForSymbols()}
       {#if model}
         <div class="row" role="group" aria-label="Whole drawing">
           <button onclick={() => commit((m) => m.flipDrawing())} title="Mirror left to right">Mirror</button>
@@ -2064,7 +2098,7 @@
   .strip {
     grid-area: strip;
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto 1fr;
     gap: 3px 10px;
     align-items: center;
     padding: 6px 12px;
@@ -2074,8 +2108,6 @@
   .strip label { color: var(--muted); font-size: 12px; }
   .strip input { font: 12px/1.4 var(--mono); letter-spacing: 0.08em; background: var(--sunk); }
   .strip .okline { grid-column: 2 / -1; margin: 0; text-align: left; }
-  .strip .fold { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
-  .strip .seg { gap: 0; }
   header > .pager { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
   .pager output { color: var(--muted); font-size: 12px; white-space: nowrap; margin-right: 6px; }
   .pager input[type="text"] { width: 160px; font: inherit; letter-spacing: 0; }
@@ -2159,6 +2191,7 @@
   .row.first { margin-top: 0; }
   .hint { margin: 8px 0 0; color: var(--faint); font-size: 11.5px; }
   .hint.warn { color: var(--amber); }
+  output.fold { color: var(--muted); font-size: 12px; align-self: center; }
   .okline { margin-left: auto; color: var(--green); font-size: 12px; font-weight: 600; text-align: right; }
   .okline.bad { color: var(--red); font-weight: 400; }
   .error { margin: 8px 0 0; color: var(--red); font-size: 12px; }
@@ -2344,7 +2377,7 @@
   }
   /* A phone on its side: sequence and structure share one line, the drawing gets the height. */
   @media (max-height: 500px) and (min-width: 761px) {
-    .strip { grid-template-columns: auto 1fr auto auto 1fr; }
+    .strip { grid-template-columns: auto 1fr auto 1fr; }
   }
   @media (pointer: coarse) {
     /* Smaller type makes a phone zoom the whole page in when a field is tapped. */

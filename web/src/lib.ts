@@ -15,8 +15,8 @@ export type { ColorMode, LayoutResult, Style, Theme };
 
 /** The editor's two themes (the `--canvas`, `--ink`, … of App.svelte). */
 export const THEMES: { light: Theme; dark: Theme } = {
-  light: { dark: false, canvas: "#fbfcfc", ink: "#1a1f1d", faint: "#8a938f", red: "#d1383d", accent: "#0f9d8f" },
-  dark: { dark: true, canvas: "#0b0e0d", ink: "#e8ecea", faint: "#6b756f", red: "#e5484d", accent: "#2bd4c2" },
+  light: { dark: false, canvas: "#fbfcfc", ink: "#1a1f1d", faint: "#8a938f", red: "#d1383d", amber: "#b7791f", accent: "#0f9d8f" },
+  dark: { dark: true, canvas: "#0b0e0d", ink: "#e8ecea", faint: "#6b756f", red: "#e5484d", amber: "#f2c14e", accent: "#2bd4c2" },
 };
 
 /** How the structure is laid out; every key is optional. */

@@ -13,6 +13,8 @@ import { EditorModel, type ScopeKey, type Template } from "./model";
 import { numberLabels } from "./numbers";
 import { pairKey, PAIR_SYMBOLS } from "./pairs";
 
+const chainOf = (model: EditorModel) => ({ x: model.x, y: model.y, nodeR: model.nodeR, pairMap: model.layout.pairMap, strandEnds: model.annotations.strandEnds });
+
 interface State {
   x: number[];
   y: number[];
@@ -153,7 +155,7 @@ function expectState(model: EditorModel, want: State, what: string): void {
   expect(observed(model), what).toEqual({ ...exact, flagged: exact.flagged || model.staleLines > 0 });
   expectClose(model.x, x, `${what}: x`);
   expectClose(model.y, y, `${what}: y`);
-  const labels = numberLabels(model.x, model.y, model.nodeR, numberInterval, model.annotations.view.number_start);
+  const labels = numberLabels(chainOf(model), numberInterval, model.annotations.view.number_start);
   expect(labels.map((label) => [label.index, label.text]), `${what}: numbers`).toEqual(numbers.map(([index, , , text]) => [index, text]));
   expectClose(labels.flatMap((label) => [label.x, label.y]), numbers.flatMap(([, lx, ly]) => [lx, ly]), `${what}: number positions`);
   expectClose(model.pivot, pivot, `${what}: pivot`);
@@ -165,7 +167,7 @@ function expectState(model: EditorModel, want: State, what: string): void {
 /** The positions the model has now, in the fixture's shape and precision. */
 function positions(model: EditorModel): Pick<State, "x" | "y" | "numbers" | "pivot" | "clamp" | "node_r" | "nudge_step"> {
   const round = (value: number) => Math.round(value * 1e9) / 1e9;
-  const labels = numberLabels(model.x, model.y, model.nodeR, numberInterval, model.annotations.view.number_start);
+  const labels = numberLabels(chainOf(model), numberInterval, model.annotations.view.number_start);
   const clamp = model.clamp;
   return {
     x: Array.from(model.x, round),
@@ -225,7 +227,7 @@ function expectJsonClose(got: unknown, want: unknown, path: string): void {
 
 it("keeps position numbers off each other where two numbered nucleotides face the same gap", () => {
   const model = EditorModel.fromStructure(engine, "(((((((..((((........)))).((((.........)))).....(((((.......))))))))))))....");
-  const labels = numberLabels(model.x, model.y, model.nodeR, 10).filter((label) => (label.index + 1) % 10 === 0);
+  const labels = numberLabels(chainOf(model), 10).filter((label) => (label.index + 1) % 10 === 0);
   const gaps = labels.flatMap((a, k) => labels.slice(k + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y)));
   expect(Math.min(...gaps)).toBeGreaterThan(2 * model.nodeR);
 });

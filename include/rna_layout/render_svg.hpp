@@ -73,13 +73,18 @@ struct Numbering {
   std::vector<Vec2> avoid;
   /// Lines of the drawing a number stays off: backbone, pairs, pseudoknot marks.
   std::vector<Line> lines;
+  /// Each nucleotide's partner, -1 where unpaired; empty reads as all unpaired.
+  std::vector<int> pair_map;
+  /// The last nucleotide of every strand but the last.
+  std::vector<int> strand_ends;
 };
 
 /**
  * Labels for every nucleotide whose number is a multiple of the interval. Each
- * sits beside its nucleotide, as near as leaves it clear of the neighbouring
- * disks, the labels already placed and the lines, pointing away from the
- * drawing's centroid when it can. A number with no clear spot is left out.
+ * sits on the outside of the drawing at its nucleotide: away from its partner,
+ * or from the inside of the bend its strand makes. It turns from there or moves
+ * out only when a disk, a placed label or a line is in the way. A number with
+ * no clear spot is left out.
  *
  * @param coords    Nucleotide centers.
  * @param node_r    Disk radius, in the units of @p coords.

@@ -98,7 +98,7 @@ export function exportFrame(d: Drawing): { view: View; width: number; height: nu
 
 /** What an export shows: the drawing without the editor's selection marks. */
 export function exportDrawing(d: Drawing): Drawing {
-  return { ...d, selected: undefined, pivot: null };
+  return { ...d, selected: undefined, differing: undefined, pivot: null };
 }
 
 /**

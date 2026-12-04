@@ -18,7 +18,7 @@ const RANDOM = +(process.env.AUDIT_RANDOM ?? 150);
  * Defects still present, by name: the audit fails when a count rises above its entry here (a defect not named
  * is allowed none). Lower an entry whenever a fix lowers the count.
  */
-const ALLOWED = { "number-left-out": 20 };
+const ALLOWED = { "number-left-out": 8 };
 
 /** A seeded generator (mulberry32), so every run audits the same drawings. */
 function seeded(seed) {

@@ -589,7 +589,7 @@ async function filing(page, { paired, loose, clickNt, press }) {
 /** The Edit tool changes the molecule and what is painted on it follows; overlap warnings can be switched off. */
 /** Fold predicts the structure of the sequence, undoes like any edit, and follows the sequence when asked to. */
 async function folding(page) {
-  await draw(page, "GGGGAAAACCCC\n............", "Style");
+  await draw(page, "GGGGAAAACCCC\n............", "Edit");
   const structure = () => page.locator("#typed-structure").inputValue();
   const foldedTo = (brackets) => page.waitForFunction((want) => document.querySelector("#typed-structure").value === want && !document.querySelector(".busy"), brackets, { timeout: 20000 }).then(() => true, () => false);
   const mfe = page.getByRole("button", { name: "MFE", exact: true });
@@ -606,7 +606,17 @@ async function folding(page) {
   expect(await foldedTo("((((....))))") && (await lit()) === "true", "fold: while MFE is shown, a changed sequence is folded again");
   await click(page, "Target");
   expect(await foldedTo("............") && (await lit()) === "false", "fold: Target puts back the structure as given");
-  await draw(page, "GGGAAACCC&GGGAAACCC\n(((...)))&(((...)))", "Style");
+  const marks = page.getByLabel("Mark where target and MFE differ");
+  await marks.check();
+  const counted = (text) => page.locator("aside .hint", { hasText: text }).waitFor({ timeout: 20000 }).then(() => true, () => false);
+  expect(await counted("8 of 12 nucleotides pair differently"), "fold: the unpaired target differs from the fold at its eight paired nucleotides");
+  await mfe.click();
+  expect(await foldedTo("((((....))))") && await counted("8 of 12"), "fold: the same differences are marked on the fold");
+  await click(page, "Target");
+  await page.locator("#typed-structure").fill("((((....))))");
+  expect(await counted("The sequence folds into the target"), "fold: a target the sequence folds into has no differences");
+  await marks.uncheck();
+  await draw(page, "GGGAAACCC&GGGAAACCC\n(((...)))&(((...)))", "Edit");
   expect(await mfe.isDisabled(), "fold: two strands cannot be folded");
   await draw(page, `${"A".repeat(500)}\n${".".repeat(500)}`, "Style");
   expect((await mfe.count()) === 0, "fold: not offered at 500 nt or more");

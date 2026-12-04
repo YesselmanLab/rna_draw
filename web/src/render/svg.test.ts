@@ -5,7 +5,7 @@ import { colorize } from "./color";
 import { toDrawing, type Drawing, type Style, type Theme } from "./paint";
 import { exportFrame, toSvg } from "./svg";
 
-const THEME: Theme = { dark: false, canvas: "#fbfcfc", ink: "#101418", faint: "#7a8580", red: "#d92d20", accent: "#0f9d8f" };
+const THEME: Theme = { dark: false, canvas: "#fbfcfc", ink: "#101418", faint: "#7a8580", red: "#d92d20", amber: "#b7791f", accent: "#0f9d8f" };
 let engine: Engine;
 beforeAll(async () => {
   engine = createEngine(await createRnaLayout());

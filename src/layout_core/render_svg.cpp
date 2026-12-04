@@ -32,9 +32,13 @@ constexpr double radius_px = 10.0;
 /// Margin on every side of what is drawn.
 constexpr double margin_px = 1.5 * radius_px;
 constexpr int label_directions = 16;
+/// The most turns from the direction asked for that still point to its side: under a quarter circle.
+constexpr int label_outward_turns = label_directions / 4 - 1;
 /// Half the width of a label per character, and half its height, in radii.
 constexpr double label_half_character = 0.29;
 constexpr double label_half_height = 0.4;
+/// Half the width of the widest line drawn, in radii: the backbone of the trace style.
+constexpr double label_line_half = 0.45;
 /// Gaps tried between a nucleotide and its label, in radii: the next only when the one before
 /// leaves no clear spot.
 constexpr std::array<double, 3> label_gaps = {0.6, 1.4, 2.2};
@@ -828,11 +832,13 @@ double distance_to(const Line& line, double px, double py) {
 }
 
 /**
- * Where the label of nucleotide @p i, @p characters long, goes: one of 16
- * directions, its box the nearest gap from the disk that leaves it clear of
- * the other disks, the placed labels and the lines. Among spots about as
- * clear (a radius of room is as good as more), the one nearest the direction
- * @p prefer wins. When every spot touches something, the one touching least.
+ * Where the label of nucleotide @p i, @p characters long, goes. It sits in the
+ * direction @p prefer, at the nearest gap from the disk, whenever its box is
+ * clear there of the other disks, the placed labels and the lines. Only when
+ * something is in the way does it turn, a sixteenth of a circle at a time to
+ * either side, or move out a gap: first among the directions on the side
+ * @p prefer points to, then among the rest. When every spot touches
+ * something, the one touching least.
  */
 LabelSpot clearest_spot(const LabelField& field, std::size_t i, std::size_t characters,
                         const Vec2& prefer) {
@@ -865,41 +871,46 @@ LabelSpot clearest_spot(const LabelField& field, std::size_t i, std::size_t char
   }
   LabelSpot fallback{{cx + prefer.x * r * 2, cy + prefer.y * r * 2}, false};
   double clearest = -std::numeric_limits<double>::infinity();
-  for (const double gap : label_gaps) {
-    Vec2 spot = fallback.at;
-    double best = -std::numeric_limits<double>::infinity();
-    double room = best;
-    for (int k = 0; k < label_directions; ++k) {
-      const double angle = 2 * pi * k / label_directions;
-      const double dx = std::cos(angle);
-      const double dy = std::sin(angle);
-      const double out = r * (1 + gap) + half_width * std::abs(dx) + half_height * std::abs(dy);
-      const Vec2 at{cx + dx * out, cy + dy * out};
-      double clear = r;
-      for (const Vec2& disk : disks) {
-        clear = std::min(clear, std::hypot(std::max(std::abs(disk.x - at.x) - half_width, 0.0),
-                                           std::max(std::abs(disk.y - at.y) - half_height, 0.0)) -
-                                    r);
+  const double preferred = std::atan2(prefer.y, prefer.x);
+  // Turns of less than a quarter circle keep the label on the side asked for;
+  // they are tried at every gap first.
+  const std::array<std::pair<int, int>, 2> tiers = {
+      {{0, label_outward_turns}, {label_outward_turns + 1, label_directions / 2}}};
+  for (const auto& [from, to] : tiers) {
+    for (const double gap : label_gaps) {
+      for (int turn = from; turn <= to; ++turn) {
+        const int sides = turn == 0 || turn == label_directions / 2 ? 1 : 2;
+        for (int side = 0; side < sides; ++side) {
+          const double angle = preferred + (side == 0 ? 1 : -1) * turn * 2 * pi / label_directions;
+          const double dx = std::cos(angle);
+          const double dy = std::sin(angle);
+          const double out =
+              r * (1 + gap) + half_width * std::abs(dx) + half_height * std::abs(dy);
+          const Vec2 at{cx + dx * out, cy + dy * out};
+          double room = std::numeric_limits<double>::infinity();
+          for (const Vec2& disk : disks) {
+            room = std::min(room,
+                            std::hypot(std::max(std::abs(disk.x - at.x) - half_width, 0.0),
+                                       std::max(std::abs(disk.y - at.y) - half_height, 0.0)) -
+                                r);
+          }
+          for (const Line* line : lines) {
+            // Along the label's midline, no further apart than the label is tall: a line cannot
+            // cross between two of them unseen.
+            const int samples = static_cast<int>(std::ceil(2 * half_width / half_height));
+            for (int k = 0; k <= samples; ++k) {
+              room = std::min(room, distance_to(*line, at.x - half_width + 2 * half_width * k / samples, at.y) - half_height - r * label_line_half);
+            }
+          }
+          if (room >= r * label_clear) {
+            return {at, true};
+          }
+          if (room > clearest) {
+            clearest = room;
+            fallback.at = at;
+          }
+        }
       }
-      for (const Line* line : lines) {
-        clear = std::min(clear, std::min({distance_to(*line, at.x, at.y),
-                                          distance_to(*line, at.x - half_width, at.y),
-                                          distance_to(*line, at.x + half_width, at.y)}) -
-                                    half_height);
-      }
-      const double score = clear + r * 0.5 * (dx * prefer.x + dy * prefer.y);
-      if (score > best) {
-        best = score;
-        room = clear;
-        spot = at;
-      }
-    }
-    if (room >= r * label_clear) {
-      return {spot, true};
-    }
-    if (room > clearest) {
-      clearest = room;
-      fallback.at = spot;
     }
   }
   return fallback;
@@ -977,7 +988,9 @@ void draw_numbers(Svg& svg, const Scene& scene, const std::vector<EndLabel>& end
   Numbering numbering{options.number_every > 0 ? options.number_every : interval_for(scene.size()),
                       options.number_start,
                       {},
-                      lines};
+                      lines,
+                      scene.layout->pair_map,
+                      options.strand_ends};
   for (const EndLabel& end : ends) {
     numbering.avoid.push_back(end.at);
   }
@@ -1048,6 +1061,59 @@ std::vector<Element> structure_elements(const std::vector<int>& pair_map) {
   return elements;
 }
 
+namespace {
+
+/**
+ * The outside of the drawing at nucleotide @p i, as a unit vector: away from
+ * its partner when it is paired, away from the inside of the bend its strand
+ * makes when it is not, and where the strand runs straight, the side of it
+ * that faces away from the middle of the drawing @p center.
+ */
+Vec2 outside(const Coords& coords, double node_r, const Numbering& numbering, std::size_t i,
+             const Vec2& center) {
+  const std::vector<double>& x = coords.x;
+  const std::vector<double>& y = coords.y;
+  const auto direction = [&](double dx, double dy, Vec2& out) {
+    const double length = std::hypot(dx, dy);
+    if (length <= 1e-6 * node_r) {
+      return false;
+    }
+    out = {dx / length, dy / length};
+    return true;
+  };
+  const auto ends_strand = [&](std::size_t at) {
+    return std::find(numbering.strand_ends.begin(), numbering.strand_ends.end(),
+                     static_cast<int>(at)) != numbering.strand_ends.end();
+  };
+  const std::size_t before = i > 0 && !ends_strand(i - 1) ? i - 1 : i;
+  const std::size_t after = i + 1 < x.size() && !ends_strand(i) ? i + 1 : i;
+  Vec2 away{0.0, -1.0};
+  direction(x[i] - center.x, y[i] - center.y, away);
+  Vec2 out;
+  const int partner = i < numbering.pair_map.size() ? numbering.pair_map[i] : -1;
+  if (partner >= 0) {
+    const auto j = static_cast<std::size_t>(partner);
+    if (direction(x[i] - x[j], y[i] - y[j], out)) {
+      return out;
+    }
+  } else if (before != i && after != i) {
+    const double bend_x = x[i] - (x[before] + x[after]) / 2;
+    const double bend_y = y[i] - (y[before] + y[after]) / 2;
+    // A bend of under a thousandth of a radius is a straight run.
+    if (std::hypot(bend_x, bend_y) > 1e-3 * node_r && direction(bend_x, bend_y, out)) {
+      return out;
+    }
+  }
+  Vec2 along;
+  if (direction(x[after] - x[before], y[after] - y[before], along)) {
+    return -along.y * away.x + along.x * away.y >= 0 ? Vec2{-along.y, along.x}
+                                                     : Vec2{along.y, -along.x};
+  }
+  return away;
+}
+
+}  // namespace
+
 std::vector<NumberLabel> number_labels(const Coords& coords, double node_r,
                                        const Numbering& numbering) {
   const int start = numbering.start;
@@ -1057,11 +1123,10 @@ std::vector<NumberLabel> number_labels(const Coords& coords, double node_r,
   if (count == 0) {
     return {};
   }
-  double center_x = 0.0;
-  double center_y = 0.0;
+  Vec2 center{0.0, 0.0};
   for (std::size_t i = 0; i < count; ++i) {
-    center_x += x[i] / static_cast<double>(count);
-    center_y += y[i] / static_cast<double>(count);
+    center.x += x[i] / static_cast<double>(count);
+    center.y += y[i] / static_cast<double>(count);
   }
   const int step = std::max(1, numbering.interval);
   std::vector<Vec2> placed = numbering.avoid;
@@ -1071,9 +1136,9 @@ std::vector<NumberLabel> number_labels(const Coords& coords, double node_r,
     if ((static_cast<int>(i) + start) % step != 0) {
       continue;
     }
-    const Vec2 outward = unit({center_x, center_y}, {x[i], y[i]});
     const std::size_t digits = std::to_string(static_cast<int>(i) + start).size();
-    const LabelSpot spot = clearest_spot(field, i, digits, outward);
+    const LabelSpot spot =
+        clearest_spot(field, i, digits, outside(coords, node_r, numbering, i, center));
     if (!spot.clear) {
       continue;
     }

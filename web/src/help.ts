@@ -11,11 +11,13 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Edit", ["E"], "Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Add pair stacks a new pair on the selected one; Insert takes a typed piece such as GAAA or ((((....)))). Colors and marks follow their nucleotides."],
     ["Box", [], "Shift-drag on empty canvas selects what the box covers."],
     ["Retype", [], "Type in the Sequence and Structure lines above the drawing; it follows as you type and keeps its colors."],
-    ["Target, MFE", [], "MFE shows the structure the sequence is predicted to fold into (ViennaRNA's minimum free energy fold) with its free energy, and folds again whenever the sequence changes; Target puts back the structure as given. One strand, under 500 nt."],
+    ["Target, MFE", [], "MFE shows the structure the sequence is predicted to fold into (ViennaRNA's minimum free energy fold) with its free energy, and folds again whenever the sequence changes; Target puts back the structure as given. Both are in the Edit panel. One strand, under 500 nt."],
+    ["Mark differences", [], "In the Edit panel, marks in amber every nucleotide that pairs differently in the target and in the predicted fold, and counts them."],
+    ["Pseudoknot", [], "Drag between two unpaired nucleotides whose pair crosses others; it is written with [ ]."],
   ]],
   ["Selection bar", [
     ["Color, Highlight", [], "Fill the selected nucleotides, or wrap them in a band of color."],
-    ["Pair symbol", [], "Give the selected pairs a Leontis–Westhof or other symbol; symbols show when zoomed in."],
+    ["Pair symbol", [], "Give the selected pairs a Leontis–Westhof or other symbol; symbols show when zoomed in and are sized to fit between the two nucleotides. Widen helices for symbols makes room for them at full size."],
     ["Flip, Reset", [], "Mirror a helix at a strand end, or put the selection back where the layout drew it."],
   ]],
   ["Look (Style tool)", [
