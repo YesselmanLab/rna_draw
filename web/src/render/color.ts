@@ -18,6 +18,8 @@ export interface Coloring {
 
 export interface ColorInput {
   pairMap: Int32Array;
+  /** Every pair, a pseudoknot's too, where `pairMap` holds only the nested ones; those nucleotides are paired as well. */
+  allPairs?: Int32Array;
   sequence?: string;
   /** One value per nucleotide, `NaN` where there is no measurement. */
   values?: Float64Array;
@@ -211,7 +213,9 @@ export function colorize(mode: ColorMode, input: ColorInput, dark: boolean): Col
     return swatches([...letters.map((label) => ({ label, color: BASES[label] })), { label: "Other", color: OTHER_BASE }], index, dark);
   }
   if (mode === "element") {
-    return swatches(ELEMENTS.map((label, k) => ({ label, color: ELEMENT_COLORS[k] })), elements(input.pairMap), dark);
+    const kinds = elements(input.pairMap);
+    input.allPairs?.forEach((partner, i) => partner >= 0 && (kinds[i] = 0)); // a pseudoknot's pairs are helix too
+    return swatches(ELEMENTS.map((label, k) => ({ label, color: ELEMENT_COLORS[k] })), kinds, dark);
   }
   if (mode === "position") {
     return ramped(POSITION_RAMP[dark ? 0 : 1], Float64Array.from({ length: n }, (_, i) => i), "5′", "3′", dark);
@@ -238,6 +242,6 @@ export function colorize(mode: ColorMode, input: ColorInput, dark: boolean): Col
     return ramped(DATA_RAMP[dark ? 0 : 1], values, format(min), format(max), dark);
   }
   if (mode === "plain") return swatches([{ label: "Nucleotide", color: PLAIN }], index, dark);
-  for (let i = 0; i < n; i++) index[i] = input.pairMap[i] >= 0 ? 0 : 1;
+  for (let i = 0; i < n; i++) index[i] = input.pairMap[i] >= 0 || (input.allPairs?.[i] ?? -1) >= 0 ? 0 : 1;
   return swatches([{ label: "Paired", color: PAIRED }, { label: "Unpaired", color: UNPAIRED }], index, dark);
 }

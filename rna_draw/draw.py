@@ -46,7 +46,7 @@ def get_parser():
     )
     parser.add_argument(
         "-render_type",
-        help="scheme to color by: res_type,paired,motif,none",
+        help="scheme to color by: res_type,paired,none",
         required=False,
     )
     parser.add_argument("-default_color", help="the color used when no other color is supplied")
@@ -507,8 +507,8 @@ def _draw_from_document_args(args):
 def __rna_draw_from_args(args):
     if args.doc:
         return _draw_from_document_args(args)
-    if args.ss is None:
-        raise ValueError("either -ss or -doc is required")
+    if not args.ss:
+        raise ValueError("either -ss (a dot-bracket structure) or -doc is required")
 
     data = _get_data_from_args(args)
     render_type = _get_render_type(args.render_type)
@@ -570,7 +570,7 @@ def rna_draw(**kwargs):
     args = []
     for k, v in kwargs.items():
         args.append("-" + k)
-        args.append(v)
+        args.append(str(v))
     args = parser.parse_args(args)
     return __rna_draw_from_args(args)
 
@@ -582,7 +582,12 @@ def main():
     # matplotlib Figure would make Python print its repr and exit with code 1
     # on an otherwise-successful run. The library entry point `rna_draw(**kwargs)`
     # still returns the Figure for programmatic use.
-    __rna_draw_from_args(args)
+    try:
+        __rna_draw_from_args(args)
+    except (ValueError, KeyError, IndexError, OSError) as error:
+        # Bad input is the user's to fix: one line saying what, not a traceback.
+        what = f"unknown code {error}" if isinstance(error, KeyError) else str(error)
+        sys.exit(f"rna_draw: error: {what}")
 
 
 if __name__ == "__main__":

@@ -66,7 +66,7 @@
         const { structure, sequence, strandEnds } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
         const layout = layoutOf(structure, strandEnds);
         const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
-        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), look: look ?? { colorMode, style, settings }, coloring: colorize(look?.colorMode ?? colorMode, { pairMap: layout.pairMap, sequence, values, strandEnds }, dark) };
+        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), look: look ?? { colorMode, style, settings }, coloring: colorize(look?.colorMode ?? colorMode, { pairMap: layout.pairMap, allPairs: engine.pairMap(structure), sequence, values, strandEnds }, dark) };
       } catch (err) {
         return err instanceof Error ? err.message : String(err);
       }

@@ -387,9 +387,13 @@
   async function draw(label = "") {
     let input;
     try {
-      input = (await checker).parseStructure(text);
+      const engine = await checker;
+      input = engine.parseStructure(text);
+      engine.pairMap(input.structure); // unmatched brackets are refused here, before anything on screen changes
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
+      // A table row that cannot be read shows nothing, not the row before it.
+      if (label && scenes[sceneAt].entry && !scenes[sceneAt].kept) [model, edited, result, name] = [null, null, null, label];
       return;
     }
     name = input.name ?? (label || (input.structure === structure ? name : ""));
@@ -475,10 +479,11 @@
   /** A scene as the search and the grid read it: its row, or once it is kept the molecule it holds. */
   function entryOf(at: number): Entry {
     const { kept, entry } = scenes[at], label = nameOf(at) || "untitled";
-    const molecule = (kept?.document?.source as { structure?: { ss: string; seq?: string } } | undefined)?.structure;
+    const molecule = (kept?.document?.source as { structure?: { ss: string; seq?: string; strand_ends?: number[] } } | undefined)?.structure;
     if (!molecule) return entry ? (trimsShared ? trimmed(entry, shared.head, shared.tail) : entry) : { label, structure };
     const values = kept!.look?.valuesText.trim();
-    return { label, structure: molecule.ss, sequence: molecule.seq || undefined, values: values ? values.split(/\s+/) : undefined, detail: entry?.detail };
+    const ends = molecule.strand_ends ?? [];
+    return { label, structure: withStrands(molecule.ss, ends), sequence: molecule.seq ? withStrands(molecule.seq, ends) : undefined, values: values ? values.split(/[\s,]+/) : undefined, detail: entry?.detail };
   }
   /** The look a scene is drawn with in the grid: a kept scene's own, a table row's from `rowLook`; the scene shown takes the look on screen. */
   function lookOf(at: number) {
@@ -506,8 +511,13 @@
   /** The records of a structure file that holds several: a `>name` line, then dot-bracket with or without a sequence line before it. */
   function records(content: string): Entry[] | null {
     const parts = content.split(/^>/m).slice(1).map((part) => part.split("\n").map((line) => line.trim()).filter(Boolean));
-    if (parts.length < 2 || !parts.every((lines) => lines.length === 2 || lines.length === 3)) return null;
-    return parts.map(([label, ...lines]) => ({ label, structure: lines.at(-1)!, sequence: lines.length > 1 ? lines[0] : undefined }));
+    if (parts.length < 2) return null;
+    // Long records are wrapped over several lines: those with a bracket or dot are structure, the rest sequence.
+    const entries = parts.map(([label, ...lines]) => {
+      const marked = (line: string) => /[().]/.test(line);
+      return { label, structure: lines.filter(marked).join(""), sequence: lines.filter((line) => !marked(line)).join("") || undefined };
+    });
+    return entries.every((entry) => entry.structure) ? entries : null;
   }
 
   /** Made-up reactivities for a structure: high where unpaired, low where paired. */
@@ -621,9 +631,13 @@
   }
 
   /** Show a saved drawing as it was saved: coordinates, colors, symbols and settings, re-checked for overlaps. */
-  function openDrawing(engine: Engine, data: Record<string, unknown>, label: string) {
-    const { model: loaded, note } = openDocument(engine, data);
+  function openDrawing(engine: Engine, data: Record<string, unknown>, label: string, look?: Look) {
+    // A drawing saved without coordinates is laid out with its own layout choices.
+    const { model: loaded, note } = openDocument(engine, data, look && { exterior: look.exterior, orientation: look.orientation, dockPseudoknots: look.dockPseudoknots, helixWidth: look.helixWidth });
+    // Stored coordinates do not say what made them: the scene's choices do, so undo can step back to them.
+    if (look) loaded.layout.made ??= { exterior: look.exterior, orientation: look.orientation, dockPseudoknots: look.dockPseudoknots, helixWidth: look.helixWidth };
     requestId++; // a layout still running is for the drawing this replaces
+    carry = null;
     busy = false;
     error = "";
     opened = data;
@@ -699,13 +713,14 @@
       document: source ? (JSON.parse(JSON.stringify(toDocument(source, opened))) as Record<string, unknown>)
         : structure ? { schema: SCHEMA, source: { structure: { ss: structure, seq: sequence ?? "", strand_ends: [...strandEnds] } } }
         : null,
-      look: { ...lookNow(), valuesText, diagram },
+      // Values read from a data file are kept as written values: they come back with the scene and are saved with it.
+      look: { ...lookNow(), valuesText: valuesText.trim() ? valuesText : Array.from(source?.reactivity?.values ?? [], (value) => (Number.isNaN(value) ? "NA" : value)).join(" "), diagram },
     };
   }
 
   /** Bring a kept drawing back, with its own look. */
   async function restore(kept: Kept) {
-    if (kept.document) openDrawing(await checker, kept.document, kept.name);
+    if (kept.document) openDrawing(await checker, kept.document, kept.name, kept.look);
     if (!kept.look) return;
     wear(kept.look);
     valuesText = kept.look.valuesText;
@@ -716,7 +731,7 @@
   const changeScene = (at: number, change: Partial<Scene>) => (scenes = scenes.map((scene, k) => (k === at ? { ...scene, ...change } : scene)));
   /** Keep the drawing on screen in its scene. A table row untouched since it was drawn stays a row, to be drawn afresh. */
   function keepScene(always = false) {
-    if (busy || !(model ?? edited)) return;
+    if (busy || !((model ?? edited) || structure)) return; // a circle or arc plot drawn fresh is kept as its molecule
     const { entry } = scenes[sceneAt];
     if (always || !entry || model?.canUndo || name !== entry.label) changeScene(sceneAt, { kept: snapshot() });
   }
@@ -784,20 +799,28 @@
 
   /** One scene saves as the drawing it is; a session of several saves as the first, with the rest beside it under `scenes`. */
   async function saveDrawing() {
-    if (!(model ?? edited)) return;
+    if (busy || !((model ?? edited) || structure)) return; // a layout under way is not yet a drawing to save
     keepScene(true);
     const engine = await checker, shown = lookNow();
+    const unread: string[] = [];
     const [first, ...rest] = scenes.map((scene, at) => {
       const row = scene.kept ? null : entryOf(at);
       // A table row never opened is saved as its molecule and values, to be laid out when it is shown.
-      const input = row && engine.parseStructure([row.sequence, row.structure].filter(Boolean).join("\n"));
+      let input = null;
+      try {
+        input = row && engine.parseStructure([row.sequence, row.structure].filter(Boolean).join("\n"));
+      } catch {
+        unread.push(nameOf(at));
+        return {};
+      }
       const rows = rowLook ?? { look: shown, view: undefined };
       const document = input ? { schema: SCHEMA, source: { structure: { ss: input.structure, seq: input.sequence ?? "", strand_ends: [...input.strandEnds] }, ...(rows.view && { style_preset: { name: "default", view: rows.view } }) } } : scene.kept!.document;
       // Every scene is saved with its own look: a kept one's, or the one the table's rows are drawn with.
       const own = row ? { ...rows.look, valuesText: row.values?.join(" ") ?? "", diagram: "standard" as Diagram } : { valuesText: "", diagram: "standard" as Diagram, ...shown, ...scene.kept!.look };
       return { ...document, scene: { name: nameOf(at), ...savedLook(own) } };
     });
-    const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt, session } : scenes[0].kept!.document, null, 1);
+    if (unread.length) return void (error = `Not saved: ${unread.length} scene${unread.length > 1 ? "s" : ""} cannot be read (${unread.slice(0, 3).join(", ")}${unread.length > 3 ? ", …" : ""}). Delete or fix them first.`);
+    const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt, session } : first, null, 1);
     // A session is saved under its own name, one drawing under the drawing's.
     const stem = (rest.length && session) || name || "untitled";
     download(`${stem}.rnadoc.json`, new Blob([body], { type: "application/json" }));
@@ -1182,7 +1205,8 @@
     void revision;
     if (!model?.selected.size) return null;
     const indices = [...model.selected].sort((a, b) => a - b);
-    const [first, last] = [indices[0] + 1, indices[indices.length - 1] + 1];
+    const start = model.annotations.view.number_start; // named by the numbers the drawing shows
+    const [first, last] = [indices[0] + start, indices[indices.length - 1] + start];
     const contiguous = last - first + 1 === indices.length;
     const what = { residue: "Nucleotide", pair: "Pair", helix: "Helix", motif: "Motif", loop: "Loop", all: "All", range: "Selection" }[model.kind!];
     const where = indices.length === 1 ? String(first) : model.kind === "all" ? "" : contiguous ? `${first}–${last}` : `${first}…${last}`;
@@ -1193,7 +1217,7 @@
   const editable = $derived.by(() => {
     void revision;
     if (!model?.selected.size || !drawing) return { pair: null, paired: false };
-    const picked = [...model.selected], open = picked.filter((i) => drawing.pairMap[i] < 0);
+    const picked = [...model.selected], open = picked.filter((i) => (allPairs ?? drawing.pairMap)[i] < 0);
     return { pair: picked.length === 2 && open.length === 2 ? (picked as [number, number]) : null, paired: open.length < picked.length };
   });
   const lastSelected = () => Math.max(...model!.selected);
@@ -1332,7 +1356,9 @@
   });
   /** The mode the drawing is in: base colors need letters, so without a sequence they stand in as pairing. */
   const shownMode = $derived<ColorMode>(colorMode === "base" && !sequence ? "paired" : colorMode);
-  const modeColoring = $derived(result && colorize(colorMode, { pairMap: result.pairMap, sequence, values: data.values, strandEnds }, dark));
+  /** Every pair of the drawing, a pseudoknot's too: the layout's own map holds only the pairs drawn as rungs. */
+  const allPairs = $derived(result && (reader && structure.length === result.x.length ? reader.pairMap(structure) : result.pairMap));
+  const modeColoring = $derived(result && colorize(colorMode, { pairMap: result.pairMap, allPairs: allPairs ?? undefined, sequence, values: data.values, strandEnds }, dark));
   const coloring = $derived.by(() => (void revision, modeColoring && model ? withFills(modeColoring, model.annotations.colors) : modeColoring));
   /** How many pairs lie inside the selection: those are the ones a pair symbol goes on. */
   const selectedPairs = $derived.by(() => (void revision, model?.pairsInSelection().length ?? 0));
@@ -1461,7 +1487,8 @@
     const partner = crossing ? crossing[0] + crossing[1] - hover : drawing.pairMap[hover];
     const base = drawing.sequence?.[hover] ?? "";
     const value = colorMode === "data" && data.values ? ` · value ${Number.isFinite(data.values[hover]) ? data.values[hover] : "missing"}` : "";
-    return `${base}${hover + 1}` + (partner >= 0 ? ` · paired with ${drawing.sequence?.[partner] ?? ""}${partner + 1}` : " · unpaired") + value;
+    const start = (void revision, model?.annotations.view.number_start ?? 1); // named by the numbers the drawing shows
+    return `${base}${hover + start}` + (partner >= 0 ? ` · paired with ${drawing.sequence?.[partner] ?? ""}${partner + start}` : " · unpaired") + value;
   });
 </script>
 
@@ -1547,7 +1574,7 @@
       {#if !gridShown}<button class="icon" aria-label="Delete scene" title="Delete the scene shown" onclick={() => confirm(`Delete "${nameOf(sceneAt)}"? This cannot be undone.`) && removeScene(sceneAt)}>×</button>{/if}
       {#if shared.head + shared.tail}
         <label class="ctl" title="Draw each without the {shared.head} + {shared.tail} letters every sequence in the table starts and ends with">
-          <input type="checkbox" bind:checked={trimsShared} onchange={openScene} />Trim shared ends
+          <input type="checkbox" bind:checked={trimsShared} onchange={() => (keepScene(), openScene())} />Trim shared ends
         </label>
       {/if}
     </div>

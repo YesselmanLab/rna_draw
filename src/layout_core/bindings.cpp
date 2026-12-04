@@ -730,6 +730,8 @@ py::tuple render_figure_binding(const FigureArgs& args, const LayoutOptionNames&
   figure.strand_ends = strands.strand_ends;
   figure.number_every = args.number_every;
   figure.number_start = args.number_start;
+  // An unmatched bracket is refused: the layout would draw it as unpaired.
+  (void)rna_layout::io::strict_pair_map(strands.structure);
   rna_layout::LayoutResult layout;
   std::string svg;
   {

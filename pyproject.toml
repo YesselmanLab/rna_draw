@@ -18,7 +18,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Bio-Informatics",
     "Topic :: Scientific/Engineering :: Visualization",
 ]
-dependencies = ["matplotlib", "numpy", "seaborn"]
+dependencies = ["matplotlib", "numpy"]
 
 [project.urls]
 Homepage = "https://github.com/YesselmanLab/rna_draw"
@@ -100,10 +100,6 @@ module = [
     "test_render",
 ]
 ignore_errors = true
-
-[[tool.mypy.overrides]]
-module = ["seaborn", "seaborn.*"]
-ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # The installed pytest build's own internals (_pytest/terminal.py) use

@@ -334,8 +334,11 @@ class Svg {
   /// Text centered on `(x, y)`; @p font is the element's font attributes.
   void text(double x, double y, const std::string& content, const std::string& font) {
     elements_ += "<text x=\"" + num(x) + "\" y=\"" + num(y) +
-                 "\" text-anchor=\"middle\" dominant-baseline=\"central\" " + font + ">" + content +
-                 "</text>\n";
+                 "\" text-anchor=\"middle\" dominant-baseline=\"central\" " + font + ">";
+    for (const char symbol : content) {  // a letter the file format reserves is written as its entity
+      elements_ += symbol == '&' ? "&amp;" : symbol == '<' ? "&lt;" : symbol == '>' ? "&gt;" : std::string(1, symbol);
+    }
+    elements_ += "</text>\n";
   }
 
   [[nodiscard]] const std::string& elements() const { return elements_; }

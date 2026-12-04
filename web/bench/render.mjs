@@ -938,6 +938,95 @@ async function isolation(page) {
   await draw(page, "((((....))))");
 }
 
+/** What a first release must not get wrong: odd input, and nothing lost between Save and Open. */
+async function hardening(page) {
+  const settle = () => page.waitForFunction(() => !document.querySelector(".busy")).then(() => frames(page));
+  const state = () => page.evaluate(() => window.rnaDraw.state());
+  const fills = () => page.evaluate(() => Array.from(window.rnaDraw.coloring.index, (slot) => window.rnaDraw.coloring.palette[slot]).join());
+  await page.reload();
+  await page.waitForFunction(() => window.rnaDraw?.drawing);
+
+  await draw(page, "\uFEFFGGG AAA CCC\n((( ... )))");
+  let now = JSON.parse(await state());
+  expect(now.typedSequence === "GGGAAACCC" && now.typedStructure === "(((...)))", `input: a line in groups after a byte-order mark is read whole (${now.typedSequence} ${now.typedStructure})`);
+  await openSheet(page);
+  await page.locator("textarea").first().fill("GGGGAAACCC\n((((...)))");
+  await click(page, "Draw");
+  await settle();
+  now = JSON.parse(await state());
+  expect(now.error.includes("Unmatched") && now.typedSequence === "GGGAAACCC" && now.typedStructure === "(((...)))", `input: an unmatched bracket is refused and the drawing on screen stands (${now.typedSequence})`);
+  await page.keyboard.press("Escape");
+
+  // A pseudoknot's nucleotides are paired, in color and for the Edit tool.
+  await draw(page, "(((...[[[)))...]]]");
+  await colorBy(page, "Pairing");
+  const colors = (await fills()).split(",");
+  expect(colors[6] === colors[0] && colors[6] !== colors[3], "pseudoknot: its nucleotides are colored as paired");
+  const box = await page.locator("canvas").boundingBox(), st = await editState(page);
+  await setTool(page, "Edit");
+  await page.mouse.click(box.x + st.sx[6], box.y + st.sy[6]);
+  await frames(page);
+  expect(!(await page.getByRole("button", { name: "Unpair", exact: true }).isDisabled()), "pseudoknot: its pair can be unpaired");
+  await page.keyboard.press("Escape");
+  await setTool(page, "Style");
+
+  // Numbers on screen are the numbers the selection is named by.
+  await draw(page, "GGGAAACCC\n(((...)))");
+  await page.locator(".layers details").filter({ has: page.locator("summary", { hasText: "Numbers" }) }).locator("summary").click();
+  await page.getByLabel("First number").fill("50");
+  await page.getByLabel("First number").press("Tab");
+  const small = await editState(page);
+  await page.mouse.click(box.x + small.sx[0], box.y + small.sy[0]);
+  await frames(page);
+  const named = await page.locator(".bar, .selection").first().innerText().catch(() => "");
+  expect(named.includes("Nucleotide 50"), `numbers: the first nucleotide is named 50 when numbering starts there (${named.replace(/\s+/g, " ").slice(0, 60)})`);
+  await page.keyboard.press("Escape");
+
+  // One drawing saves everything it shows: look, layout choices and the values of a data file.
+  await click(page, "Rings");
+  await page.locator("input.data-file").setInputFiles({ name: "values.txt", mimeType: "text/plain", buffer: Buffer.from("0.1\n0.2\n0.3\n0.9\n0.8\n0.7\n0.1\n0.2\n0.3\n") });
+  await settle();
+  await setTool(page, "Move");
+  await page.locator('label.ctl:has-text("Helix width") input').fill("160");
+  await settle();
+  await setTool(page, "Style");
+  const before = JSON.parse(await state()), data = await fills();
+  expect(before.colorMode === "data" && new Set(data.split(",")).size > 3, "data: a data file colors the drawing");
+  const [download] = await Promise.all([page.waitForEvent("download"), click(page, "Save")]);
+  const file = await readFile(await download.path());
+  await draw(page, "((....))");
+  await click(page, "Disks");
+  await page.locator("input.structure-file").setInputFiles({ name: "one.rnadoc.json", mimeType: "application/json", buffer: file });
+  await new Promise((done) => setTimeout(done, 300));
+  await settle();
+  const after = JSON.parse(await state());
+  expect(after.style === "rings" && after.colorMode === "data" && after.helixWidth === before.helixWidth && after.helixWidth !== 1 && (await fills()) === data,
+    `save: one drawing comes back with its look, helix width and data (${after.style} ${after.colorMode} ${after.helixWidth})`);
+  expect(JSON.stringify(after.document.derived) === JSON.stringify(before.document.derived), "save: and with its coordinates");
+
+  // The values of a data file stay with their scene.
+  await click(page, "Add scene");
+  await page.locator("#scene-view").selectOption({ label: "Show one" });
+  await settle();
+  await colorBy(page, "Base");
+  await click(page, "Previous scene");
+  await settle();
+  expect((await fills()) === data, "data: a scene left and shown again keeps the values of its data file");
+  page.once("dialog", (dialog) => dialog.accept());
+  await click(page, "Delete scene");
+  await settle();
+
+  // A file of several records, each wrapped over lines, opens a scene for each.
+  await page.locator("input.structure-file").setInputFiles({ name: "wrapped.fa", mimeType: "text/plain", buffer: Buffer.from(">one\nGGGG\nAAAACCCC\n((((....\n))))\n>two\nGGGAAACCC\n(((...)))\n") });
+  await page.getByRole("group", { name: "Scenes" }).waitFor();
+  await settle();
+  now = JSON.parse(await state());
+  expect((await page.getByRole("group", { name: "Scenes" }).locator("output").textContent()) === "1 of 2" && now.typedStructure === "((((....))))", `input: wrapped records open a scene each, not one fused molecule (${now.typedStructure})`);
+  await click(page, "Disks");
+  await colorBy(page, "Base");
+  await draw(page, "((((....))))");
+}
+
 /** Each tool brings its own side panel, and every control on screen says what it does on hover. */
 async function panels(page) {
   await draw(page, STRUCTURES[0].text);
@@ -1518,6 +1607,7 @@ for (const run of [
     await panels(page);
     await scenes(page);
     await isolation(page);
+    await hardening(page);
     await sessions(page);
     await reshaping(page);
     await paging(page);

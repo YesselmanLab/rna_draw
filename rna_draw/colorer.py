@@ -159,7 +159,7 @@ class Colorer(object):
 
     def __color_by_restype(self):
         rgb_colors = []
-        for e in self.seq:
+        for e in self.seq.upper():
             if e == "A":
                 rgb_colors.append(COLORS["y"])
             elif e == "C":

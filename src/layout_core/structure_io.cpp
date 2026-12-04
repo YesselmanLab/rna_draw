@@ -46,7 +46,8 @@ std::string trimmed(const std::string& line) {
 /// The trimmed, non-blank lines of @p text that are not `#` comments.
 std::vector<std::string> content_lines(const std::string& text) {
   std::vector<std::string> lines;
-  std::istringstream stream(text);
+  // A byte-order mark, which some editors put first in a file, is not content.
+  std::istringstream stream(text.rfind("\xEF\xBB\xBF", 0) == 0 ? text.substr(3) : text);
   for (std::string raw; std::getline(stream, raw);) {
     std::string line = trimmed(raw);
     if (!line.empty() && line.front() != '#') {
@@ -287,13 +288,26 @@ StructureInput parse_structure_text(const std::string& text) {
       has_name = true;
       continue;
     }
-    const std::string word = words_of(line).front();
-    if (is_sequence(word)) {
-      input.sequence += as_rna(word);
-    } else if (is_structure(word)) {
-      input.structure += word;
-    } else {
-      throw std::invalid_argument("Cannot read line: \"" + quoted_start(line) + "\"");
+    // A line written in groups ("GGG AAA CCC") or holding a sequence and its
+    // structure side by side is read whole; otherwise only its first word
+    // counts, as with RNAfold's "(((...))) (-3.20)".
+    Row words = words_of(line);
+    const bool in_groups =
+        std::all_of(words.begin(), words.end(), is_sequence) ||
+        std::all_of(words.begin(), words.end(), is_structure);
+    const bool side_by_side = words.size() == 2 && is_sequence(words[0]) &&
+                              is_structure(words[1]) && words[0].size() == words[1].size();
+    if (!in_groups && !side_by_side) {
+      words.resize(1);
+    }
+    for (const std::string& word : words) {
+      if (is_sequence(word)) {
+        input.sequence += as_rna(word);
+      } else if (is_structure(word)) {
+        input.structure += word;
+      } else {
+        throw std::invalid_argument("Cannot read line: \"" + quoted_start(line) + "\"");
+      }
     }
   }
   if (input.structure.empty()) {

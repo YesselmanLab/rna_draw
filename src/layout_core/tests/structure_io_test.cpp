@@ -71,6 +71,14 @@ void test_text_reads_name_sequence_and_structure() {
               "a trailing energy is dropped");
   expect_true(parse_structure_text("GGG\nAAACCC\n(((..\n.)))").structure == "(((...)))",
               "wrapped lines are joined");
+  const StructureInput grouped = parse_structure_text("\xEF\xBB\xBFGGG AAA CCC\n((( ... )))");
+  expect_true(grouped.sequence == "GGGAAACCC" && grouped.structure == "(((...)))",
+              "a line in groups is read whole, past a byte-order mark");
+  const StructureInput columns = parse_structure_text("GGGAAACCC\t(((...)))");
+  expect_true(columns.sequence == "GGGAAACCC" && columns.structure == "(((...)))",
+              "a sequence and its structure may share a line");
+  expect_true(parse_structure_text("(((...))) ( -1.20)").structure == "(((...)))",
+              "an energy in spaced brackets is dropped");
   const StructureInput duplex = parse_structure_text("GGCC&GGCC\n((((+))))");
   expect_true(duplex.structure == "(((())))" && duplex.sequence == "GGCCGGCC" &&
                   duplex.strand_ends == std::vector<int>{3},

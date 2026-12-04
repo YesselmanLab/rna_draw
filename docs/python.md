@@ -121,7 +121,7 @@ rd.rna_draw(ss="(((((....)))))", seq="GGGACUUCGGUCCC", render_type="res_type", o
 |---|---|
 | `ss`, `seq` | Dot-bracket structure and sequence. Pseudoknots use `[]`, `{}` and `<>`. |
 | `out` | Output file name, without the `.png` extension. |
-| `render_type` | Color scheme: `res_type`, `paired`, `motif` or `none`. |
+| `render_type` | Color scheme: `res_type`, `paired` or `none`. |
 | `color_str` | Explicit colors, which override the scheme. Ranges such as `1-5:r;6-13:b`, or one code per nucleotide such as `rrrrbbbbbgggg`. Accepts the codes `r g b y c m w e o` and any [xkcd color name](https://xkcd.com/color/rgb/). |
 | `default_color` | Color for nucleotides nothing else colors. |
 | `data_str`, `data_file` | Per-nucleotide values, given inline separated by `;` or read from a reactivity file. |
