@@ -21,7 +21,7 @@ export interface Look {
 /** The saved display settings the painter honors. */
 export type Settings = Pick<
   ViewSettings,
-  "sphere_pct" | "letter_pct" | "backbone_pct" | "pair_pct" | "show_spheres" | "show_letters" | "show_backbone" | "show_pairs" | "backbone_style" | "letter_font" | "letter_bold"
+  "sphere_pct" | "letter_pct" | "backbone_pct" | "pair_pct" | "show_spheres" | "show_letters" | "show_backbone" | "show_pairs" | "backbone_style" | "backbone_color" | "letter_font" | "letter_bold"
 >;
 
 export interface Drawing {
@@ -316,13 +316,26 @@ export function paint(
   c.lineJoin = "round";
 
   // Backbone.
-  c.strokeStyle = theme.dark ? "#616966" : "#888f8c";
+  // The format's default color stands for "the theme's"; any other is the user's choice.
+  c.strokeStyle = set.backbone_color !== DEFAULT_VIEW.backbone_color ? set.backbone_color : theme.dark ? "#616966" : "#888f8c";
   c.lineWidth = (Math.max(0.7, 2.2 * s) * set.backbone_pct) / 100;
   c.beginPath();
   for (let i = 0; i < n; i++) starts(i) ? c.moveTo(X(i), Y(i)) : c.lineTo(X(i), Y(i));
   if (!trace && set.show_backbone) {
     c.save();
-    if (set.backbone_style !== "solid") c.setLineDash(set.backbone_style === "dash" ? [4 * c.lineWidth, 3 * c.lineWidth] : [0.01, 2.5 * c.lineWidth]);
+    if (set.backbone_style !== "solid") {
+      // The pattern goes by the line's width until that no longer fits the step between neighbors: a dash and its gap, or three dots, per step.
+      const step = 2 * d.nodeR * s;
+      if (set.backbone_style === "dash") {
+        const unit = Math.min(c.lineWidth, step / 7);
+        c.setLineDash([4 * unit, 3 * unit]);
+        c.lineCap = "butt";
+      } else {
+        const period = Math.min(2.5 * c.lineWidth, step / 3);
+        c.lineWidth = Math.min(c.lineWidth, period / 2);
+        c.setLineDash([0.01, period]);
+      }
+    }
     c.stroke();
     c.restore();
   }

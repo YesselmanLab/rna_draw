@@ -183,7 +183,7 @@ export function readFrame(parsed: unknown): Entry[] {
   return tableEntries(Object.keys(frame[names[0]]).map((id) => Object.fromEntries(names.map((name) => [name, frame[name][id]]))));
 }
 
-/** How many letters every sequence in the table shares at its 5′ end and at its 3′ end (never the whole of one). */
+/** How many letters every sequence in the table shares at its 5′ end and at its 3′ end (never the whole of one), cut so that no pair loses a side and no helix is cut through. */
 export function sharedEnds(entries: Entry[]): { head: number; tail: number } {
   const sequences = entries.flatMap((entry) => (entry.sequence ? [entry.sequence] : []));
   if (sequences.length < 2 || sequences.length < entries.length) return { head: 0, tail: 0 };
@@ -192,6 +192,13 @@ export function sharedEnds(entries: Entry[]): { head: number; tail: number } {
   let head = 0, tail = 0;
   while (head < shortest - 1 && rest.every((sequence) => sequence[head] === first[head])) head++;
   while (tail < shortest - 1 - head && rest.every((sequence) => sequence.at(-1 - tail) === first.at(-1 - tail))) tail++;
+  // Ends are only shared flanks if the cut is clean in every molecule: no pair loses one side, and no helix is cut through.
+  const paired = entries.map((entry) => partners(entry.structure));
+  const clean = () => paired.every((partner) => {
+    const cut = (i: number) => i < head || i >= partner.length - tail;
+    return partner.every((j, i) => j < i || (cut(i) === cut(j) && !(cut(i) && partner[i + 1] === j - 1 && !cut(i + 1))));
+  });
+  while (head + tail > 0 && !clean()) [head, tail] = [Math.max(head - 1, 0), Math.max(tail - 1, 0)];
   return { head, tail };
 }
 

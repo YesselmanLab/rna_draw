@@ -28,7 +28,10 @@ describe("a table of structures", () => {
     expect(sharedEnds(entries)).toEqual({ head: 4, tail: 4 });
     expect(trimmed(entries[0], 4, 4)).toMatchObject({ label: "a", sequence: "CCCAAAGGG", structure: "(((...)))", values: undefined });
     expect(trimmed(entries[0], 1, 4).structure).toBe("...(((...)))");
-    expect(sharedEnds([entries[0], entries[0]])).toEqual({ head: 16, tail: 0 });
+    // Hairpins of growing length start and end alike, but only the unpaired flanks stand apart from the rest.
+    const hairpins = [{ label: "4", sequence: "AAGGGGAAAACCCCAA", structure: "..((((....)))).." }, { label: "5", sequence: "AAGGGGGAAAACCCCCAA", structure: "..(((((....))))).." }];
+    expect(sharedEnds(hairpins)).toEqual({ head: 2, tail: 2 });
+    expect(sharedEnds([entries[0], entries[0]])).toEqual({ head: 0, tail: 0 }); // all alike: nothing is a flank
     expect(sharedEnds([entries[0], { label: "c", structure: "(...)" }])).toEqual({ head: 0, tail: 0 });
   });
 

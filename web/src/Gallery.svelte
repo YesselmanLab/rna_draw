@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Many structures drawn side by side at one scale; a click opens one in the editor.
+  // Many structures drawn side by side, each fitted to its tile; a click opens one in the editor.
   import type { Engine, LayoutOptions, LayoutResult } from "./engine/core";
   import type { Entry } from "./io/table";
   import { parseValues } from "./io/parse";
@@ -8,7 +8,8 @@
 
   interface Props {
     /** The structures to draw, each with its row in the table. */
-    tiles: { at: number; entry: Entry }[];
+    /** A tile with a `look` of its own is drawn with it, the rest with the look given for all. */
+    tiles: { at: number; entry: Entry; look?: { colorMode: ColorMode; style: Style; settings: Settings } }[];
     engine: Engine;
     options: LayoutOptions;
     colorMode: ColorMode;
@@ -55,25 +56,23 @@
   const canvases = $state<HTMLCanvasElement[]>([]);
 
   /**
-   * Draw every tile at one scale, the largest at which each fits its tile, so
-   * nucleotides are the same size across the window and all show the same
-   * detail. What cannot be drawn says why.
+   * Draw every tile fitted to its own room, so a small structure beside a large
+   * one is as easy to see. What cannot be drawn says why.
    */
   function drawAll() {
     const theme = themeOf(root!, dark);
-    const ready = tiles.map(({ entry }) => {
+    const ready = tiles.map(({ entry, look }) => {
       try {
         const { structure, sequence, strandEnds } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
         const layout = layoutOf(structure, strandEnds);
         const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
-        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), coloring: colorize(colorMode, { pairMap: layout.pairMap, sequence, values, strandEnds }, dark) };
+        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), look: look ?? { colorMode, style, settings }, coloring: colorize(look?.colorMode ?? colorMode, { pairMap: layout.pairMap, sequence, values, strandEnds }, dark) };
       } catch (err) {
         return err instanceof Error ? err.message : String(err);
       }
     });
     const ratio = window.devicePixelRatio || 1;
     const fits = ready.map((tile, k) => (typeof tile === "string" ? null : fitView(tile.drawing, canvases[k].clientWidth, canvases[k].clientHeight, TILE_MARGIN, true)));
-    const scale = Math.min(...fits.flatMap((fit) => (fit ? [fit.scale] : [])));
     ready.forEach((tile, k) => {
       const canvas = canvases[k], fit = fits[k];
       const context = canvas.getContext("2d")!;
@@ -88,10 +87,7 @@
         return;
       }
       canvas.title = "";
-      // The same point stays at the tile's centre as the scale drops from this tile's own fit to the shared one.
-      const shrink = scale / fit.scale;
-      const view = { scale, ox: w / 2 - (w / 2 - fit.ox) * shrink, oy: h / 2 - (h / 2 - fit.oy) * shrink };
-      paint(context, tile.drawing, view, theme, w, h, { coloring: tile.coloring, style, settings });
+      paint(context, tile.drawing, fit, theme, w, h, { coloring: tile.coloring, style: tile.look.style, settings: tile.look.settings });
     });
   }
 

@@ -743,7 +743,7 @@ async function undoing(page) {
 }
 
 /** The <rna-draw> element (public/embed.js) shows a drawing as a figure in a frame, and follows its attributes. */
-/** Scenes hold several drawings in one file, all drawn in one style; a structure can be added to a drawing as a strand. */
+/** Scenes hold several drawings in one file, each with its own style; a structure can be added to a drawing as a strand. */
 /** A session: every scene, named, saved in one file and opened again as it was; scenes read from a file of several records. */
 async function sessions(page) {
   const pager = page.getByRole("group", { name: "Scenes" });
@@ -806,9 +806,10 @@ async function scenes(page) {
   await click(page, "Previous scene");
   await settle();
   expect((await structure()) === "((((....))))" && (await shown()) === "untitled", "scenes: the first scene keeps its own structure");
-  expect((await rings()) === "Rings" && !(await backbone()), "scenes: every scene is drawn in the style on screen");
+  expect((await rings()) === "Disks" && (await backbone()), "scenes: the first scene keeps its own style and layers");
   await click(page, "Next scene");
   await settle();
+  expect((await rings()) === "Rings" && !(await backbone()), "scenes: the second scene comes back with the style and layers it was given");
   await openSheet(page);
   await page.locator("#doc-name").fill("Dimer");
   await page.locator(".scrim").click({ position: { x: 1400, y: 800 } });
@@ -837,6 +838,104 @@ async function scenes(page) {
   await settle();
   await page.getByLabel("Show backbone").check();
   await page.getByRole("group", { name: "Shape" }).getByRole("button", { name: "Disks" }).click();
+}
+
+/** Each scene is its own: nothing done to one shows in another, through switches, a save and a reload; one button gives every scene the look shown. */
+async function isolation(page) {
+  await draw(page, "GGGGAAAACCCC\n((((....))))");
+  const settle = () => page.waitForFunction(() => !document.querySelector(".busy")).then(() => frames(page));
+  const state = () => page.evaluate(() => window.rnaDraw.state());
+  /** The parts of a scene that are a look: what "apply to all" hands over. */
+  const look = async () => {
+    const { style, colorMode, numberEvery, document } = JSON.parse(await state());
+    return JSON.stringify({ style, colorMode, numberEvery, view: document.source.style_preset.view });
+  };
+  const go = async (button) => {
+    await click(page, button);
+    await settle();
+    return state();
+  };
+  const layer = (name) => page.locator(".layers details").filter({ has: page.locator("summary", { hasText: name }) });
+  const first = await state();
+  await click(page, "Add scene");
+  await page.locator("#scene-view").selectOption({ label: "Show one" });
+  await settle();
+  expect((await state()) === first, "isolation: a new scene starts as a copy of the one shown");
+
+  // Everything a scene can be given, given to the second.
+  await click(page, "Rings");
+  await colorBy(page, "Pairing");
+  for (const name of ["Circles", "Backbone", "Numbers"]) await layer(name).locator("summary").click();
+  await layer("Circles").locator('input[type="range"]').fill("70");
+  await page.getByLabel("Backbone color").fill("#d55e00");
+  await page.getByRole("group", { name: "Number every" }).getByRole("button", { name: "5", exact: true }).click();
+  await page.getByLabel("First number").fill("21");
+  await page.getByLabel("First number").press("Tab");
+  const box = await page.locator("canvas").boundingBox(), st = await editState(page);
+  await page.mouse.click(box.x + st.sx[0], box.y + st.sy[0]);
+  await frames(page);
+  await click(page, "Color");
+  await page.getByRole("button", { name: "Color #009e73" }).click();
+  await click(page, "Color");
+  await page.keyboard.press("Escape");
+  await setTool(page, "Move");
+  for (const [setting, value] of [["exterior", "circle"], ["orientation", "tall"]]) {
+    await page.locator(`#layout-${setting}`).selectOption(value);
+    await settle();
+  }
+  await page.locator('label.ctl:has-text("Helix width") input').fill("180");
+  await settle();
+  await setTool(page, "Style");
+  const second = await state();
+  expect(second !== first, "isolation: the second scene is changed");
+
+  expect((await go("Previous scene")) === first, "isolation: nothing given to the second scene shows in the first");
+  expect((await go("Next scene")) === second, "isolation: the second scene comes back exactly as it was left");
+  await go("Previous scene");
+  await setTool(page, "Move");
+  expect((await page.locator("#layout-exterior").inputValue()) === "auto" && (await page.locator('label.ctl:has-text("Helix width") output').textContent()) === "100%", "isolation: the Layout panel shows each scene's own choices");
+  await setTool(page, "Style");
+
+  const [download] = await Promise.all([page.waitForEvent("download"), click(page, "Save")]);
+  const file = await readFile(await download.path());
+  await draw(page, "(((...)))");
+  await page.locator("input.structure-file").setInputFiles({ name: "two.rnadoc.json", mimeType: "application/json", buffer: file });
+  await page.getByRole("group", { name: "Scenes" }).waitFor();
+  await settle();
+  expect((await state()) === first, "isolation: a saved file opens the first scene as it was");
+  expect((await go("Next scene")) === second, "isolation: and the second as it was, with its own look and layout choices");
+
+  // One button gives every scene the look shown, and leaves each drawing its own coordinates and colors.
+  const given = await look();
+  page.once("dialog", (dialog) => dialog.accept());
+  await click(page, "Apply this look to all 2 scenes");
+  await settle();
+  expect((await state()) === second, "isolation: applying the look to all changes nothing in the scene shown");
+  const after = JSON.parse(await go("Previous scene")), before = JSON.parse(first);
+  expect((await look()) === given, "isolation: the other scene takes the style, coloring, numbering and layers");
+  expect(JSON.stringify(after.document.derived) === JSON.stringify(before.document.derived) && after.exterior === "auto" && !Object.keys(after.document.color_overrides ?? {}).length, "isolation: and keeps its own coordinates, layout choices and painted colors");
+  page.once("dialog", (dialog) => dialog.accept());
+  await click(page, "Delete scene");
+  await settle();
+
+  // A table's rows share one look until one is edited; that one is then its own.
+  await openSheet(page);
+  await click(page, "Hairpin series, made-up reactivities 6 scenes");
+  await settle();
+  const rows = await look();
+  await click(page, "Letters");
+  const edited = await look();
+  await go("Next scene");
+  expect((await look()) === rows, "isolation: an edited row's look does not reach the rows after it");
+  await go("Previous scene");
+  expect((await look()) === edited, "isolation: the edited row keeps its look");
+  page.once("dialog", (dialog) => dialog.accept());
+  await click(page, "Apply this look to all 6 scenes");
+  await go("Next scene");
+  await go("Next scene");
+  expect((await look()) === edited, "isolation: applied to all, the look reaches rows never opened");
+  await click(page, "Disks");
+  await draw(page, "((((....))))");
 }
 
 /** Each tool brings its own side panel, and every control on screen says what it does on hover. */
@@ -1418,6 +1517,7 @@ for (const run of [
     await embedding(page);
     await panels(page);
     await scenes(page);
+    await isolation(page);
     await sessions(page);
     await reshaping(page);
     await paging(page);

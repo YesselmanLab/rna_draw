@@ -605,12 +605,17 @@ describe("display settings", () => {
   it("scales and dashes the lines", () => {
     const plain = shot({}), wide = shot({ backbone_pct: 200, pair_pct: 50, backbone_style: "dash" });
     expect(backbone(wide.rec)!.width).toBeCloseTo(2 * backbone(plain.rec)!.width, 9);
-    expect(backbone(wide.rec)!.dash).toEqual([4 * backbone(wide.rec)!.width, 3 * backbone(wide.rec)!.width]);
+    const [dash, gap] = backbone(wide.rec)!.dash;
+    expect(dash / gap).toBeCloseTo(4 / 3, 9);
+    expect(dash).toBeLessThanOrEqual(4 * backbone(wide.rec)!.width);
     expect(backbone(plain.rec)!.dash).toEqual([]);
     expect(rungs(wide.rec)[0].width).toBeCloseTo(0.5 * rungs(plain.rec)[0].width, 9);
     expect(rungs(wide.rec)[0].dash).toEqual([]); // the dash does not leak onto the pairs
     const dotted = backbone(shot({ backbone_style: "dot" }).rec)!;
     expect(dotted.dash[0]).toBeLessThan(dotted.dash[1]);
+    expect(backbone(shot({ backbone_color: "#ff0000" }).rec)!.style).toBe("#ff0000");
+    const fat = backbone(shot({ backbone_style: "dot", backbone_pct: 300 }).rec)!;
+    expect(fat.dash[1]).toBeGreaterThanOrEqual(2 * fat.width); // however wide, the dots stay apart
   });
 
   it("sets the letters' font, weight and size", () => {

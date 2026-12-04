@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { createEngine, type Diagram, type Engine, type Exterior, type LayoutResult, type Orientation } from "./engine/core";
+  import { createEngine, EXTERIORS, ORIENTATIONS, type Diagram, type Engine, type Exterior, type LayoutResult, type Made, type Orientation } from "./engine/core";
   import createRnaLayout from "./engine/wasm/rna_layout.mjs";
   import type { LayoutReply, LayoutRequest } from "./engine/worker";
   import LayoutWorker from "./engine/worker?worker";
@@ -161,6 +161,8 @@
     busy = false;
     const map = carry;
     carry = null;
+    const rowView = nextView;
+    nextView = null;
     if (!reply.ok) {
       error = reply.error;
       if (map) sync(); // the edit could not be drawn: the molecule on screen stands
@@ -181,7 +183,7 @@
       else edited.keepingSelection(() => edited!.adopt(reply.result));
     } else {
       // Another molecule: the layers on screen stay, so every scene and table row is drawn alike.
-      const view = model?.annotations.view;
+      const view = rowView ?? model?.annotations.view;
       model = edited = new EditorModel(engine, structure, reply.result);
       if (view) model.annotations.view = { ...view };
     }
@@ -394,6 +396,7 @@
     ({ sequence, structure, strandEnds } = input);
     edited = null; // Draw starts a fresh drawing
     showsMfe = false;
+    target = null;
     popover = null;
     opened = {};
     loadNote = "";
@@ -436,7 +439,7 @@
 
   /**
    * The drawings of one file, shown one at a time or many in a grid. A row of an opened table is a scene too:
-   * drawn from its `entry` until it is edited, then kept like any other. Every scene is drawn with the look on screen.
+   * drawn from its `entry`, with the look on screen, until it is edited; then it is kept like any other, with its own look.
    */
   type Scene = { kept: Kept | null; entry?: Entry };
   let scenes = $state.raw<Scene[]>([{ kept: null }]);
@@ -477,6 +480,13 @@
     const values = kept!.look?.valuesText.trim();
     return { label, structure: molecule.ss, sequence: molecule.seq || undefined, values: values ? values.split(/\s+/) : undefined, detail: entry?.detail };
   }
+  /** The look a scene is drawn with in the grid: a kept scene's own, a table row's from `rowLook`; the scene shown takes the look on screen. */
+  function lookOf(at: number) {
+    const { kept } = scenes[at];
+    const view = ((kept?.document?.source as { style_preset?: { view?: Partial<typeof DEFAULT_VIEW> } } | undefined)?.style_preset)?.view;
+    if (!kept) return rowLook ? { colorMode: rowLook.look.colorMode, style: rowLook.look.style, settings: rowLook.view } : undefined;
+    return kept.look && { colorMode: kept.look.colorMode, style: kept.look.style, settings: { ...DEFAULT_VIEW, ...view } };
+  }
   /** The scenes that hold what is searched for; all of them when nothing is. */
   const found = $derived(scenes.flatMap((_, at) => {
     const entry = entryOf(at);
@@ -489,6 +499,7 @@
   function openRows(rows: Entry[], label: string) {
     [scenes, sceneAt, session, sceneQuery, filter] = [rowScenes(rows), 0, label, "", { ...NO_FILTER }];
     if (rows[0].values) colorMode = "data";
+    rowLook = { look: lookNow(), view: { ...(model ?? edited)?.annotations.view ?? DEFAULT_VIEW } };
     openScene();
   }
 
@@ -518,9 +529,14 @@
   /** Draw the scene shown: as it was kept, or from its table row. */
   function openScene() {
     const scene = scenes[sceneAt];
-    if (scene.kept) return void restore(scene.kept, false).catch((err) => (error = err instanceof Error ? err.message : String(err)));
+    if (scene.kept) return void restore(scene.kept).catch((err) => (error = err instanceof Error ? err.message : String(err)));
     if (!scene.entry) return;
     const row = entryOf(sceneAt);
+    if (rowLook) {
+      wear(rowLook.look);
+      nextView = rowLook.view;
+    }
+    diagram = "standard";
     loadExample(row);
     valuesText = row.values?.join(" ") ?? "";
   }
@@ -612,6 +628,7 @@
     error = "";
     opened = data;
     showsMfe = false;
+    target = null;
     loadNote = note;
     name = label;
     structure = loaded.structure;
@@ -640,8 +657,39 @@
   type Kept = {
     name: string;
     document: Record<string, unknown> | null;
-    look?: { colorMode: ColorMode; style: Style; valuesText: string; numberEvery: number | undefined; diagram: Diagram };
+    look?: Look & { valuesText: string; diagram: Diagram };
   };
+  /** The choices beside a drawing that are a scene's own: how it is drawn and what it was laid out with. */
+  type Look = { colorMode: ColorMode; style: Style; numberEvery: number | undefined } & Made;
+  const lookNow = (): Look => ({ colorMode, style, numberEvery, exterior, orientation, dockPseudoknots, helixWidth });
+  const wear = (look: Look) => void ({ colorMode, style, numberEvery, exterior, orientation, dockPseudoknots, helixWidth } = look);
+  /** What a table row not yet edited is drawn with: the look and layers the table opened with, or the ones last given to every scene. */
+  let rowLook = $state.raw<{ look: Look; view: typeof DEFAULT_VIEW } | null>(null);
+  /** The layers the next molecule drawn takes, when not the ones on screen. */
+  let nextView: typeof DEFAULT_VIEW | null = null;
+
+  /**
+   * Give every scene the look on screen: style, coloring, numbering and layers. Kept drawings keep their own
+   * coordinates, so the layout choices reach only the table rows still to be laid out.
+   */
+  function lookForAll() {
+    if (busy || !model || !confirm(`Give all ${scenes.length} scenes the style, coloring and layers of this one? Each scene's own are replaced.`)) return;
+    keepScene(true);
+    const look = lookNow(), view = { ...model.annotations.view };
+    const { colorMode: color, style: shape, numberEvery: every } = look;
+    rowLook = { look, view };
+    scenes = scenes.map((scene) => {
+      if (!scene.kept) return scene;
+      const { document, look: own } = scene.kept;
+      const source = (document?.source ?? {}) as { style_preset?: unknown };
+      const preset = typeof source.style_preset === "object" && source.style_preset ? source.style_preset : { name: "default" };
+      return { ...scene, kept: {
+        ...scene.kept,
+        document: document && { ...document, source: { ...source, style_preset: { ...preset, view } } },
+        look: { valuesText: "", diagram: "standard", ...look, ...own, colorMode: color, style: shape, numberEvery: every },
+      } };
+    });
+  }
 
   function snapshot(): Kept {
     const source = model ?? edited; // a circle or arc plot keeps the drawing under it
@@ -651,20 +699,15 @@
       document: source ? (JSON.parse(JSON.stringify(toDocument(source, opened))) as Record<string, unknown>)
         : structure ? { schema: SCHEMA, source: { structure: { ss: structure, seq: sequence ?? "", strand_ends: [...strandEnds] } } }
         : null,
-      look: { colorMode, style, valuesText, numberEvery, diagram },
+      look: { ...lookNow(), valuesText, diagram },
     };
   }
 
-  /** Bring a kept drawing back; `whole` brings its look too, where a scene takes the look on screen. */
-  async function restore(kept: Kept, whole = true) {
-    const shown = whole ? null : { view: (model ?? edited)?.annotations.view, style };
+  /** Bring a kept drawing back, with its own look. */
+  async function restore(kept: Kept) {
     if (kept.document) openDrawing(await checker, kept.document, kept.name);
-    if (shown) {
-      style = shown.style;
-      edit((m) => void (shown.view && (m.annotations.view = { ...shown.view })));
-    }
     if (!kept.look) return;
-    if (whole) ({ colorMode, style, numberEvery } = kept.look);
+    wear(kept.look);
     valuesText = kept.look.valuesText;
     // A circle or arc plot is not saved as a drawing: lay it out again.
     if (kept.document && kept.look.diagram !== "standard") setOption(diagram, kept.look.diagram, (next) => (diagram = next));
@@ -709,8 +752,8 @@
   const typeOver = (field: HTMLInputElement | HTMLTextAreaElement) => (field.focus(), field.select());
 
   /** A scene's choices as a saved file holds them, and read back; a file without them keeps the choices on screen. */
-  const savedLook = ({ colorMode, style, valuesText, numberEvery, diagram }: NonNullable<Kept["look"]>) =>
-    ({ color_by: colorMode, shape: style, values: valuesText, number_every: numberEvery ?? null, diagram });
+  const savedLook = ({ colorMode, style, valuesText, numberEvery, diagram, exterior, orientation, dockPseudoknots, helixWidth }: NonNullable<Kept["look"]>) =>
+    ({ color_by: colorMode, shape: style, values: valuesText, number_every: numberEvery ?? null, diagram, exterior, orientation, dock_pseudoknots: dockPseudoknots, helix_width: helixWidth });
   function readLook(scene: Record<string, unknown> | undefined): Kept["look"] {
     if (!scene || !((scene.color_by as string) in COLOR_NAMES) || !STYLES.includes(scene.shape as Style)) return undefined;
     return {
@@ -719,6 +762,10 @@
       valuesText: typeof scene.values === "string" ? scene.values : "",
       numberEvery: typeof scene.number_every === "number" ? scene.number_every : undefined,
       diagram: scene.diagram === "circle_plot" || scene.diagram === "arc_plot" ? scene.diagram : "standard",
+      exterior: EXTERIORS.includes(scene.exterior as Exterior) ? (scene.exterior as Exterior) : "auto",
+      orientation: ORIENTATIONS.includes(scene.orientation as Orientation) ? (scene.orientation as Orientation) : "auto",
+      dockPseudoknots: scene.dock_pseudoknots === true,
+      helixWidth: typeof scene.helix_width === "number" ? scene.helix_width : 1,
     };
   }
 
@@ -732,21 +779,23 @@
       return { kept: { name: typeof saved?.name === "string" ? saved.name : documents.length > 1 ? `Scene ${k + 1}` : label, document, look: readLook(saved) } };
     });
     sceneAt = typeof at === "number" && scenes[at] ? at : 0;
-    await restore(scenes[sceneAt].kept!); // the look the file was saved with, which its other scenes take too
+    await restore(scenes[sceneAt].kept!);
   }
 
   /** One scene saves as the drawing it is; a session of several saves as the first, with the rest beside it under `scenes`. */
   async function saveDrawing() {
     if (!(model ?? edited)) return;
     keepScene(true);
-    const engine = await checker, look = snapshot().look!;
+    const engine = await checker, shown = lookNow();
     const [first, ...rest] = scenes.map((scene, at) => {
       const row = scene.kept ? null : entryOf(at);
       // A table row never opened is saved as its molecule and values, to be laid out when it is shown.
       const input = row && engine.parseStructure([row.sequence, row.structure].filter(Boolean).join("\n"));
-      const document = input ? { schema: SCHEMA, source: { structure: { ss: input.structure, seq: input.sequence ?? "", strand_ends: [...input.strandEnds] } } } : scene.kept!.document;
-      const own = row ? { valuesText: row.values?.join(" ") ?? "", diagram: "standard" as Diagram } : scene.kept!.look!;
-      return { ...document, scene: { name: nameOf(at), ...savedLook({ ...look, valuesText: own.valuesText, diagram: own.diagram }) } };
+      const rows = rowLook ?? { look: shown, view: undefined };
+      const document = input ? { schema: SCHEMA, source: { structure: { ss: input.structure, seq: input.sequence ?? "", strand_ends: [...input.strandEnds] }, ...(rows.view && { style_preset: { name: "default", view: rows.view } }) } } : scene.kept!.document;
+      // Every scene is saved with its own look: a kept one's, or the one the table's rows are drawn with.
+      const own = row ? { ...rows.look, valuesText: row.values?.join(" ") ?? "", diagram: "standard" as Diagram } : { valuesText: "", diagram: "standard" as Diagram, ...shown, ...scene.kept!.look };
+      return { ...document, scene: { name: nameOf(at), ...savedLook(own) } };
     });
     const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt, session } : scenes[0].kept!.document, null, 1);
     // A session is saved under its own name, one drawing under the drawing's.
@@ -1458,7 +1507,7 @@
       {/if}
     </div>
     <button class="ghost" onclick={() => fileInput?.click()} title="Open any file, here or by dropping it on the drawing: a structure (dot-bracket, FASTA, CT, BPSEQ), a table of structures (CSV, TSV, JSON, Parquet), a saved drawing, or a table of values for the drawing shown">Open</button>
-    <button class="ghost" disabled={!model || tourAt >= 0} onclick={addScene} aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace, shown beside the others. Every scene is drawn in the same style, and Save keeps them all in one file.">+<span class="word">&nbsp;Scene</span></button>
+    <button class="ghost" disabled={!model || tourAt >= 0} onclick={addScene} aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace, shown beside the others. Each scene keeps its own style, colors and layers, and Save keeps them all in one file.">+<span class="word">&nbsp;Scene</span></button>
     <input
       bind:this={fileInput}
       class="structure-file"
@@ -1706,7 +1755,7 @@
 
     {#if gridShown && reader}
       <Gallery
-        tiles={found.slice(scenePage.start, scenePage.end).map((at) => ({ at, entry: entryOf(at) }))}
+        tiles={found.slice(scenePage.start, scenePage.end).map((at) => ({ at, entry: entryOf(at), look: at === sceneAt ? undefined : lookOf(at) }))}
         engine={reader}
         options={{ exterior, diagram, orientation }}
         {colorMode}
@@ -1989,16 +2038,13 @@
           <label class="ctl"><span>Bold</span><input type="checkbox" checked={settings.letter_bold} onchange={(e) => setView("letter_bold", e.currentTarget.checked)} /></label>
           {@render slider("Size", "letter_pct", 50, 160)}
         </details>
-        <details title="Show the backbone line and set its width and dash">
+        <details title="Show the backbone line and set its width and color">
           <summary><input type="checkbox" aria-label="Show backbone" checked={settings.show_backbone} onchange={(e) => setView("show_backbone", e.currentTarget.checked)} />Backbone<span>{settings.backbone_pct}%</span></summary>
           {@render slider("Width", "backbone_pct", 25, 300)}
-          <div class="ctl"><span>Line</span>
-            <div class="seg" role="group" aria-label="Backbone line">
-              {#each ["solid", "dash", "dot"] as const as line}
-                <button class:on={settings.backbone_style === line} onclick={() => setView("backbone_style", line)}>{line[0].toUpperCase() + line.slice(1)}</button>
-              {/each}
-            </div>
-          </div>
+          <label class="ctl"><span>Color</span>
+            <input type="color" aria-label="Backbone color" value={settings.backbone_color} oninput={(e) => setView("backbone_color", e.currentTarget.value, true)} onchange={() => (sliding = false)} />
+            <button class="link" disabled={settings.backbone_color === DEFAULT_VIEW.backbone_color} onclick={() => setView("backbone_color", DEFAULT_VIEW.backbone_color)}>Auto</button>
+          </label>
           {#if backboneCovered}<p class="hint">The circles touch along the strand and cover the backbone. Make Circles smaller, or pick Letters, to see it.</p>{/if}
         </details>
         <details title="The mark drawn between paired nucleotides and its width">
@@ -2008,7 +2054,7 @@
               <button class:on={settings.pair_style === key} onclick={() => setView("pair_style", key)}>{label}</button>
             {/each}
           </div>
-          {@render slider("Width", "pair_pct", 25, 300)}
+          {@render slider("Width", "pair_pct", 25, 500)}
         </details>
         <details title="Which nucleotides carry a number, and the number of the first one">
           <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => setLook(() => (numberEvery = e.currentTarget.checked ? undefined : 0))} />Numbers<span>{numberEvery === undefined ? "auto" : numberEvery ? `every ${numberEvery}` : "off"}</span></summary>
@@ -2022,6 +2068,7 @@
           </label>
         </details>
         <label class="ctl" title="Mark nucleotides that touch, and say so on the canvas"><input type="checkbox" bind:checked={overlapWarnings} />Overlap warnings</label>
+        {#if scenes.length > 1}<button onclick={lookForAll} title="Each scene keeps its own style, coloring and layers. This gives every scene the ones shown here.">Apply this look to all {scenes.length} scenes</button>{/if}
       </section>
     {/if}
     {:else if tool === "edit"}

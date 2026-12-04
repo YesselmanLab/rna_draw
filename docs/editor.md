@@ -12,7 +12,7 @@ A static web app (`web/`) that also runs as a desktop app (`electron/`).
 ## Tables of structures
 
 Open a table with one structure per row and each row becomes a scene: page through them, search
-them, or view many at once at a shared scale. A reactivity column colors each drawing, and sequence shared by every row (for
+them, or view many at once, each fitted to its tile. A reactivity column colors each drawing, and sequence shared by every row (for
 example primer sites) can be trimmed.
 
 Search finds words in names, sequences, dot-bracket and the table's other columns. **Filter**, beside
@@ -73,8 +73,8 @@ outlined; click it to lay it out, recolor or replace it. With more than
 one scene, the controls beside **Save** page through them, search them, delete the one shown, and
 show many side by side; the name at the top left
 opens the session's name and the shown scene's name, and both can be changed. Scenes from a table take
-their names from its `name` column. Every scene is drawn in the same style: shape, color
-choice and layers are set once for the file. A table row you edit is kept as you left it. Save writes
+their names from its `name` column. Each scene keeps its own style: shape, color
+choice and layers. Rows of a table take the look on screen until you edit one, which is then kept as you left it. Save writes
 every scene to the one `.rnadoc.json` file, named after the session, and Open brings them all back; the Python package reads the first scene and keeps the
 rest when it saves. Undo steps back within a scene, not across a switch of scenes.
 
