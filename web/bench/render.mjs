@@ -613,45 +613,58 @@ async function folding(page) {
 }
 
 /** The <rna-draw> element (public/embed.js) shows a drawing as a figure in a frame, and follows its attributes. */
-/** Scenes hold several drawings in one file, each with its own look; a structure can be added to a drawing as a strand. */
+/** Scenes hold several drawings in one file, all drawn in one style; a structure can be added to a drawing as a strand. */
 async function scenes(page) {
   await draw(page, "GGGGAAAACCCC\n((((....))))");
-  const strip = page.getByRole("group", { name: "Scenes" });
-  const tabs = () => strip.locator("button[aria-pressed]").allTextContents();
-  const shown = () => strip.locator('button[aria-pressed="true"]').textContent();
+  const pager = page.getByRole("group", { name: "Scenes" });
+  const count = () => pager.locator("output").textContent();
+  const shown = () => page.getByLabel("Scene name").inputValue();
   const structure = () => page.locator("#typed-structure").inputValue();
   const rings = () => page.getByRole("group", { name: "Shape" }).locator("button.on").textContent();
+  const backbone = () => page.getByLabel("Show backbone").isChecked();
   const settle = () => page.waitForFunction(() => !document.querySelector(".busy")).then(() => frames(page));
+  expect((await pager.count()) === 0, "scenes: one drawing shows no scene list");
   await click(page, "Add scene");
-  expect(String(await tabs()) === "Scene 1,Scene 2" && (await shown()) === "Scene 2", `scenes: a new scene is added and shown (${await tabs()})`);
+  expect((await count()) === "2 of 2" && (await shown()) === "Scene 2", `scenes: a new scene is added and shown (${await count()})`);
   await page.getByRole("group", { name: "Shape" }).getByRole("button", { name: "Rings" }).click();
+  await page.getByLabel("Show backbone").uncheck();
   await click(page, "Add a structure");
   await page.getByLabel("Structure to add").fill("GGGAAACCC\n(((...)))");
   await click(page, "Add to drawing");
   await settle();
   expect((await structure()) === "((((....))))+(((...)))", `scenes: a structure is added as a strand of its own (${await structure()})`);
-  await strip.getByRole("button", { name: "Scene 1" }).click();
+  await click(page, "Previous scene");
   await settle();
-  expect((await structure()) === "((((....))))" && (await rings()) !== "Rings", "scenes: the first scene keeps its own structure and shape");
-  await strip.getByRole("button", { name: "Scene 2" }).dblclick();
+  expect((await structure()) === "((((....))))" && (await shown()) === "Scene 1", "scenes: the first scene keeps its own structure");
+  expect((await rings()) === "Rings" && !(await backbone()), "scenes: every scene is drawn in the style on screen");
+  await click(page, "Next scene");
+  await settle();
   await page.getByLabel("Scene name").fill("Dimer");
   await page.keyboard.press("Enter");
-  await settle();
-  expect((await shown()) === "Dimer" && (await structure()).includes("+") && (await rings()) === "Rings", `scenes: the second scene comes back as it was left, renamed (${await tabs()})`);
+  expect((await shown()) === "Dimer" && (await structure()).includes("+"), "scenes: the second scene comes back as it was left, and is renamed");
+  await page.getByLabel("Search scenes").fill("dim");
+  expect((await count()) === "1 of 1 matching", `scenes: a search finds a scene by name (${await count()})`);
+  await page.getByLabel("Search scenes").fill("");
   const [download] = await Promise.all([page.waitForEvent("download"), click(page, "Save")]);
   const file = JSON.parse(await readFile(await download.path(), "utf8"));
   expect(file.scenes?.length === 1 && file.scenes[0].scene.name === "Dimer" && file.source.structure.ss === "((((....))))" && file.scene_at === 1, "scenes: one file holds every scene");
   page.once("dialog", (dialog) => dialog.accept());
   await click(page, "Delete scene");
   await settle();
-  expect(String(await tabs()) === "Scene 1" && (await structure()) === "((((....))))", "scenes: deleting the shown scene shows the one left");
+  expect((await pager.count()) === 0 && (await structure()) === "((((....))))", "scenes: deleting the shown scene shows the one left");
+  await page.getByLabel("Show backbone").check();
   await page.locator("input.structure-file").setInputFiles({ name: "two.rnadoc.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
-  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Scenes"] button[aria-pressed]').length === 2);
+  await pager.waitFor();
   await settle();
-  expect((await shown()) === "Dimer" && (await structure()).includes("+") && (await rings()) === "Rings", "scenes: the file opens on the scene it was saved on, with its look");
+  expect((await shown()) === "Dimer" && (await structure()).includes("+") && (await rings()) === "Rings" && !(await backbone()), "scenes: the file opens on the scene it was saved on, with its style");
+  await page.locator("#scene-view").selectOption({ label: "6 at once" });
+  await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 2);
+  expect((await count()) === "1–2 of 2", "scenes: the grid shows the scenes side by side, as it does a table's rows");
+  await page.locator("#scene-view").selectOption({ label: "One" });
   page.once("dialog", (dialog) => dialog.accept());
   await click(page, "Delete scene");
   await settle();
+  await page.getByLabel("Show backbone").check();
   await page.getByRole("group", { name: "Shape" }).getByRole("button", { name: "Disks" }).click();
 }
 
@@ -830,13 +843,13 @@ async function paging(page) {
   let now = await shown();
   expect(now.name === "one" && now.sequence === rows[0][1] && now.count === "1 of 3", `a table opens on its first row (${now.name}, ${now.count})`);
   expect(now.values === values.join(" ") && now.bad === 0, `the row's data column is loaded and colors the drawing (${now.values})`);
-  await click(page, "Next structure");
+  await click(page, "Next scene");
   now = await shown();
   expect(now.name === "two" && now.sequence === rows[1][1] && now.count === "2 of 3", "Next draws the following row");
-  await page.getByLabel("Search structures").fill("thr");
+  await page.getByLabel("Search scenes").fill("thr");
   now = await shown();
   expect(now.name === "three" && now.count === "1 of 1 matching", `a search draws the first row that matches (${now.name}, ${now.count})`);
-  await page.getByLabel("Search structures").fill("");
+  await page.getByLabel("Search scenes").fill("");
   await page.getByLabel(/Trim shared ends \(4 \+ 4 nt\)/).check();
   now = await shown();
   expect(now.name === "three" && now.sequence === "GCGAAACGC", `trimming draws the row without the shared ends (${now.sequence})`);
@@ -847,7 +860,7 @@ async function paging(page) {
   expect(now.name === "two" && now.sequence === "GGCAAAGCC", "Page Up goes back a row, still trimmed");
 
   // Several at once: the grid draws the matching rows side by side, and a click opens one in the editor.
-  await page.locator("#table-view").selectOption({ label: "6 at once" });
+  await page.locator("#scene-view").selectOption({ label: "6 at once" });
   await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 3 && [...document.querySelectorAll(".gallery canvas")].every((tile) => tile.width > 0));
   const inked = await page.evaluate(() => [...document.querySelectorAll(".gallery canvas")].every((tile) => new Set(tile.getContext("2d").getImageData(0, 0, tile.width, tile.height).data).size > 8));
   expect(inked && (await page.locator(".pager output").textContent()) === "1–3 of 3", "the grid draws every row of the table at once");
@@ -855,6 +868,19 @@ async function paging(page) {
   await page.locator(".gallery button", { hasText: "three" }).click();
   now = await shown();
   expect(now.name === "three" && (await page.locator(".gallery").count()) === 0, "a click on a tile opens that row in the editor");
+
+  // A row is a scene: one that is edited is kept as it was left, and a scene added beside the rows is one more of them.
+  await page.locator("#typed-sequence").fill("GCGAAACGA");
+  await page.locator("#typed-sequence").press("Enter");
+  await shown();
+  await page.keyboard.press("PageUp");
+  await shown();
+  await page.keyboard.press("PageDown");
+  now = await shown();
+  expect(now.sequence === "GCGAAACGA", `an edited row comes back as it was left (${now.sequence})`);
+  await click(page, "Add scene");
+  now = await shown();
+  expect(now.count === "4 of 4" && now.sequence === "GCGAAACGA", `a scene added to a table is its next entry (${now.count})`);
 
   // A data frame saved as JSON opens the same way.
   const frame = rows.map(([name, sequence]) => ({ name, sequence, structure: "((..(((...)))..))", data: values.map(Number) }));

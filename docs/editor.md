@@ -45,11 +45,13 @@ Each is one undo step, and colors and marks stay with their nucleotides.
 
 ## Scenes and more than one structure
 
-The tabs under the drawing are **scenes**: several drawings kept in one file, shown one at a time.
-**+** adds a scene as a copy of the one shown, to color, lay out or replace on its own; double-click a
-tab to rename it, and **×** deletes the one shown. Save writes every scene to the one `.rnadoc.json`
-file; the Python package reads the first scene and keeps the rest when it saves. Undo steps back
-within a scene, not across a switch of scenes.
+A file holds one drawing or many **scenes**. The rows of an opened table are scenes, and **+ Scene**
+under the drawing adds one as a copy of the scene shown, to lay out, recolor or replace. With more than
+one scene, the **Scenes** line above the drawing pages through them, searches them, names or deletes
+the one shown, and shows many side by side. Every scene is drawn in the same style: shape, color
+choice and layers are set once for the file. A table row you edit is kept as you left it. Save writes
+every scene to the one `.rnadoc.json` file; the Python package reads the first scene and keeps the
+rest when it saves. Undo steps back within a scene, not across a switch of scenes.
 
 To put another structure on the same drawing, press **+ Add** in the top bar, paste it (a sequence, a
 dot-bracket structure, or both on two lines) and press **Add to drawing**; **Copy of this one** fills

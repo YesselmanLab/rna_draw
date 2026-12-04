@@ -33,8 +33,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
   ]],
   ["Files", [
     ["Open", [], "Dot-bracket, FASTA, CT or BPSEQ; a saved drawing; or drop any of them on the canvas."],
-    ["Tables", [], "A CSV, TSV, JSON or Parquet file of structures opens as a list to page through, search, or show many at once."],
-    ["Scenes", [], "The tabs under the drawing hold several drawings in one file. + adds a copy of the one shown to restyle, lay out again or replace; double-click a tab to rename it; × deletes the one shown."],
+    ["Scenes", [], "One file holds many drawings. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene adds a copy of the one shown. The Scenes line pages through them, searches them, names or deletes the one shown, or shows many at once. Every scene is drawn in the same style."],
     ["Save", ["⌘S"], "A .rnadoc.json file that opens again exactly as it was, with every scene."],
     ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],

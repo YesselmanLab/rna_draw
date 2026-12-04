@@ -175,7 +175,12 @@
       edited.pushUndo();
       if (map) edited.restructure(structure, reply.result, map);
       else edited.adopt(reply.result);
-    } else model = edited = new EditorModel(engine, structure, reply.result);
+    } else {
+      // Another molecule: the layers on screen stay, so every scene and table row is drawn alike.
+      const view = model?.annotations.view;
+      model = edited = new EditorModel(engine, structure, reply.result);
+      if (view) model.annotations.view = { ...view };
+    }
     result = reply.result;
     edit((m) => {
       if (sequence) m.annotations.setSequence(sequence, structure.length);
@@ -391,42 +396,55 @@
     return load(lines.join("\n"), example.label);
   }
 
-  /** The structures of an opened table, to page through; `tableAt` is the one drawn. */
-  let table = $state.raw<Entry[]>([]);
-  /** The file the table came from, named in place of one drawing while the grid shows many. */
-  let tableName = $state("");
-  let tableAt = $state(0);
-  let tableQuery = $state("");
-  /** Whether each is drawn without the ends every sequence in the table shares. */
+  /**
+   * The drawings of one file, shown one at a time or many in a grid. A row of an opened table is a scene too:
+   * drawn from its `entry` until it is edited, then kept like any other. Every scene is drawn with the look on screen.
+   */
+  type Scene = { label: string; kept: Kept | null; entry?: Entry };
+  let scenes = $state.raw<Scene[]>([{ label: "Scene 1", kept: null }]);
+  let sceneAt = $state(0);
+  const rowScenes = (rows: Entry[]): Scene[] => rows.map((entry) => ({ label: entry.label, kept: null, entry }));
+  /** The file the scenes came from, named in place of one drawing while the grid shows many. */
+  let fileName = $state("");
+  let sceneQuery = $state("");
+  /** Whether each table row is drawn without the ends every sequence in the table shares. */
   let trimsShared = $state(false);
-  const shared = $derived(sharedEnds(table));
-  /** The rows that hold what is searched for; all of them when nothing is. */
-  const tableMatches = $derived(table.flatMap((entry, at) => (matches(entry, tableQuery) ? [at] : [])));
+  const shared = $derived(sharedEnds(scenes.flatMap(({ entry }) => entry ?? [])));
+  /** A scene as the search and the grid read it: its row, or once it is kept the molecule it holds. */
+  function entryOf({ label, kept, entry }: Scene): Entry {
+    const molecule = (kept?.document?.source as { structure?: { ss: string; seq?: string } } | undefined)?.structure;
+    if (!molecule) return entry ? (trimsShared ? trimmed(entry, shared.head, shared.tail) : entry) : { label, structure: "" };
+    const values = kept!.look?.valuesText.trim();
+    return { label, structure: molecule.ss, sequence: molecule.seq || undefined, values: values ? values.split(/\s+/) : undefined, detail: entry?.detail };
+  }
+  /** The scenes that hold what is searched for; all of them when nothing is. */
+  const found = $derived(scenes.flatMap((scene, at) => (matches(entryOf(scene), sceneQuery) ? [at] : [])));
 
-  function showEntry(at: number) {
-    tableAt = at;
-    const entry = entryAt(at);
-    loadExample(entry);
-    // A row's own values take the place of the last row's, and are shown.
-    valuesText = entry.values?.join(" ") ?? "";
-    if (entry.values) colorMode = "data";
+  /** Draw the scene shown: as it was kept, or from its table row. */
+  function openScene() {
+    const scene = scenes[sceneAt];
+    if (scene.kept) return void restore(scene.kept, false).catch((err) => (error = err instanceof Error ? err.message : String(err)));
+    if (!scene.entry) return;
+    const row = entryOf(scene);
+    loadExample(row);
+    valuesText = row.values?.join(" ") ?? "";
   }
 
   /** How many drawings the grid shows at once; 0 shows the one in the editor. */
   let gridSize = $state(0);
   const GRID_SIZES = [6, 12, 24, 48];
-  /** Where the drawn row sits among the matches, and the matches on screen with it. */
-  const tablePage = $derived.by(() => {
-    const here = tableMatches.indexOf(tableAt), size = gridSize || 1;
+  const gridShown = $derived(gridSize > 0 && scenes.length > 1);
+  /** Where the scene shown sits among the matches, and the matches on screen with it. */
+  const scenePage = $derived.by(() => {
+    const here = found.indexOf(sceneAt), size = gridShown ? gridSize : 1;
     const start = here < 0 ? 0 : here - (here % size);
-    return { here, size, start, end: Math.min(start + size, tableMatches.length) };
+    return { here, size, start, end: Math.min(start + size, found.length) };
   });
-  const entryAt = (at: number) => (trimsShared ? trimmed(table[at], shared.head, shared.tail) : table[at]);
 
-  /** Step through the matching rows, a screenful at a time; from a row that does not match, to the first that does. */
+  /** Step through the matching scenes, a screenful at a time; from one that does not match, to the first that does. */
   function page(step: number) {
-    const next = tableMatches[tablePage.here < 0 ? 0 : tablePage.start + step * tablePage.size];
-    if (next !== undefined) showEntry(next);
+    const next = found[scenePage.here < 0 ? 0 : scenePage.start + step * scenePage.size];
+    if (next !== undefined) showScene(next);
   }
 
   /** The document the drawing was opened from, so a save keeps what the editor does not own. */
@@ -450,9 +468,12 @@
         : parsed && !parsed.schema ? readFrame(parsed)
         : null;
       if (rows && !rows.length) throw new Error("no row holds a structure");
-      [table, tableName, tableAt, tableQuery] = [rows ?? [], file.name, 0, ""];
-      if (rows) showEntry(0);
-      else if (parsed) await openScenes(parsed, label);
+      // A file is the whole list: its rows, its scenes, or the one drawing it holds.
+      [scenes, sceneAt, fileName, sceneQuery] = [rows ? rowScenes(rows) : [{ label: "Scene 1", kept: null }], 0, file.name, ""];
+      if (rows) {
+        if (rows[0].values) colorMode = "data";
+        openScene();
+      } else if (parsed) await openScenes(parsed, label);
       else {
         const input = (await checker).parseStructure(content, file.name);
         load(written(input), input.name ?? label);
@@ -513,59 +534,55 @@
     };
   }
 
-  async function restore(kept: Kept) {
+  /** Bring a kept drawing back; `whole` brings its look too, where a scene takes the look on screen. */
+  async function restore(kept: Kept, whole = true) {
+    const shown = whole ? null : { view: (model ?? edited)?.annotations.view, style };
     if (kept.document) openDrawing(await checker, kept.document, kept.name);
+    if (shown) {
+      style = shown.style;
+      edit((m) => void (shown.view && (m.annotations.view = { ...shown.view })));
+    }
     if (!kept.look) return;
-    ({ colorMode, style, valuesText, numberEvery } = kept.look);
+    if (whole) ({ colorMode, style, numberEvery } = kept.look);
+    valuesText = kept.look.valuesText;
     // A circle or arc plot is not saved as a drawing: lay it out again.
     if (kept.document && kept.look.diagram !== "standard") setOption(diagram, kept.look.diagram, (next) => (diagram = next));
   }
 
-  /** The drawings of one file, shown one at a time; the one on screen is kept here when it is left or saved. */
-  let scenes = $state.raw<{ label: string; kept: Kept | null }[]>([{ label: "Scene 1", kept: null }]);
-  let sceneAt = $state(0);
-  /** The scene whose name is being typed, or -1. */
-  let renaming = $state(-1);
-  const changeScene = (at: number, change: { label?: string; kept?: Kept }) => (scenes = scenes.map((scene, k) => (k === at ? { ...scene, ...change } : scene)));
-  const keepScene = () => changeScene(sceneAt, { kept: snapshot() });
-  const bringBack = (kept: Kept | null) => kept && restore(kept).catch((err) => (error = err instanceof Error ? err.message : String(err)));
-
-  // The tabs scroll when there are many: the one shown stays in sight.
-  $effect(() => {
-    void [sceneAt, scenes];
-    document.querySelector(".scenes button.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  });
-
-  function showScene(at: number) {
-    if (at === sceneAt || busy) return;
-    keepScene();
-    sceneAt = at;
-    void bringBack(scenes[at].kept);
+  const changeScene = (at: number, change: Partial<Scene>) => (scenes = scenes.map((scene, k) => (k === at ? { ...scene, ...change } : scene)));
+  /** Keep the drawing on screen in its scene. A table row untouched since it was drawn stays a row, to be drawn afresh. */
+  function keepScene(always = false) {
+    if (busy || !(model ?? edited)) return;
+    if (always || !scenes[sceneAt].entry || model?.canUndo) changeScene(sceneAt, { kept: snapshot() });
   }
 
-  /** A new scene starts as a copy of the one shown, to restyle, lay out again or replace. */
+  /** Draw something else in the scene shown: it is no longer the table row it was. */
+  const drawFresh = (run: () => unknown) => (changeScene(sceneAt, { entry: undefined, kept: null }), run());
+
+  function showScene(at: number) {
+    if (busy && !scenes[sceneAt].entry) return;
+    keepScene();
+    sceneAt = at;
+    openScene();
+  }
+
+  /** A new scene starts as a copy of the one shown, to lay out again, recolor or replace. */
   function addScene() {
     if (busy) return;
-    keepScene();
+    keepScene(true);
     scenes = [...scenes, { label: `Scene ${scenes.length + 1}`, kept: scenes[sceneAt].kept }];
     sceneAt = scenes.length - 1;
   }
 
   function removeScene(at: number) {
     if (scenes.length < 2 || busy) return;
-    const shown = at === sceneAt;
     scenes = scenes.filter((_, k) => k !== at);
     if (at < sceneAt || sceneAt === scenes.length) sceneAt--;
-    if (shown) void bringBack(scenes[sceneAt].kept);
+    openScene();
   }
 
   /** Put the cursor in a field as it appears, with what it holds selected. */
   const typeOver = (field: HTMLInputElement | HTMLTextAreaElement) => (field.focus(), field.select());
-
-  function renameScene(at: number, label: string) {
-    renaming = -1;
-    if (label.trim()) changeScene(at, { label: label.trim() });
-  }
 
   /** A scene's choices as a saved file holds them, and read back; a file without them keeps the choices on screen. */
   const savedLook = ({ colorMode, style, valuesText, numberEvery, diagram }: NonNullable<Kept["look"]>) =>
@@ -590,14 +607,22 @@
       return { label: typeof saved?.name === "string" ? saved.name : `Scene ${k + 1}`, kept: { name: label, document, look: readLook(saved) } };
     });
     sceneAt = typeof at === "number" && scenes[at] ? at : 0;
-    await restore(scenes[sceneAt].kept!);
+    await restore(scenes[sceneAt].kept!); // the look the file was saved with, which its other scenes take too
   }
 
   /** One scene saves as the drawing it is; several save as the first, with the rest beside it under `scenes`. */
-  function saveDrawing() {
+  async function saveDrawing() {
     if (!(model ?? edited)) return;
-    keepScene();
-    const [first, ...rest] = scenes.map(({ label, kept }) => ({ ...kept!.document, scene: { name: label, ...savedLook(kept!.look!) } }));
+    keepScene(true);
+    const engine = await checker, look = snapshot().look!;
+    const [first, ...rest] = scenes.map((scene) => {
+      const row = scene.kept ? null : entryOf(scene);
+      // A table row never opened is saved as its molecule and values, to be laid out when it is shown.
+      const input = row && engine.parseStructure([row.sequence, row.structure].filter(Boolean).join("\n"));
+      const document = input ? { schema: SCHEMA, source: { structure: { ss: input.structure, seq: input.sequence ?? "", strand_ends: [...input.strandEnds] } } } : scene.kept!.document;
+      const own = row ? { valuesText: row.values?.join(" ") ?? "", diagram: "standard" as Diagram } : scene.kept!.look!;
+      return { ...document, scene: { name: scene.label, ...savedLook({ ...look, valuesText: own.valuesText, diagram: own.diagram }) } };
+    });
     const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt } : scenes[0].kept!.document, null, 1);
     download(`${name || "untitled"}.rnadoc.json`, new Blob([body], { type: "application/json" }));
   }
@@ -903,7 +928,7 @@
     const command = event.metaKey || event.ctrlKey;
     // A text field keeps every key (its own undo too); a slider or checkbox keeps only its plain keys.
     const typing = editsText(target) || target instanceof HTMLSelectElement || (isControl(target) && !command);
-    if (command && event.key === "Enter") draw();
+    if (command && event.key === "Enter") drawFresh(draw);
     else if (command && window.rnaDrawHost) return; // the shell's menu runs these
     else if (command && event.key.toLowerCase() === "s") saveDrawing();
     else if (typing) return;
@@ -923,7 +948,7 @@
     else if (event.key === "-") zoomAt(0.8);
     else if (event.key === "0" || event.key === "f") fit();
     else if (event.key === "z" && model?.selected.size) zoomTo(model.selected);
-    else if (table.length && (event.key === "PageDown" || event.key === "PageUp")) page(event.key === "PageDown" ? 1 : -1);
+    else if (scenes.length > 1 && (event.key === "PageDown" || event.key === "PageUp")) page(event.key === "PageDown" ? 1 : -1);
     else if (event.key === "v" || event.key === "s") tool = "select";
     else if (event.key === "m") tool = "move";
     else if (event.key === "r") tool = "rotate";
@@ -1177,10 +1202,11 @@
   async function showTour(at: number) {
     const { key } = TOUR[at];
     tourAt = at;
-    [table, tableAt, tableQuery, gridSize, valuesText, numberEvery, swatchRow] = [[], 0, "", 0, "", undefined, null];
+    [scenes, sceneAt, sceneQuery, gridSize, valuesText, numberEvery, swatchRow] = [[{ label: "Scene 1", kept: null }], 0, "", 0, "", undefined, null];
+    if (model) model.annotations.view = { ...DEFAULT_VIEW }; // each step starts from the plain look
     [tool, colorMode, style] = [key === "edit" ? "edit" : key === "move" ? "rotate" : key === "pseudoknot" || key === "layout" ? "move" : "select", "base", key === "layers" ? "letters" : "disks"];
     diagram = key === "layout" ? "arc_plot" : "standard";
-    if (key === "table") [table, tableName, gridSize] = [examples.slice(0, 3), "examples", GRID_SIZES[0]];
+    if (key === "table") [scenes, fileName, gridSize] = [rowScenes(examples.slice(0, 3)), "examples", GRID_SIZES[0]];
     await loadExample(examples[key === "pseudoknot" || key === "layout" ? 1 : 0]);
     for (let tick = 0; busy && tick < TOUR_WAIT_TICKS; tick++) await new Promise((done) => setTimeout(done, 25));
     if (tourAt !== at) return; // the tour moved on while this step was drawn
@@ -1201,10 +1227,10 @@
   }
 
   function startTour() {
-    const drawn = snapshot(), kept = { table, tableName, tableAt, gridSize, tool };
+    const drawn = snapshot(), kept = { scenes, sceneAt, fileName, gridSize, tool };
     afterTour = async () => {
       await restore(drawn);
-      ({ table, tableName, tableAt, gridSize, tool } = kept);
+      ({ scenes, sceneAt, fileName, gridSize, tool } = kept);
     };
     popover = null;
     showTour(0);
@@ -1247,9 +1273,9 @@
     <b class="brand">rna_draw</b>
     <div class="anchor">
       <button class="docchip" class:on={popover === "structure"} aria-expanded={popover === "structure"} onclick={() => (popover = "structure")} title="Name, sequence and structure">
-        {#if gridSize && table.length}
-          <span class="doc">{tableName}</span>
-          <small>{table.length.toLocaleString()} structures</small>
+        {#if gridShown}
+          <span class="doc">{fileName || name || "untitled"}</span>
+          <small>{scenes.length.toLocaleString()} scenes</small>
         {:else}
           <span class="doc">{structure ? name || "untitled" : "No structure open"}</span>
           {#if drawing}<small>{drawing.x.length.toLocaleString()} nt</small>{/if}
@@ -1265,7 +1291,7 @@
           <span class="label rule">Examples</span>
           <div class="examples">
             {#each examples as example}
-              <button onclick={() => loadExample(example)}><span>{example.label}</span><small>{example.detail}</small></button>
+              <button onclick={() => drawFresh(() => loadExample(example))}><span>{example.label}</span><small>{example.detail}</small></button>
             {/each}
           </div>
         </div>
@@ -1330,7 +1356,7 @@
   </header>
 
   <div class="strip" role="group" aria-label="Sequence and structure">
-    {#if !(gridSize && table.length)}
+    {#if !gridShown}
     <label for="typed-sequence">Sequence</label>
     <input
       id="typed-sequence"
@@ -1369,32 +1395,37 @@
     <output class="fold" title="Free energy of the predicted fold">{folded && folded.sequence === sequence && folded.structure === structure ? `${folded.energy.toFixed(1)} kcal/mol` : ""}</output>
     {#if typedNote}<span class="okline bad">✕ {typedNote}</span>{/if}
     {/if}
-    {#if table.length}
-      {@const { here, start, end } = tablePage}
-      <span class="label">Table</span>
-      <div class="pager" role="group" aria-label="Table of structures">
-        <button class="icon" disabled={start === 0} onclick={() => page(-1)} aria-label="Previous structure" title="Previous (Page Up)">‹</button>
-        <button class="icon" disabled={end === tableMatches.length} onclick={() => page(1)} aria-label="Next structure" title="Next (Page Down)">›</button>
-        <output title={table[tableAt]?.detail}>{here < 0 ? "–" : gridSize ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {tableMatches.length.toLocaleString()}{tableQuery.trim() ? " matching" : ""}</output>
+    {#if scenes.length > 1}
+      {@const { here, start, end } = scenePage}
+      <span class="label">Scenes</span>
+      <div class="pager" role="group" aria-label="Scenes">
+        <button class="icon" disabled={start === 0} onclick={() => page(-1)} aria-label="Previous scene" title="Previous (Page Up)">‹</button>
+        <button class="icon" disabled={end === found.length} onclick={() => page(1)} aria-label="Next scene" title="Next (Page Down)">›</button>
+        <output title={scenes[sceneAt].entry?.detail}>{here < 0 ? "–" : gridShown ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {found.length.toLocaleString()}{sceneQuery.trim() ? " matching" : ""}</output>
+        {#if !gridShown}
+          <input class="named" type="text" aria-label="Scene name" title="This scene's name" value={scenes[sceneAt].label}
+            onchange={(event) => event.currentTarget.value.trim() && changeScene(sceneAt, { label: event.currentTarget.value.trim() })} />
+          <button class="icon" aria-label="Delete scene" title="Delete this scene" onclick={() => confirm(`Delete "${scenes[sceneAt].label}"? This cannot be undone.`) && removeScene(sceneAt)}>×</button>
+        {/if}
         <input
           type="text"
-          aria-label="Search structures"
+          aria-label="Search scenes"
           placeholder="Search name, sequence, structure, any column"
-          title="Rows holding every word: a name, a stretch of sequence (T or U) or of dot-bracket such as ((((....)))), or a cell of any column"
-          value={tableQuery}
+          title="Scenes holding every word: a name, a stretch of sequence (T or U) or of dot-bracket such as ((((....)))), or a cell of any column of a table"
+          value={sceneQuery}
           oninput={(event) => {
-            tableQuery = event.currentTarget.value;
-            if (!tableMatches.includes(tableAt)) page(0);
+            sceneQuery = event.currentTarget.value;
+            if (!found.includes(sceneAt)) page(0);
           }}
         />
-        <label class="ctl" for="table-view">Show</label>
-        <select id="table-view" bind:value={gridSize} title="One drawing to edit, or many side by side">
+        <label class="ctl" for="scene-view">Show</label>
+        <select id="scene-view" bind:value={gridSize} onchange={() => keepScene()} title="One drawing to edit, or many side by side">
           <option value={0}>One</option>
           {#each GRID_SIZES as size}<option value={size}>{size} at once</option>{/each}
         </select>
         {#if shared.head + shared.tail}
           <label class="ctl" title="Draw each without the letters every sequence in the table starts and ends with">
-            <input type="checkbox" bind:checked={trimsShared} onchange={() => showEntry(tableAt)} />Trim shared ends ({shared.head} + {shared.tail} nt)
+            <input type="checkbox" bind:checked={trimsShared} onchange={openScene} />Trim shared ends ({shared.head} + {shared.tail} nt)
           </label>
         {/if}
       </div>
@@ -1417,7 +1448,7 @@
       placeholder={"Paste dot-bracket, optionally with a sequence line:\n\nGGGAAACCC\n(((...)))"}
     ></textarea>
     <div class="row">
-      <button class="primary" onclick={() => draw()} disabled={busy || !typed?.ok} title="Draw (⌘↵)">Draw</button>
+      <button class="primary" onclick={() => drawFresh(draw)} disabled={busy || !typed?.ok} title="Draw (⌘↵)">Draw</button>
       <button onclick={() => fileInput?.click()}>Open file…</button>
       {#if typed}<span class="okline" class:bad={!typed.ok}>{typed.ok ? "✓" : "✕"} {typed.note}</span>{/if}
     </div>
@@ -1487,9 +1518,9 @@
       ></div>
     {/if}
 
-    {#if gridSize && table.length && reader}
+    {#if gridShown && reader}
       <Gallery
-        tiles={tableMatches.slice(tablePage.start, tablePage.end).map((at) => ({ at, entry: entryAt(at) }))}
+        tiles={found.slice(scenePage.start, scenePage.end).map((at) => ({ at, entry: entryOf(scenes[at]) }))}
         engine={reader}
         options={{ exterior, diagram, orientation }}
         {colorMode}
@@ -1498,7 +1529,7 @@
         {dark}
         onpick={(at) => {
           gridSize = 0;
-          showEntry(at);
+          showScene(at);
         }}
       />
     {/if}
@@ -1614,7 +1645,7 @@
           <p class="try">
             Or try
             {#each examples.slice(0, 3) as example}
-              <button class="link" onclick={() => loadExample(example)}>{example.label}</button>
+              <button class="link" onclick={() => drawFresh(() => loadExample(example))}>{example.label}</button>
             {/each}
             or <button class="link" onclick={startTour}>take the tour</button>
           </p>
@@ -1691,24 +1722,8 @@
           {/each}
         </div>
       {/if}
-      {#if drawing && !viewer && tourAt < 0 && !gridSize}
-        <div class="scenes" role="group" aria-label="Scenes">
-          <span>
-          {#each scenes as scene, at}
-            {#if renaming === at}
-              <input type="text" aria-label="Scene name" title="Name this scene; Enter keeps it" value={scene.label} use:typeOver
-                onblur={(event) => renameScene(at, event.currentTarget.value)}
-                onkeydown={(event) => (event.key === "Enter" ? event.currentTarget.blur() : event.key === "Escape" && (renaming = -1))} />
-            {:else}
-              <button class:on={at === sceneAt} aria-pressed={at === sceneAt} title="Show this scene; double-click to rename it" onclick={() => showScene(at)} ondblclick={() => (renaming = at)}>{scene.label}</button>
-            {/if}
-          {/each}
-          </span>
-          {#if scenes.length > 1}
-            <button aria-label="Delete scene" title="Delete the scene shown" onclick={() => confirm(`Delete "${scenes[sceneAt].label}"? This cannot be undone.`) && removeScene(sceneAt)}>×</button>
-          {/if}
-          <button aria-label="Add scene" title="Add a scene: a copy of this drawing to restyle, lay out again or replace. Save keeps every scene in one file." onclick={addScene}>+</button>
-        </div>
+      {#if drawing && !viewer && tourAt < 0 && !gridShown}
+        <button class="scenes" aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace. Every scene is drawn in the same style, and Save keeps them all in one file." onclick={addScene}>+ Scene</button>
       {/if}
       <div class="zoom" role="group" aria-label="Zoom">
         <button onclick={() => zoomAt(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
@@ -1949,6 +1964,7 @@
   .pager { display: flex; align-items: center; gap: 6px; }
   .pager output { min-width: 9em; color: var(--muted); font-size: 12px; }
   .pager input[type="text"] { width: 220px; font: inherit; letter-spacing: 0; }
+  .pager input.named { width: 9em; }
   .pager .ctl { margin: 0 0 0 8px; }
   .pager select { width: auto; }
   header {
@@ -2167,19 +2183,12 @@
   .verdict.ok { color: var(--green); }
   .verdict.warn { color: var(--amber); }
   .verdict.bad { color: var(--red); }
-  .scenes { display: flex; gap: 2px; padding: 3px; border-radius: 9px; }
-  /* The tabs scroll in the room the legend on the left and the zoom on the right leave. */
-  .scenes span { display: flex; gap: 2px; overflow-x: auto; max-width: max(7em, calc(50vw - 300px)); }
-  .scenes button { flex: none; }
-  /* A narrow window has no room beside the zoom: the tabs sit above it. */
+  .scenes { height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  /* A narrow window has no room beside the zoom: the button sits above it. */
   @media (max-width: 700px) {
     header .word { display: none; }
     .scenes { position: absolute; right: 0; bottom: 38px; }
-    .scenes span { max-width: calc(50vw - 70px); }
   }
-  .scenes button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .scenes button.on { background: var(--line); color: var(--ink); }
-  .scenes input { width: 9em; font-size: 12px; padding: 3px 6px; }
   .zoom { display: flex; border-radius: 8px; }
   .zoom button { border: 0; background: none; min-width: 30px; height: 30px; padding: 0 6px; color: var(--muted); }
   .zoom .fit { min-width: 50px; font-family: var(--mono); font-size: 12px; }
@@ -2219,7 +2228,6 @@
   @media (pointer: coarse) {
     /* Smaller type makes a phone zoom the whole page in when a field is tapped. */
     .app :is(input[type="text"], input[type="number"], textarea, select) { font-size: 16px; }
-    .scenes button { padding-block: 8px; }
     header .ghost { min-width: 36px; }
   }
 </style>
