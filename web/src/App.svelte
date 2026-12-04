@@ -1304,6 +1304,12 @@
     return Math.min(HELIX_WIDEST, Math.ceil(need * 10 - 1e-6) / 10);
   });
   const HELIX_WIDEST = 2.5;
+  /** Whether the circles touch along the strand, so the backbone between them cannot be seen: at the median step between neighbors. */
+  const backboneCovered = $derived.by(() => {
+    if (!drawing || drawing.x.length < 2 || !settings.show_spheres || (style !== "disks" && style !== "rings")) return false;
+    const steps = Array.from({ length: drawing.x.length - 1 }, (_, i) => Math.hypot(drawing!.x[i + 1] - drawing!.x[i], drawing!.y[i + 1] - drawing!.y[i])).sort((p, q) => p - q);
+    return steps[steps.length >> 1] <= (2 * drawing.nodeR * settings.sphere_pct) / 100;
+  });
   /** Number every this many positions: 0 for none, undefined to go by length. Not saved with the document. */
   let numberEvery = $state<number | undefined>(undefined);
   /** True while a slider is being dragged, so the whole drag is one undo step. */
@@ -1993,6 +1999,7 @@
               {/each}
             </div>
           </div>
+          {#if backboneCovered}<p class="hint">The circles touch along the strand and cover the backbone. Make Circles smaller, or pick Letters, to see it.</p>{/if}
         </details>
         <details title="The mark drawn between paired nucleotides and its width">
           <summary><input type="checkbox" aria-label="Show pair marks" checked={settings.show_pairs} onchange={(e) => setView("show_pairs", e.currentTarget.checked)} />Pairs<span>{settings.show_pairs ? (PAIR_MARKS.find(([key]) => key === settings.pair_style)?.[1] ?? "Custom") : "off"}</span></summary>
