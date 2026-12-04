@@ -117,6 +117,8 @@
   let dragOver = $state(false);
   let structure = $state("");
   let pan = $state<{ x: number; y: number } | null>(null);
+  /** Where each pointer on the canvas is: two of them pinch. */
+  const fingers = new Map<number, [number, number]>();
   /** True while a drag is moving nucleotides: the selection bar steps aside. */
   let dragging = $state(false);
   /** The line of a pairing drag in the Edit tool, in canvas pixels. */
@@ -733,6 +735,8 @@
     if (event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     const [sx, sy] = local(event);
+    fingers.set(event.pointerId, [sx, sy]);
+    if (fingers.size > 1) return endPress(); // a second finger: the two pinch, whatever the first had begun
     const hit = drawing ? hitTest(drawing, view, sx, sy) : -1;
     press = { x: sx, y: sy, hit, grab: "pan", acted: false, dragging: false, angle: 0, from: null };
     if (hit < 0 || !model) {
@@ -763,8 +767,23 @@
     }
   }
 
+  /** Where two fingers meet and how far apart they are. */
+  function pinch(): [number, number, number] {
+    const [[ax, ay], [bx, by]] = fingers.values();
+    return [(ax + bx) / 2, (ay + by) / 2, Math.hypot(bx - ax, by - ay)];
+  }
+
   function onPointerMove(event: PointerEvent) {
     const [sx, sy] = local(event);
+    if (fingers.size > 1 && fingers.has(event.pointerId)) {
+      // Two fingers zoom about the point between them and carry the drawing along.
+      const [fromX, fromY, fromSpan] = pinch();
+      fingers.set(event.pointerId, [sx, sy]);
+      const [x, y, span] = pinch();
+      if (fromSpan > 0) zoomAt(span / fromSpan, fromX, fromY);
+      view = { ...view, ox: view.ox + x - fromX, oy: view.oy + y - fromY };
+      return;
+    }
     if (!press) {
       if (drawing) hover = hitTest(drawing, view, sx, sy);
       return;
@@ -805,7 +824,8 @@
     }
   }
 
-  function onPointerUp() {
+  function onPointerUp(event: PointerEvent) {
+    fingers.delete(event.pointerId);
     if (!press) return;
     const { hit, acted } = press;
     if (box && drawing) {
@@ -823,6 +843,10 @@
     } else if (!acted && hit < 0) {
       edit((m) => m.deselect()); // a plain click on empty canvas
     }
+    endPress();
+  }
+
+  function endPress() {
     link = null;
     press = null;
     pan = null;
@@ -1958,6 +1982,8 @@
     border: 1px solid var(--line);
     border-radius: 12px;
     box-shadow: var(--float);
+    max-height: calc(100dvh - 70px); /* a short window scrolls it */
+    overflow-y: auto;
   }
   .pop.end { left: auto; right: 0; width: 236px; }
   .pop.sheet { width: min(400px, calc(100vw - 24px)); }
@@ -2169,5 +2195,31 @@
     aside { border-left: 0; border-top: 1px solid var(--line); }
     header .ghost { padding-inline: 6px; }
     .docchip small { display: none; } /* room for the name */
+    /* A menu takes the screen's width, not its button's place: one hung from a button would run off the edge. */
+    .pop, .pop.end, .pop.sheet, .pop.help { position: fixed; inset: 8px 8px auto; width: auto; max-height: calc(100dvh - 16px); }
+    .pop.help { inset: auto 8px 8px; }
+    .strip input { min-width: 0; width: 100%; }
+    .selbar { box-sizing: border-box; max-width: calc(100% - 68px); } /* beside the tool rail, wrapping onto more lines */
+    .selbar .line { flex-wrap: wrap; }
+    .selbar .piece { min-width: 0; }
+  }
+  /* A phone held upright: the name gets a line of its own above the buttons. */
+  @media (max-width: 520px) {
+    header { flex-wrap: wrap; }
+    header > .anchor:first-of-type { flex: 1 0 100%; }
+    .docchip small { display: inline; }
+    /* The browser's own bars leave little height: the drawing gets more of it, and the tools fit beside it. */
+    .app:not(.viewer) { grid-template-rows: auto auto 1fr minmax(0, 32%); }
+    .rail button { width: 38px; height: 38px; }
+  }
+  /* A phone on its side: sequence and structure share one line, the drawing gets the height. */
+  @media (max-height: 500px) and (min-width: 761px) {
+    .strip { grid-template-columns: auto 1fr auto auto 1fr; }
+  }
+  @media (pointer: coarse) {
+    /* Smaller type makes a phone zoom the whole page in when a field is tapped. */
+    .app :is(input[type="text"], input[type="number"], textarea, select) { font-size: 16px; }
+    .scenes button { padding-block: 8px; }
+    header .ghost { min-width: 36px; }
   }
 </style>

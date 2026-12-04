@@ -1112,6 +1112,35 @@ async function touring(page) {
   expect((await page.locator(".tour").count()) === 0 && (await page.locator("#typed-structure").inputValue()) === mine, "tour: ending it gives the drawing back");
 }
 
+/** A phone held upright: nothing runs off the screen, the name is readable, two fingers zoom. */
+async function phone() {
+  const { page, errors, close } = await openApp({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true });
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".pop, .selbar, header button")].every((el) => { const box = el.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; }));
+  expect(await fits(), "phone: the editor fits the screen");
+  expect((await page.locator(".docchip .doc").evaluate((el) => el.scrollWidth <= el.clientWidth)), "phone: the drawing's name is shown whole");
+  for (const name of ["Add a structure", "Export", "Help"]) {
+    await click(page, name);
+    await frames(page);
+    expect((await page.locator(".pop").count()) === 1 && (await fits()), `phone: the ${name} menu fits the screen`);
+    await page.locator(".scrim").click({ position: { x: 4, y: 330 } });
+  }
+  await openSheet(page);
+  expect(await fits(), "phone: the structure sheet fits the screen");
+  await page.locator(".scrim").click({ position: { x: 4, y: 660 } });
+  const touch = await page.context().newCDPSession(page);
+  const box = await page.locator("canvas").boundingBox();
+  const fingers = (type, apart) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: apart ? [-apart, apart].map((dx, id) => ({ x: box.x + box.width / 2 + dx, y: box.y + 20, id })) : [] });
+  const scale = () => page.evaluate(() => window.rnaDraw.view.scale);
+  const before = await scale();
+  await fingers("touchStart", 30);
+  for (const apart of [40, 50, 60]) await fingers("touchMove", apart);
+  await fingers("touchEnd");
+  await frames(page);
+  expect(Math.abs((await scale()) / before - 2) < 0.05, `phone: spreading two fingers to twice as far apart doubles the zoom (${((await scale()) / before).toFixed(2)}×)`);
+  expect(errors.length === 0, `phone: console errors: ${errors.join(" | ")}`);
+  await close();
+}
+
 await mkdir(SHOTS, { recursive: true });
 const started = Date.now();
 for (const run of [
@@ -1138,6 +1167,7 @@ for (const run of [
   await close();
 }
 
+if (!ONLY_EDITING && !ONLY_TOUR) await phone();
 await writeFile(join(SHOTS, "failures.txt"), failures.join("\n"));
 if (!ONLY_EDITING && !ONLY_TOUR) expect(sampled > 10000, `only ${sampled} nucleotide colors were compared`);
 console.log(`${checks} checks (${sampled.toLocaleString()} nucleotide colors compared) in ${((Date.now() - started) / 1000).toFixed(0)} s, ${failures.length} failed. Screenshots: ${SHOTS}`);
