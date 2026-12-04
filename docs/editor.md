@@ -16,7 +16,7 @@ them, or view many at once at a shared scale. A reactivity column colors each dr
 example primer sites) can be trimmed.
 
 Search finds words in names, sequences, dot-bracket and the table's other columns. **Filter**, beside
-it, narrows the scenes by a motif and by length:
+it, opens a bar across the top that narrows the scenes by a motif and by length:
 
 | Field | Takes | Example |
 | --- | --- | --- |

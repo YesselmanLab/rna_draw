@@ -80,8 +80,8 @@
   };
 
   let tool = $state<Tool>("select");
-  /** The one open popover, if any: the structure sheet, the scene filter, the export menu or the gesture help. */
-  let popover = $state<"structure" | "filter" | "export" | "help" | null>(null);
+  /** The one open popover, if any: the structure sheet, the export menu or the gesture help. */
+  let popover = $state<"structure" | "export" | "help" | null>(null);
   /** Which swatch row the selection bar shows. */
   let swatchRow = $state<"Color" | "Highlight" | null>(null);
   let text = $state("");
@@ -409,6 +409,8 @@
   let sceneQuery = $state("");
   /** What the Filter menu narrows the scenes by, on top of the words searched for. */
   let filter = $state({ ...NO_FILTER });
+  /** Whether the filter's fields are shown, in a bar under the top one. */
+  let filterOpen = $state(false);
   const filtering = $derived(filterTest(filter));
   const filtered = $derived(Object.values(filter).some((field) => field !== "" && field != null));
   /** Motifs the Filter menu fills in: sequence and structure, matched at the same nucleotides. */
@@ -1428,42 +1430,7 @@
         }}
         onkeydown={(event) => event.key === "Escape" && event.currentTarget.blur()}
       />
-      <div class="anchor">
-        <button class="ghost" class:on={filtered} aria-expanded={popover === "filter"} onclick={() => (popover = "filter")} title="Narrow the scenes by a sequence or structure motif, or by length">Filter{filtered ? " ●" : ""}</button>
-        {#if popover === "filter"}
-          <div class="pop end sheet" role="dialog" aria-label="Filter scenes">
-            <label class="label" for="filter-sequence">Sequence motif</label>
-            <!-- svelte-ignore a11y_autofocus -->
-            <input id="filter-sequence" type="text" autofocus spellcheck="false" placeholder="GNRA   or   UAUGG&CCUAAG" bind:value={filter.sequence} oninput={searched} />
-            <label class="label" for="filter-structure">Structure motif</label>
-            <input id="filter-structure" type="text" spellcheck="false" placeholder="(....)   or   (.(&).)" bind:value={filter.structure} oninput={searched} />
-            {#if typeof filtering === "string"}<p class="error">{filtering}</p>{/if}
-            <p class="hint">Both are found at the same nucleotides. N, R, Y and the other IUPAC letters stand for several; & separates strands. Brackets that pair in the motif must pair with each other, so (....) is a loop of exactly four.</p>
-            <label class="label" for="filter-motif">Common motifs</label>
-            <select
-              id="filter-motif"
-              onchange={(event) => {
-                const motif = MOTIFS[Number(event.currentTarget.value)];
-                if (motif) [filter.sequence, filter.structure] = [motif[1], motif[2]];
-                event.currentTarget.value = "";
-                searched();
-              }}
-            >
-              <option value="">Choose one…</option>
-              {#each MOTIFS as [label], at}<option value={at}>{label}</option>{/each}
-            </select>
-            <span class="label">Length, nucleotides</span>
-            <div class="row first">
-              <input type="number" min="1" aria-label="Shortest" placeholder="from" bind:value={filter.shortest} oninput={searched} />
-              <input type="number" min="1" aria-label="Longest" placeholder="to" bind:value={filter.longest} oninput={searched} />
-            </div>
-            <div class="row">
-              <span class="hint grow">{found.length.toLocaleString()} of {scenes.length.toLocaleString()} scenes</span>
-              <button disabled={!filtered} onclick={() => ((filter = { ...NO_FILTER }), searched())}>Clear filter</button>
-            </div>
-          </div>
-        {/if}
-      </div>
+      <button class="ghost" class:on={filterOpen || filtered} aria-expanded={filterOpen} onclick={() => (filterOpen = !filterOpen)} title="Narrow the scenes by a sequence or structure motif, or by length">Filter{filtered ? " ●" : ""}</button>
               <select id="scene-view" bind:value={gridSize} onchange={() => keepScene()} title="One drawing to edit, or many side by side">
         <option value={0}>Show one</option>
         {#each GRID_SIZES as size}<option value={size}>Show {size}</option>{/each}
@@ -1502,6 +1469,42 @@
         {:else}<path d="M13 9.5A5.5 5.5 0 016.5 3a5.5 5.5 0 106.5 6.5z" />{/if}
       </svg>
     </button>
+    {#if filterOpen && scenes.length > 1}
+      <div class="filterbar" role="group" aria-label="Filter scenes">
+        <label title="Letters to find, any case, T read as U. N, R, Y and the other IUPAC letters stand for several; & separates strands">
+          Sequence motif
+          <!-- svelte-ignore a11y_autofocus -->
+          <input type="text" autofocus spellcheck="false" placeholder="GNRA  or  UAUGG&CCUAAG" bind:value={filter.sequence} oninput={searched} />
+        </label>
+        <label title="Dot-bracket found at the same nucleotides as the sequence motif. Brackets that pair in the motif must pair with each other, so (....) is a loop of exactly four; & separates strands">
+          Structure motif
+          <input type="text" spellcheck="false" placeholder="(....)  or  (.(&).)" bind:value={filter.structure} oninput={searched} />
+        </label>
+        <select
+          aria-label="Common motifs"
+          title="Fill the two motifs in"
+          onchange={(event) => {
+            const motif = MOTIFS[Number(event.currentTarget.value)];
+            if (motif) [filter.sequence, filter.structure] = [motif[1], motif[2]];
+            event.currentTarget.value = "";
+            searched();
+          }}
+        >
+          <option value="">Common motifs…</option>
+          {#each MOTIFS as [label], at}<option value={at}>{label}</option>{/each}
+        </select>
+        <label title="The fewest and the most nucleotides">
+          Length
+          <input type="number" min="1" aria-label="Shortest" placeholder="from" bind:value={filter.shortest} oninput={searched} />
+          <input type="number" min="1" aria-label="Longest" placeholder="to" bind:value={filter.longest} oninput={searched} />
+        </label>
+        {#if typeof filtering === "string"}<span class="error" role="alert">{filtering}</span>
+        {:else}<span class="count">{found.length.toLocaleString()} of {scenes.length.toLocaleString()} scenes</span>{/if}
+        <span class="grow"></span>
+        <button disabled={!filtered} onclick={() => ((filter = { ...NO_FILTER }), searched())}>Clear filter</button>
+        <button class="icon" aria-label="Close filter" title="Hide the filter; it stays on until cleared" onclick={() => (filterOpen = false)}>×</button>
+      </div>
+    {/if}
   </header>
 
   <div class="strip" class:empty={gridShown} role="group" aria-label="Sequence and structure">
@@ -2089,6 +2092,14 @@
     border-bottom: 1px solid var(--line);
   }
   header > * { flex: none; }
+  /* The filter: a line of its own across the top, which moves the drawings down. */
+  header > .filterbar { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 7px; border-top: 1px solid var(--line); }
+  .filterbar label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .filterbar input[type="text"] { width: 210px; font: 12px/1.4 var(--mono); letter-spacing: 0.08em; }
+  .filterbar input[type="number"] { width: 68px; }
+  .filterbar select { width: auto; }
+  .filterbar .count { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .filterbar .error { margin: 0; }
   .brand { font-weight: 650; letter-spacing: 0.01em; margin-right: 6px; }
   .anchor { position: relative; min-width: 0; }
   header > .anchor:first-of-type { flex: 0 1 auto; }

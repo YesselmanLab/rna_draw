@@ -899,12 +899,14 @@ async function paging(page) {
   now = await shown();
   expect(now.name === "three" && now.count === "1 of 1 matching", `a sequence and structure motif keeps the rows that hold it (${now.name}, ${now.count})`);
   await page.getByLabel("Sequence motif").fill("gaxa");
-  expect((await page.locator(".pop .error").count()) === 1 && (await page.locator(".pager output").textContent()) === "3 of 3 matching", "a motif that cannot be read says why and filters nothing");
+  expect((await page.locator(".filterbar .error").count()) === 1 && (await page.locator(".pager output").textContent()) === "3 of 3 matching", "a motif that cannot be read says why and filters nothing");
   await page.getByLabel("Common motifs").selectOption({ label: "Any tetraloop" });
-  expect((await page.getByLabel("Structure motif").inputValue()) === "(....)" && (await page.locator(".pop span.hint").textContent()) === "0 of 3 scenes", "a common motif fills the fields in");
+  expect((await page.getByLabel("Structure motif").inputValue()) === "(....)" && (await page.locator(".filterbar .count").textContent()) === "0 of 3 scenes", "a common motif fills the fields in");
+  const pushed = await page.evaluate(() => document.querySelector(".filterbar").getBoundingClientRect().bottom <= document.querySelector(".stage, .gallery").getBoundingClientRect().top);
+  expect(pushed, "the filter bar sits above the drawing, not over it");
   await click(page, "Clear filter");
-  await page.keyboard.press("Escape");
-  expect((await page.locator(".pager output").textContent()) === "3 of 3" && (await page.locator(".pop").count()) === 0, "Clear filter brings every row back");
+  await click(page, "Close filter");
+  expect((await page.locator(".pager output").textContent()) === "3 of 3" && (await page.locator(".filterbar").count()) === 0, "Clear filter brings every row back");
 
   // Keys: the arrows step through scenes, G goes to the grid and back, / goes to the search.
   await page.locator("canvas").click({ position: { x: 5, y: 300 } });
