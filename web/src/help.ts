@@ -43,7 +43,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Save", ["⌘S"], "Saves the session: one .rnadoc.json file with every scene, which Open brings back exactly as it was."],
     ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],
-    ["Undo, Redo", ["⌘Z", "⇧⌘Z"], "Every move, color and edit steps back."],
+    ["Undo, Redo", ["⌘Z", "⇧⌘Z"], "Every move, color and edit steps back, and so does a change of style, numbering or layout."],
   ]],
 ];
 

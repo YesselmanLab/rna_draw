@@ -250,12 +250,9 @@ async function editing(page) {
   await frames(page);
   const widened = await editState(page);
   expect(!same(widened, start) && (await marks()).symbols.length === 4, "adding a symbol widens the helices to make room for it");
+  expect(widened.kind === "helix" && widened.selected.join() === helix.join(), "the helix stays selected through the widening");
   await press("Control+z");
-  expect(same(await editState(page), start) && (await marks()).symbols.length === 4, "one undo takes back the widening and keeps the symbol: painting moves nothing");
-  await press("Control+z");
-  expect((await marks()).symbols.length === 0 && (await marks()).highlights.length === 1, "undo takes back the symbol only");
-  await clickNt(paired);
-  await clickNt(paired);
+  expect(same(await editState(page), start) && (await marks()).symbols.length === 0 && (await marks()).highlights.length === 1, "one undo takes back the symbol and the widening it brought, and nothing else");
   await page.getByRole("group", { name: "Highlight" }).getByRole("button", { name: "Clear" }).click();
   await click(page, "Color");
   await page.getByRole("group", { name: "Color", exact: true }).getByRole("button", { name: "Clear" }).click();
@@ -299,9 +296,8 @@ async function editing(page) {
   await page.getByLabel("Show numbers").uncheck();
   await frames(page);
   expect((await inked()) < full, "turning numbers off paints less");
-  await page.getByRole("group", { name: "Number every" }).getByRole("button", { name: "Auto" }).click();
-  await frames(page);
-  expect((await inked()) === full && !(await editState(page)).canUndo, "numbering back on restores the picture");
+  await press("Control+z");
+  expect((await inked()) === full && !(await editState(page)).canUndo && (await page.getByLabel("Show numbers").isChecked()), "undo turns the numbers back on and restores the picture");
   await clickNt(paired);
   await clickNt(paired);
   st = await editState(page);
@@ -625,6 +621,125 @@ async function folding(page) {
   expect(await mfe.isDisabled(), "fold: two strands cannot be folded");
   await draw(page, `${"A".repeat(500)}\n${".".repeat(500)}`, "Style");
   expect((await mfe.count()) === 0, "fold: not offered at 500 nt or more");
+}
+
+/**
+ * Every kind of edit, one after another: one undo puts back exactly what was there before it, one redo what it made,
+ * and the whole history steps back to the start and forward to the end.
+ */
+async function undoing(page) {
+  await setTool(page, "Style");
+  await click(page, "Disks"); // whatever the checks before left on
+  await draw(page, STRUCTURES[0].text);
+  await page.keyboard.press("f");
+  const settle = async () => {
+    await page.waitForTimeout(450); // typing is drawn after a pause, a fold after its worker
+    await page.waitForFunction(() => !document.querySelector(".busy"));
+    await frames(page);
+  };
+  const state = () => page.evaluate(() => window.rnaDraw.state());
+  const step = async (name) => {
+    await page.getByRole("button", { name, exact: true }).first().click();
+    await settle();
+    return state();
+  };
+  const box = await page.locator("canvas").boundingBox();
+  const at = async (i) => {
+    const st = await editState(page);
+    return [box.x + st.sx[i], box.y + st.sy[i]];
+  };
+  const clickNt = async (i) => {
+    await page.mouse.click(...(await at(i)));
+    await frames(page);
+  };
+  const drag = async (i, dx, dy) => {
+    const [x, y] = await at(i);
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  const escape = () => page.keyboard.press("Escape");
+  const layer = (name) => page.locator(".layers details").filter({ has: page.locator("summary", { hasText: name }) });
+  const typed = (line) => page.locator(`#typed-${line}`);
+  const paired = 29, loose = 34;
+  let steps = 0;
+  const first = await state();
+  const check = async (name, action) => {
+    const before = await state();
+    await action();
+    await settle();
+    const after = await state();
+    steps++;
+    expect(after !== before, `undo: ${name} changes the drawing`);
+    expect((await step("Undo")) === before, `undo: one undo takes back ${name}, all of it and nothing else`);
+    expect((await step("Redo")) === after, `undo: redo brings ${name} back`);
+  };
+
+  await clickNt(paired);
+  await clickNt(paired);
+  await click(page, "Color");
+  await check("a color", () => page.getByRole("button", { name: "Color #d55e00" }).click());
+  await click(page, "Highlight");
+  await check("a highlight", () => page.getByRole("button", { name: "Highlight #56b4e9" }).click());
+  await check("a pair symbol with the widening it brings", () => page.locator("#pair-symbol").selectOption("ws_trans"));
+  await check("a second pair symbol", () => page.locator("#pair-symbol").selectOption("hs_cis"));
+  await check("a cleared highlight", () => page.getByRole("group", { name: "Highlight" }).getByRole("button", { name: "Clear" }).click());
+  await escape();
+  await check("the style", () => click(page, "Letters"));
+  await check("the coloring", () => colorBy(page, "Pairing"));
+  await layer("Circles").locator("summary").click();
+  await check("the circle size", () => layer("Circles").locator('input[type="range"]').fill("70"));
+  await layer("Backbone").locator("summary").click();
+  await check("the hidden backbone", () => page.getByLabel("Show backbone").uncheck());
+  await layer("Numbers").locator("summary").click();
+  await check("the hidden numbers", () => page.getByLabel("Show numbers").uncheck());
+  await check("the number spacing", () => page.getByRole("group", { name: "Number every" }).getByRole("button", { name: "5", exact: true }).click());
+  await check("the first number", async () => {
+    await page.getByLabel("First number").fill("55");
+    await page.getByLabel("First number").press("Tab");
+  });
+
+  await setTool(page, "Move");
+  await clickNt(paired);
+  await check("a nudge", () => page.keyboard.press("ArrowRight"));
+  await check("a dragged helix", () => drag(paired, 30, 20));
+  await escape();
+  for (const button of ["Looser", "Tighter", "Mirror", "Re-layout"]) await check(button, () => click(page, button));
+  await check("the exterior loop", () => page.locator("#layout-exterior").selectOption("circle"));
+  await check("the orientation", () => page.locator("#layout-orientation").selectOption("tall"));
+  await check("the helix width", () => page.locator('label.ctl:has-text("Helix width") input').fill("180"));
+  await check("pseudoknots as helices", () => page.getByLabel("Pseudoknots as helices").check());
+  await setTool(page, "Rotate");
+  await clickNt(paired);
+  await clickNt(paired);
+  await check("a rotation", () => drag(paired + 3, 40, 40));
+  await escape();
+
+  await setTool(page, "Edit");
+  await clickNt(loose);
+  await check("a changed letter", () => page.getByRole("group", { name: "Base" }).getByRole("button", { name: "G", exact: true }).click());
+  await check("a deleted nucleotide", () => click(page, "Delete"));
+  await clickNt(loose);
+  await check("an inserted nucleotide", () => click(page, "Insert"));
+  await escape();
+  await clickNt(paired);
+  await check("a broken pair", () => click(page, "Unpair"));
+  await escape();
+  await check("a typed structure", async () => typed("structure").fill(".".repeat((await typed("structure").inputValue()).length)));
+  await check("the switch to the fold", () => page.getByRole("button", { name: "MFE", exact: true }).click());
+  await check("a sequence changed while the fold is shown, with its new fold", async () => typed("sequence").fill(`GGGG${(await typed("sequence").inputValue()).slice(4)}`));
+  await check("the switch back to the target", () => click(page, "Target"));
+
+  const last = await state();
+  let back = last, undone = 0;
+  for (; (await editState(page)).canUndo; undone++) back = await step("Undo");
+  expect(back === first && undone === steps, `undo: ${steps} undos step back to the drawing as it was first drawn, and no further (${undone})`);
+  let forward = back;
+  for (let k = 0; k < undone; k++) forward = await step("Redo");
+  expect(forward === last, `undo: ${steps} redos bring every edit back`);
+  // The page's own settings go back to where the other checks expect them.
+  while ((await editState(page)).canUndo) await step("Undo");
 }
 
 /** The <rna-draw> element (public/embed.js) shows a drawing as a figure in a frame, and follows its attributes. */
@@ -1299,6 +1414,7 @@ for (const run of [
     await interactions(page);
     await editing(page);
     await folding(page);
+    await undoing(page);
     await embedding(page);
     await panels(page);
     await scenes(page);

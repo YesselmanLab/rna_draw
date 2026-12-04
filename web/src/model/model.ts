@@ -43,6 +43,8 @@ interface Snapshot {
   annotations: Annotations;
   structure: string;
   reactivity: EditorModel["reactivity"];
+  /** Set on a step that changed the look. */
+  look?: unknown;
 }
 
 export interface DrawnPair {
@@ -77,6 +79,8 @@ export class EditorModel {
   reactivity: { values: Float64Array; source: string } | null = null;
 
   /** Highlighted nucleotides and what they are. */
+  /** How the page draws the model, beyond the document's settings: kept current by the page, stepped back by undo. */
+  look: unknown;
   selected = new Set<number>();
   kind: SelectionKind | null = null;
   /** The rotatable helix slice `[start, end]`, and the loop center it turns about. */
@@ -147,6 +151,16 @@ export class EditorModel {
     const outcome = this.adopt(layout);
     if (kept.length === 1) this.selectScope("residue", kept[0]);
     else this.selectIndices(kept);
+    return outcome;
+  }
+
+  /** Run `change` (a layout taken over, a step through the history) and select again what was selected, if the pairing is as it was. */
+  keepingSelection<T>(change: () => T): T {
+    const { kind, anchor, selected, pairMap } = this;
+    const outcome = change();
+    if (pairMap.length !== this.pairMap.length || pairMap.some((j, i) => j !== this.pairMap[i])) return outcome;
+    if (kind && kind !== "range" && kind !== "motif") this.selectScope(kind, anchor);
+    else if (selected.size) this.selectIndices(selected);
     return outcome;
   }
 
@@ -426,8 +440,9 @@ export class EditorModel {
   }
 
   /** Record an undo point; call once per user gesture (a whole drag is one entry). */
-  pushUndo(): void {
-    this.undoStack.push(this.snapshot());
+  /** Record the state as a step to take back; `withLook` when the look is about to change. */
+  pushUndo(withLook = false): void {
+    this.undoStack.push(this.snapshot(withLook));
     if (this.undoStack.length > UNDO_CAP) this.undoStack.shift();
     this.redoStack = [];
   }
@@ -451,7 +466,8 @@ export class EditorModel {
   private step(from: Snapshot[], to: Snapshot[]): boolean {
     const state = from.pop();
     if (!state) return false;
-    to.push(this.snapshot());
+    to.push(this.snapshot(state.look !== undefined));
+    if (state.look !== undefined) this.look = state.look;
     this.annotations = state.annotations;
     // Data is display only, so undo keeps it, except across an edit of the molecule it was aligned to.
     if (state.structure.length !== this.structure.length && this.reactivity) this.reactivity = state.reactivity;
@@ -461,8 +477,8 @@ export class EditorModel {
     return true;
   }
 
-  private snapshot(): Snapshot {
-    return { x: this.x, y: this.y, layout: this.layout, annotations: this.annotations.clone(), structure: this.structure, reactivity: this.reactivity };
+  private snapshot(withLook = false): Snapshot {
+    return { x: this.x, y: this.y, layout: this.layout, annotations: this.annotations.clone(), structure: this.structure, reactivity: this.reactivity, look: withLook ? this.look : undefined };
   }
 
   // -- internals ---------------------------------------------------------------

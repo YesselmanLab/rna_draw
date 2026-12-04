@@ -172,10 +172,13 @@
     else if (edited && (map || edited.structure === structure)) {
       // The same molecule laid out again, or an edit of it: its colors, symbols and settings stay, and undo steps back.
       model = edited;
-      if (!joinsUndo) edited.pushUndo();
+      // A layout that changes nothing (back from a circle plot, say) is no step to take back.
+      const { x, y, made } = reply.result;
+      const changes = !!map || JSON.stringify(made) !== JSON.stringify(edited.layout.made) || edited.x.some((at, i) => at !== x[i]) || edited.y.some((at, i) => at !== y[i]);
+      if (!joinsUndo && changes) edited.pushUndo();
       joinsUndo = false;
       if (map) edited.restructure(structure, reply.result, map);
-      else edited.adopt(reply.result);
+      else edited.keepingSelection(() => edited!.adopt(reply.result));
     } else {
       // Another molecule: the layers on screen stay, so every scene and table row is drawn alike.
       const view = model?.annotations.view;
@@ -193,6 +196,7 @@
   /** Run an edit of the drawing and redraw. */
   function edit<T>(change: (model: EditorModel) => T): T | undefined {
     if (!model) return undefined;
+    model.look = { style, colorMode, numberEvery };
     const outcome = change(model);
     // The automatic pair symbol depends on whether letters are drawn.
     model.annotations.view.render_style = style === "letters" ? "letters" : "spheres";
@@ -208,6 +212,16 @@
     });
   }
 
+  /** Change how the drawing is drawn (style, coloring, numbering), as an undo step where there is a model to step back. */
+  function setLook(change: () => void) {
+    const before = { style, colorMode, numberEvery };
+    change();
+    if (!model || (before.style === style && before.colorMode === colorMode && before.numberEvery === numberEvery)) return;
+    model.look = before;
+    model.pushUndo(true);
+    edit(() => {});
+  }
+
   /** Read the molecule back from the model: after undo or redo it may be an earlier one. */
   function sync() {
     if (!model) return;
@@ -215,11 +229,11 @@
     sequence = model.annotations.sequence?.trim() || undefined;
     strandEnds = model.annotations.strandEnds;
     result = model.layout;
-    if (!busy) helixWidth = result.helixWidth ?? helixWidth; // undo steps back to the width a layout was made with
+    if (!busy && result.made) ({ exterior, orientation, dockPseudoknots, helixWidth } = result.made); // undo steps back to what a layout was made with
     text = written({ structure, sequence, strandEnds });
   }
 
-  /** Whether the reshape being laid out belongs to the edit before it: the two are one undo step. */
+  /** Whether the layout being made belongs to the edit before it: the two are one undo step. */
   let joinsUndo = false;
   /**
    * Edit the molecule and lay it out again; a refused edit says why and changes nothing.
@@ -227,15 +241,13 @@
    */
   function reshape(change: (molecule: Molecule) => Reshaped, joined = false) {
     if (!model || !reader || busy) return;
-    joinsUndo = false;
     try {
       const next = change({ structure, sequence, strandEnds, pairMap: reader.pairMap(structure) });
       if (next.structure === structure) return;
       carry = next.map;
       ({ structure, sequence, strandEnds } = next);
       text = written(next);
-      relayout();
-      joinsUndo = joined;
+      relayout(joined);
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }
@@ -400,7 +412,9 @@
     }
   });
 
-  function relayout() {
+  /** Lay the molecule out with the choices on screen; a `joined` layout adds no undo step of its own. */
+  function relayout(joined = false) {
+    joinsUndo = joined;
     if (!structure) return;
     busy = true;
     error = "";
@@ -765,10 +779,10 @@
     sheet.toBlob((blob) => blob && download(file, blob), "image/png");
   }
 
-  function setOption<T>(current: T, next: T, apply: (value: T) => void) {
+  function setOption<T>(current: T, next: T, apply: (value: T) => void, joined = false) {
     if (current === next) return;
     apply(next);
-    relayout();
+    relayout(joined);
   }
 
   const theme = () => themeOf(stage, dark);
@@ -996,9 +1010,15 @@
 
   /** Step through the history; a fitted view is fitted again when the step brings another layout. */
   function step(back: boolean) {
+    if (busy) return; // the layout being made is not yet a step to take back
     const from = model?.layout;
-    edit((m) => (back ? m.undo() : m.redo()));
+    edit((m) => {
+      m.keepingSelection(() => (back ? m.undo() : m.redo()));
+      ({ style, colorMode, numberEvery } = m.look as { style: Style; colorMode: ColorMode; numberEvery: number | undefined });
+    });
     sync();
+    // A step back onto the predicted fold shows it as the fold again.
+    if (target !== structure && folded?.sequence === foldable && folded.structure === structure) showsMfe = true;
     const to = model?.layout;
     if (fitted && from && to && (from.x.length !== to.x.length || from.x.some((x, i) => x !== to.x[i]) || from.y.some((y, i) => y !== to.y[i]))) fit();
   }
@@ -1203,6 +1223,8 @@
         flagged: model?.flagged ?? false,
         overlaps: model?.overlaps ?? [],
         canUndo: model?.canUndo ?? false,
+        /** Everything undo is answerable for, as text to compare. */
+        state: () => JSON.stringify({ document: model && toDocument(model), exterior, orientation, dockPseudoknots, helixWidth, showsMfe, style, colorMode, numberEvery: numberEvery ?? null, diagram, text, typedSequence, typedStructure, error }),
         /** The SVG export of what is drawn and the frame that places it, for bench/audit.mjs. */
         exported: () => (drawing && coloring ? { svg: toSvg(drawing, { coloring, style, settings }, theme(), null), ...exportFrame(drawing) } : null),
       }),
@@ -1296,10 +1318,7 @@
   }
   const PAIR_MARKS = [["auto", "Auto"], ["line", "Rung"], ["classic", "By base"]] as const;
 
-  function setStyle(option: Style) {
-    style = option;
-    edit(() => {});
-  }
+  const setStyle = (option: Style) => setLook(() => (style = option));
 
   function clearHighlights() {
     commit((m) => {
@@ -1752,8 +1771,8 @@
               onchange={(event) => {
                 const key = event.currentTarget.value;
                 if (key) commit((m) => void m.setPairSymbolOnSelection(key));
-                // Make room for the symbol, unless that would undo moves made by hand.
-                if (model && model.x.every((x, i) => x === model!.layout.x[i]) && model.y.every((y, i) => y === model!.layout.y[i])) tick().then(() => symbolWidth > helixWidth && setOption(helixWidth, symbolWidth, (next) => (helixWidth = next)));
+                // Make room for the symbol, as part of adding it (one undo takes back both), unless that would undo moves made by hand.
+                if (model && model.x.every((x, i) => x === model!.layout.x[i]) && model.y.every((y, i) => y === model!.layout.y[i])) tick().then(() => symbolWidth > helixWidth && setOption(helixWidth, symbolWidth, (next) => (helixWidth = next), true));
                 event.currentTarget.value = "";
               }}>
               <option value="">Pair symbol…</option>
@@ -1902,7 +1921,7 @@
     {#if tool === "select"}
     <section>
       <h2>Color</h2>
-      {@render choice("color-by", "Color by", COLOR_TIPS[shownMode], shownMode, COLOR_MODES.map((mode) => [mode, COLOR_NAMES[mode]]), (v) => (colorMode = v as ColorMode))}
+      {@render choice("color-by", "Color by", COLOR_TIPS[shownMode], shownMode, COLOR_MODES.map((mode) => [mode, COLOR_NAMES[mode]]), (v) => setLook(() => (colorMode = v as ColorMode)))}
       {#if colorMode === "base" && drawing && !drawing.sequence}
         <p class="hint">No sequence given, so nucleotides are colored by pairing. Type one in the Sequence field to color by base.</p>
       {/if}
@@ -1985,10 +2004,10 @@
           {@render slider("Width", "pair_pct", 25, 300)}
         </details>
         <details title="Which nucleotides carry a number, and the number of the first one">
-          <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => (numberEvery = e.currentTarget.checked ? undefined : 0)} />Numbers<span>{numberEvery === undefined ? "auto" : numberEvery ? `every ${numberEvery}` : "off"}</span></summary>
+          <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => setLook(() => (numberEvery = e.currentTarget.checked ? undefined : 0))} />Numbers<span>{numberEvery === undefined ? "auto" : numberEvery ? `every ${numberEvery}` : "off"}</span></summary>
           <div class="seg" role="group" aria-label="Number every">
             {#each [[undefined, "Auto"], [5, "5"], [10, "10"], [20, "20"]] as const as [every, label]}
-              <button class:on={numberEvery === every} onclick={() => (numberEvery = every)}>{label}</button>
+              <button class:on={numberEvery === every} onclick={() => setLook(() => (numberEvery = every))}>{label}</button>
             {/each}
           </div>
           <label class="ctl"><span>First number</span>
@@ -2039,7 +2058,7 @@
         </div>
       {/if}
       <div class="row">
-        <button disabled={!structure} onclick={relayout} title="Lay the structure out again, dropping every manual move (undo brings them back)">Re-layout</button>
+        <button disabled={!structure} onclick={() => relayout()} title="Lay the structure out again, dropping every manual move (undo brings them back)">Re-layout</button>
       </div>
     </section>
     {/if}
