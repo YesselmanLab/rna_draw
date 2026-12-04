@@ -67,7 +67,7 @@
       }
     });
     const ratio = window.devicePixelRatio || 1;
-    const fits = ready.map((tile, k) => (typeof tile === "string" ? null : fitView(tile.drawing, canvases[k].clientWidth, canvases[k].clientHeight, TILE_MARGIN)));
+    const fits = ready.map((tile, k) => (typeof tile === "string" ? null : fitView(tile.drawing, canvases[k].clientWidth, canvases[k].clientHeight, TILE_MARGIN, true)));
     const scale = Math.min(...fits.flatMap((fit) => (fit ? [fit.scale] : [])));
     ready.forEach((tile, k) => {
       const canvas = canvases[k], fit = fits[k];

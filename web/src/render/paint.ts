@@ -135,18 +135,17 @@ export function extent(d: Drawing): ReturnType<typeof bounds> {
   return d.arches ? { ...b, minY: b.minY - (b.maxX - b.minX) / 2 } : b;
 }
 
-/** The view that fits the drawing in a `width × height` canvas with a margin. */
-export function fitView(d: Drawing, width: number, height: number, margin = 48): View {
+/** The view that fits the drawing in a `width × height` canvas with a margin; `labels` fits its end and number labels too. */
+export function fitView(d: Drawing, width: number, height: number, margin = 48, labels = false): View {
   if (!d.x.length) return { scale: 1, ox: width / 2, oy: height / 2 };
-  const b = extent(d);
-  const w = Math.max(b.maxX - b.minX, 1) + 2 * d.nodeR;
-  const h = Math.max(b.maxY - b.minY, 1) + 2 * d.nodeR;
+  const b = extent(d), R = d.nodeR;
+  const box = labels ? inkExtent(d) : { minX: b.minX - R, minY: b.minY - R, maxX: b.maxX + R, maxY: b.maxY + R };
   const pad = Math.min(margin, width / 8, height / 8);
-  const scale = Math.min((width - 2 * pad) / w, (height - 2 * pad) / h, 4);
+  const scale = Math.min((width - 2 * pad) / Math.max(box.maxX - box.minX, 1 + 2 * R), (height - 2 * pad) / Math.max(box.maxY - box.minY, 1 + 2 * R), 4);
   return {
     scale,
-    ox: width / 2 - ((b.minX + b.maxX) / 2) * scale,
-    oy: height / 2 - ((b.minY + b.maxY) / 2) * scale,
+    ox: width / 2 - ((box.minX + box.maxX) / 2) * scale,
+    oy: height / 2 - ((box.minY + box.maxY) / 2) * scale,
   };
 }
 

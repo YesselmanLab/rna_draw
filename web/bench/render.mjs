@@ -6,7 +6,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { click, draw, examples, frames, openApp, openSheet, setTool, withTool } from "./harness.mjs";
+import { click, colorBy, draw, examples, frames, openApp, openSheet, setTool, withTool } from "./harness.mjs";
 
 /** `node bench/render.mjs edit` runs only the interaction and editing checks; `tour` only the help's tour. */
 const ONLY_EDITING = process.argv[2] === "edit", ONLY_TOUR = process.argv[2] === "tour";
@@ -368,7 +368,7 @@ async function editing(page) {
   expect(same(await press("Control+z"), start), "each nudge is one undo step");
 
   // Never silent: dropping a nucleotide on another one is flagged at once, and undo clears it.
-  expect((await page.locator(".verdict").getAttribute("class")).includes("ok"), "the fresh drawing reads no overlaps");
+  expect((await page.locator(".verdict").count()) === 0, "a clean drawing shows no warning");
   st = await editState(page);
   const crash = await dragTo(at(st, loose), at(st, paired));
   expect(crash.flagged && crash.overlaps.includes(loose), "a nucleotide dropped on another is flagged");
@@ -385,7 +385,7 @@ async function editing(page) {
   await card.getByRole("button", { name: "Undo" }).click();
   await frames(page);
   undone = await editState(page);
-  expect(!undone.flagged && (await card.count()) === 0 && (await page.locator(".verdict").getAttribute("class")).includes("ok"), "the card's Undo clears the flag and the card");
+  expect(!undone.flagged && (await card.count()) === 0 && (await page.locator(".verdict").count()) === 0, "the card's Undo clears the flag and the card");
 
   // Z zooms to the selection; F fits the whole drawing again.
   await page.keyboard.press("f");
@@ -618,7 +618,7 @@ async function scenes(page) {
   await draw(page, "GGGGAAAACCCC\n((((....))))");
   const pager = page.getByRole("group", { name: "Scenes" });
   const count = () => pager.locator("output").textContent();
-  const shown = () => page.getByLabel("Scene name").inputValue();
+  const shown = () => page.locator("header .doc").textContent();
   const structure = () => page.locator("#typed-structure").inputValue();
   const rings = () => page.getByRole("group", { name: "Shape" }).locator("button.on").textContent();
   const backbone = () => page.getByLabel("Show backbone").isChecked();
@@ -635,12 +635,13 @@ async function scenes(page) {
   expect((await structure()) === "((((....))))+(((...)))", `scenes: a structure is added as a strand of its own (${await structure()})`);
   await click(page, "Previous scene");
   await settle();
-  expect((await structure()) === "((((....))))" && (await shown()) === "Scene 1", "scenes: the first scene keeps its own structure");
+  expect((await structure()) === "((((....))))" && (await shown()) === "untitled", "scenes: the first scene keeps its own structure");
   expect((await rings()) === "Rings" && !(await backbone()), "scenes: every scene is drawn in the style on screen");
   await click(page, "Next scene");
   await settle();
-  await page.getByLabel("Scene name").fill("Dimer");
-  await page.keyboard.press("Enter");
+  await openSheet(page);
+  await page.locator("#doc-name").fill("Dimer");
+  await page.locator(".scrim").click({ position: { x: 1400, y: 800 } });
   expect((await shown()) === "Dimer" && (await structure()).includes("+"), "scenes: the second scene comes back as it was left, and is renamed");
   await page.getByLabel("Search scenes").fill("dim");
   expect((await count()) === "1 of 1 matching", `scenes: a search finds a scene by name (${await count()})`);
@@ -657,10 +658,10 @@ async function scenes(page) {
   await pager.waitFor();
   await settle();
   expect((await shown()) === "Dimer" && (await structure()).includes("+") && (await rings()) === "Rings" && !(await backbone()), "scenes: the file opens on the scene it was saved on, with its style");
-  await page.locator("#scene-view").selectOption({ label: "6 at once" });
+  await page.locator("#scene-view").selectOption({ label: "Show 6" });
   await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 2);
   expect((await count()) === "1–2 of 2", "scenes: the grid shows the scenes side by side, as it does a table's rows");
-  await page.locator("#scene-view").selectOption({ label: "One" });
+  await page.locator("#scene-view").selectOption({ label: "Show one" });
   page.once("dialog", (dialog) => dialog.accept());
   await click(page, "Delete scene");
   await settle();
@@ -850,7 +851,7 @@ async function paging(page) {
   now = await shown();
   expect(now.name === "three" && now.count === "1 of 1 matching", `a search draws the first row that matches (${now.name}, ${now.count})`);
   await page.getByLabel("Search scenes").fill("");
-  await page.getByLabel(/Trim shared ends \(4 \+ 4 nt\)/).check();
+  await page.getByLabel("Trim shared ends").check();
   now = await shown();
   expect(now.name === "three" && now.sequence === "GCGAAACGC", `trimming draws the row without the shared ends (${now.sequence})`);
   expect(now.values === values.slice(4, -4).join(" ") && now.bad === 0, "its values are trimmed with it");
@@ -860,7 +861,7 @@ async function paging(page) {
   expect(now.name === "two" && now.sequence === "GGCAAAGCC", "Page Up goes back a row, still trimmed");
 
   // Several at once: the grid draws the matching rows side by side, and a click opens one in the editor.
-  await page.locator("#scene-view").selectOption({ label: "6 at once" });
+  await page.locator("#scene-view").selectOption({ label: "Show 6" });
   await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 3 && [...document.querySelectorAll(".gallery canvas")].every((tile) => tile.width > 0));
   const inked = await page.evaluate(() => [...document.querySelectorAll(".gallery canvas")].every((tile) => new Set(tile.getContext("2d").getImageData(0, 0, tile.width, tile.height).data).size > 8));
   expect(inked && (await page.locator(".pager output").textContent()) === "1–3 of 3", "the grid draws every row of the table at once");
@@ -913,9 +914,9 @@ async function matrix(page, tag, { structures, shots }) {
       if (zoomed) await zoomToLabels(page);
       else await page.keyboard.press("f");
       for (const mode of MODES) {
-        // Base is dimmed for a structure without a sequence.
-        if (await page.getByRole("button", { name: mode, exact: true }).isDisabled()) continue;
-        await click(page, mode);
+        // Base needs a sequence.
+        if (mode === "Base" && !(await page.evaluate(() => window.rnaDraw.drawing.sequence))) continue;
+        await colorBy(page, mode);
         if (mode === "Data") await page.getByRole("button", { name: "Fill with demo values" }).click();
         for (const style of STYLES) {
           await click(page, style);
@@ -942,7 +943,7 @@ async function matrix(page, tag, { structures, shots }) {
 async function interactions(page) {
   const trna = STRUCTURES[0].text;
   await draw(page, trna);
-  await click(page, "Base");
+  await colorBy(page, "Base");
   await click(page, "Disks");
   const box = await page.locator("canvas").boundingBox();
   const screen = (st, i) => [box.x + st.x[i] * st.view.scale + st.view.ox, box.y + st.y[i] * st.view.scale + st.view.oy];
@@ -1019,7 +1020,7 @@ async function interactions(page) {
   await page.getByTitle("Switch theme").click();
 
   // Data: a wrong count is explained, the drawing survives, and a fixed count recovers.
-  await click(page, "Data");
+  await colorBy(page, "Data");
   const values = page.locator("textarea.values");
   await values.fill("0.1 0.2 0.3");
   await frames(page);
@@ -1058,7 +1059,13 @@ async function interactions(page) {
   await page.locator(".fileline").getByRole("button", { name: "Remove" }).click();
   await frames(page);
   expect((await page.locator(".fileline").count()) === 0 && (await page.locator(".error").count()) === 0 && (await dataColors()).join() === unloaded.join(), "Remove clears the data");
-  await click(page, "Base");
+  await colorBy(page, "Base");
+  // The one Open takes a data file too: with a drawing open, a table without structures is that drawing's values.
+  await page.locator("input.structure-file").setInputFiles({ name: "tRNA_DMS_profile.txt", mimeType: "text/plain", buffer: Buffer.from(table(letters)) });
+  await page.waitForSelector(".fileline");
+  expect((await page.locator("#color-by").inputValue()) === "data" && (await page.locator(".pager").count()) === 0 && (await editState(page)).sx.length === 76, "Open reads a data file onto the drawing shown, which stays");
+  await click(page, "Remove");
+  await colorBy(page, "Base");
 
   // Bad structures are refused with a reason and leave the drawing alone.
   for (const [bad, reason] of [["((..)", "position"], ["GGGAAA\n(((...)))", "6 letters"], ["hello!", "Cannot read"], ["GGGAAACCC", "No dot-bracket"]]) {

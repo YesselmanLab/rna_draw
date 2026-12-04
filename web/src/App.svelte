@@ -400,32 +400,38 @@
    * The drawings of one file, shown one at a time or many in a grid. A row of an opened table is a scene too:
    * drawn from its `entry` until it is edited, then kept like any other. Every scene is drawn with the look on screen.
    */
-  type Scene = { label: string; kept: Kept | null; entry?: Entry };
-  let scenes = $state.raw<Scene[]>([{ label: "Scene 1", kept: null }]);
+  type Scene = { kept: Kept | null; entry?: Entry };
+  let scenes = $state.raw<Scene[]>([{ kept: null }]);
   let sceneAt = $state(0);
-  const rowScenes = (rows: Entry[]): Scene[] => rows.map((entry) => ({ label: entry.label, kept: null, entry }));
+  const rowScenes = (rows: Entry[]): Scene[] => rows.map((entry) => ({ kept: null, entry }));
   /** The file the scenes came from, named in place of one drawing while the grid shows many. */
   let fileName = $state("");
   let sceneQuery = $state("");
   /** Whether each table row is drawn without the ends every sequence in the table shares. */
   let trimsShared = $state(false);
   const shared = $derived(sharedEnds(scenes.flatMap(({ entry }) => entry ?? [])));
+  /** A scene's name: its drawing's, which for a table row starts as the row's. */
+  function nameOf(at: number): string {
+    const { kept, entry } = scenes[at];
+    return at === sceneAt && (kept || !entry) ? name : (kept?.name ?? entry?.label ?? "");
+  }
   /** A scene as the search and the grid read it: its row, or once it is kept the molecule it holds. */
-  function entryOf({ label, kept, entry }: Scene): Entry {
+  function entryOf(at: number): Entry {
+    const { kept, entry } = scenes[at], label = nameOf(at) || "untitled";
     const molecule = (kept?.document?.source as { structure?: { ss: string; seq?: string } } | undefined)?.structure;
-    if (!molecule) return entry ? (trimsShared ? trimmed(entry, shared.head, shared.tail) : entry) : { label, structure: "" };
+    if (!molecule) return entry ? (trimsShared ? trimmed(entry, shared.head, shared.tail) : entry) : { label, structure };
     const values = kept!.look?.valuesText.trim();
     return { label, structure: molecule.ss, sequence: molecule.seq || undefined, values: values ? values.split(/\s+/) : undefined, detail: entry?.detail };
   }
   /** The scenes that hold what is searched for; all of them when nothing is. */
-  const found = $derived(scenes.flatMap((scene, at) => (matches(entryOf(scene), sceneQuery) ? [at] : [])));
+  const found = $derived(scenes.flatMap((_, at) => (matches(entryOf(at), sceneQuery) ? [at] : [])));
 
   /** Draw the scene shown: as it was kept, or from its table row. */
   function openScene() {
     const scene = scenes[sceneAt];
     if (scene.kept) return void restore(scene.kept, false).catch((err) => (error = err instanceof Error ? err.message : String(err)));
     if (!scene.entry) return;
-    const row = entryOf(scene);
+    const row = entryOf(sceneAt);
     loadExample(row);
     valuesText = row.values?.join(" ") ?? "";
   }
@@ -452,32 +458,54 @@
   /** What a loaded document's re-check found, shown until the next drawing. */
   let loadNote = $state("");
 
-  /** Open a structure file (dot-bracket, FASTA, CT, BPSEQ) or a saved drawing (`.rnadoc.json`). */
+  /** File endings that only ever hold a value per nucleotide. */
+  const DATA_KINDS = ["shape", "map", "react", "rdat", "dat", "tab"];
+  /** The structures of a delimited table, or "data" when it has no structure column and a drawing is open to take its values. */
+  function structureRows(content: string): Entry[] | "data" {
+    try {
+      return readTable(content);
+    } catch (err) {
+      if (edited) return "data";
+      throw err;
+    }
+  }
+
+  /** Open any file the editor reads: a structure, a table of structures, a saved drawing, or data for the drawing on screen. */
   async function openFile(file: File | undefined) {
     if (!file) return;
     const label = file.name.replace(/(\.rnadoc)?\.[^.]+$/, "");
     const kind = file.name.toLowerCase().match(/\.([^.]+)$/)?.[1] ?? "";
     try {
       // A table of structures: delimited text, a data frame saved as JSON or JSON Lines, or Parquet. JSON with a schema is a saved drawing.
+      if (DATA_KINDS.includes(kind)) return await openData(file);
       const content = kind === "parquet" ? "" : await file.text();
       const parsed = kind === "json" ? JSON.parse(content) : null;
       const rows =
-        kind === "csv" || kind === "tsv" ? readTable(content)
+        kind === "csv" || kind === "tsv" ? structureRows(content)
         : kind === "jsonl" ? readFrame(content.trim().split("\n").map((line) => JSON.parse(line)))
         : kind === "parquet" ? tableEntries(await (await import("hyparquet")).parquetReadObjects({ file: await file.arrayBuffer() }))
         : parsed && !parsed.schema ? readFrame(parsed)
         : null;
+      // A table with no structure column holds a value per nucleotide: data for the drawing on screen.
+      if (rows === "data") return await openData(file);
       if (rows && !rows.length) throw new Error("no row holds a structure");
       // A file is the whole list: its rows, its scenes, or the one drawing it holds.
-      [scenes, sceneAt, fileName, sceneQuery] = [rows ? rowScenes(rows) : [{ label: "Scene 1", kept: null }], 0, file.name, ""];
+      let input;
+      if (!rows && !parsed) {
+        try {
+          input = (await checker).parseStructure(content, file.name);
+        } catch (err) {
+          // Not a structure: with a drawing open, read it as that drawing's values.
+          if (!edited || !(await openData(file))) throw err;
+          return;
+        }
+      }
+      [scenes, sceneAt, fileName, sceneQuery] = [rows ? rowScenes(rows) : [{ kept: null }], 0, file.name, ""];
       if (rows) {
         if (rows[0].values) colorMode = "data";
         openScene();
       } else if (parsed) await openScenes(parsed, label);
-      else {
-        const input = (await checker).parseStructure(content, file.name);
-        load(written(input), input.name ?? label);
-      }
+      else load(written(input!), input!.name ?? label);
     } catch (err) {
       error = `${file.name}: ${err instanceof Error ? err.message : String(err)}`;
     }
@@ -553,7 +581,8 @@
   /** Keep the drawing on screen in its scene. A table row untouched since it was drawn stays a row, to be drawn afresh. */
   function keepScene(always = false) {
     if (busy || !(model ?? edited)) return;
-    if (always || !scenes[sceneAt].entry || model?.canUndo) changeScene(sceneAt, { kept: snapshot() });
+    const { entry } = scenes[sceneAt];
+    if (always || !entry || model?.canUndo || name !== entry.label) changeScene(sceneAt, { kept: snapshot() });
   }
 
   /** Draw something else in the scene shown: it is no longer the table row it was. */
@@ -570,7 +599,8 @@
   function addScene() {
     if (busy) return;
     keepScene(true);
-    scenes = [...scenes, { label: `Scene ${scenes.length + 1}`, kept: scenes[sceneAt].kept }];
+    name = `Scene ${scenes.length + 1}`;
+    scenes = [...scenes, { kept: { ...scenes[sceneAt].kept!, name } }];
     sceneAt = scenes.length - 1;
   }
 
@@ -604,7 +634,7 @@
     const documents = [first, ...(Array.isArray(rest) ? rest : [])] as Record<string, unknown>[];
     scenes = documents.map(({ scene, ...document }, k) => {
       const saved = scene as Record<string, unknown> | undefined;
-      return { label: typeof saved?.name === "string" ? saved.name : `Scene ${k + 1}`, kept: { name: label, document, look: readLook(saved) } };
+      return { kept: { name: typeof saved?.name === "string" ? saved.name : documents.length > 1 ? `Scene ${k + 1}` : label, document, look: readLook(saved) } };
     });
     sceneAt = typeof at === "number" && scenes[at] ? at : 0;
     await restore(scenes[sceneAt].kept!); // the look the file was saved with, which its other scenes take too
@@ -615,16 +645,18 @@
     if (!(model ?? edited)) return;
     keepScene(true);
     const engine = await checker, look = snapshot().look!;
-    const [first, ...rest] = scenes.map((scene) => {
-      const row = scene.kept ? null : entryOf(scene);
+    const [first, ...rest] = scenes.map((scene, at) => {
+      const row = scene.kept ? null : entryOf(at);
       // A table row never opened is saved as its molecule and values, to be laid out when it is shown.
       const input = row && engine.parseStructure([row.sequence, row.structure].filter(Boolean).join("\n"));
       const document = input ? { schema: SCHEMA, source: { structure: { ss: input.structure, seq: input.sequence ?? "", strand_ends: [...input.strandEnds] } } } : scene.kept!.document;
       const own = row ? { valuesText: row.values?.join(" ") ?? "", diagram: "standard" as Diagram } : scene.kept!.look!;
-      return { ...document, scene: { name: scene.label, ...savedLook({ ...look, valuesText: own.valuesText, diagram: own.diagram }) } };
+      return { ...document, scene: { name: nameOf(at), ...savedLook({ ...look, valuesText: own.valuesText, diagram: own.diagram }) } };
     });
     const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt } : scenes[0].kept!.document, null, 1);
-    download(`${name || "untitled"}.rnadoc.json`, new Blob([body], { type: "application/json" }));
+    // Many scenes are saved under their file's name, one under its own.
+    const stem = (rest.length && fileName.replace(/(\.rnadoc)?\.[^.]+$/, "")) || name || "untitled";
+    download(`${stem}.rnadoc.json`, new Blob([body], { type: "application/json" }));
   }
 
   let transparent = $state(false);
@@ -1107,17 +1139,20 @@
   let dataInput = $state<HTMLInputElement>();
 
   /** Load a reactivity table (any common column layout) onto the drawing; a refused file changes nothing. */
-  async function openData(file: File | undefined) {
-    if (!file || !edited) return;
+  async function openData(file: File | undefined): Promise<boolean> {
+    if (!file) return false;
+    if (!edited) return ((error = `${file.name}: open a structure first, then its data`), false);
     const content = await file.text();
     try {
       dataFile = { note: edited.loadReactivity(content, file.name) };
       valuesText = "";
-      colorMode = "data";
+      [colorMode, tool] = ["data", "select"]; // the Style panel shows what was read
     } catch (err) {
+      tool = "select";
       dataFile = { error: err instanceof Error ? err.message : String(err) };
     }
     revision++;
+    return !dataFile.error;
   }
 
   function removeData() {
@@ -1202,7 +1237,7 @@
   async function showTour(at: number) {
     const { key } = TOUR[at];
     tourAt = at;
-    [scenes, sceneAt, sceneQuery, gridSize, valuesText, numberEvery, swatchRow] = [[{ label: "Scene 1", kept: null }], 0, "", 0, "", undefined, null];
+    [scenes, sceneAt, sceneQuery, gridSize, valuesText, numberEvery, swatchRow] = [[{ kept: null }], 0, "", 0, "", undefined, null];
     if (model) model.annotations.view = { ...DEFAULT_VIEW }; // each step starts from the plain look
     [tool, colorMode, style] = [key === "edit" ? "edit" : key === "move" ? "rotate" : key === "pseudoknot" || key === "layout" ? "move" : "select", "base", key === "layers" ? "letters" : "disks"];
     diagram = key === "layout" ? "arc_plot" : "standard";
@@ -1297,7 +1332,7 @@
         </div>
       {/if}
     </div>
-    <button class="ghost" onclick={() => fileInput?.click()} title="Open a structure file (dot-bracket, FASTA, CT, BPSEQ), a table of structures (CSV, TSV, JSON, Parquet) or a saved drawing">Open</button>
+    <button class="ghost" onclick={() => fileInput?.click()} title="Open any file, here or by dropping it on the drawing: a structure (dot-bracket, FASTA, CT, BPSEQ), a table of structures (CSV, TSV, JSON, Parquet), a saved drawing, or a table of values for the drawing shown">Open</button>
     <div class="anchor">
       <button class="ghost" disabled={!model} aria-expanded={popover === "add"} onclick={() => (popover = "add")} aria-label="Add a structure" title="Add another structure to this drawing, beside the one already there">+<span class="word"> Add</span></button>
       {#if popover === "add"}
@@ -1319,7 +1354,7 @@
       bind:this={fileInput}
       class="structure-file"
       type="file"
-      accept=".dbn,.db,.fa,.fasta,.txt,.ct,.bpseq,.json,.jsonl,.csv,.tsv,.parquet"
+      accept=".dbn,.db,.fa,.fasta,.txt,.ct,.bpseq,.json,.jsonl,.csv,.tsv,.parquet,.shape,.map,.react,.rdat,.dat,.tab"
       hidden
       onchange={(event) => {
         openFile(event.currentTarget.files?.[0]);
@@ -1327,6 +1362,35 @@
       }}
     />
     <button class="ghost" disabled={!model} onclick={saveDrawing} title="Save the drawing as a .rnadoc.json file (⌘S)">Save</button>
+  {#if scenes.length > 1}
+    {@const { here, start, end } = scenePage}
+    <div class="pager" role="group" aria-label="Scenes">
+      <button class="icon" disabled={start === 0} onclick={() => page(-1)} aria-label="Previous scene" title="Previous (Page Up)">‹</button>
+      <button class="icon" disabled={end === found.length} onclick={() => page(1)} aria-label="Next scene" title="Next (Page Down)">›</button>
+      <output title={scenes[sceneAt].entry?.detail}>{here < 0 ? "–" : gridShown ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {found.length.toLocaleString()}{sceneQuery.trim() ? " matching" : ""}</output>
+      <input
+        type="text"
+        aria-label="Search scenes"
+        placeholder="Search scenes"
+        title="Scenes holding every word: a name, a stretch of sequence (T or U) or of dot-bracket such as ((((....)))), or a cell of any column of a table"
+        value={sceneQuery}
+        oninput={(event) => {
+          sceneQuery = event.currentTarget.value;
+          if (!found.includes(sceneAt)) page(0);
+        }}
+      />
+              <select id="scene-view" bind:value={gridSize} onchange={() => keepScene()} title="One drawing to edit, or many side by side">
+        <option value={0}>Show one</option>
+        {#each GRID_SIZES as size}<option value={size}>Show {size}</option>{/each}
+      </select>
+      {#if !gridShown}<button class="icon" aria-label="Delete scene" title="Delete the scene shown" onclick={() => confirm(`Delete "${nameOf(sceneAt)}"? This cannot be undone.`) && removeScene(sceneAt)}>×</button>{/if}
+      {#if shared.head + shared.tail}
+        <label class="ctl" title="Draw each without the {shared.head} + {shared.tail} letters every sequence in the table starts and ends with">
+          <input type="checkbox" bind:checked={trimsShared} onchange={openScene} />Trim shared ends
+        </label>
+      {/if}
+    </div>
+  {/if}
     <span class="grow"></span>
     <button class="icon" disabled={!canUndo} onclick={undo} aria-label="Undo" title="Undo (⌘Z)">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L2.5 7 6 10.5M3 7h6.5a3.5 3.5 0 010 7H7" /></svg>
@@ -1355,7 +1419,7 @@
     </button>
   </header>
 
-  <div class="strip" role="group" aria-label="Sequence and structure">
+  <div class="strip" class:empty={gridShown} role="group" aria-label="Sequence and structure">
     {#if !gridShown}
     <label for="typed-sequence">Sequence</label>
     <input
@@ -1395,41 +1459,6 @@
     <output class="fold" title="Free energy of the predicted fold">{folded && folded.sequence === sequence && folded.structure === structure ? `${folded.energy.toFixed(1)} kcal/mol` : ""}</output>
     {#if typedNote}<span class="okline bad">✕ {typedNote}</span>{/if}
     {/if}
-    {#if scenes.length > 1}
-      {@const { here, start, end } = scenePage}
-      <span class="label">Scenes</span>
-      <div class="pager" role="group" aria-label="Scenes">
-        <button class="icon" disabled={start === 0} onclick={() => page(-1)} aria-label="Previous scene" title="Previous (Page Up)">‹</button>
-        <button class="icon" disabled={end === found.length} onclick={() => page(1)} aria-label="Next scene" title="Next (Page Down)">›</button>
-        <output title={scenes[sceneAt].entry?.detail}>{here < 0 ? "–" : gridShown ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {found.length.toLocaleString()}{sceneQuery.trim() ? " matching" : ""}</output>
-        {#if !gridShown}
-          <input class="named" type="text" aria-label="Scene name" title="This scene's name" value={scenes[sceneAt].label}
-            onchange={(event) => event.currentTarget.value.trim() && changeScene(sceneAt, { label: event.currentTarget.value.trim() })} />
-          <button class="icon" aria-label="Delete scene" title="Delete this scene" onclick={() => confirm(`Delete "${scenes[sceneAt].label}"? This cannot be undone.`) && removeScene(sceneAt)}>×</button>
-        {/if}
-        <input
-          type="text"
-          aria-label="Search scenes"
-          placeholder="Search name, sequence, structure, any column"
-          title="Scenes holding every word: a name, a stretch of sequence (T or U) or of dot-bracket such as ((((....)))), or a cell of any column of a table"
-          value={sceneQuery}
-          oninput={(event) => {
-            sceneQuery = event.currentTarget.value;
-            if (!found.includes(sceneAt)) page(0);
-          }}
-        />
-        <label class="ctl" for="scene-view">Show</label>
-        <select id="scene-view" bind:value={gridSize} onchange={() => keepScene()} title="One drawing to edit, or many side by side">
-          <option value={0}>One</option>
-          {#each GRID_SIZES as size}<option value={size}>{size} at once</option>{/each}
-        </select>
-        {#if shared.head + shared.tail}
-          <label class="ctl" title="Draw each without the letters every sequence in the table starts and ends with">
-            <input type="checkbox" bind:checked={trimsShared} onchange={openScene} />Trim shared ends ({shared.head} + {shared.tail} nt)
-          </label>
-        {/if}
-      </div>
-    {/if}
   </div>
 
   {#snippet slider(label: string, key: "sphere_pct" | "letter_pct" | "backbone_pct" | "pair_pct", min: number, max: number)}
@@ -1449,7 +1478,6 @@
     ></textarea>
     <div class="row">
       <button class="primary" onclick={() => drawFresh(draw)} disabled={busy || !typed?.ok} title="Draw (⌘↵)">Draw</button>
-      <button onclick={() => fileInput?.click()}>Open file…</button>
       {#if typed}<span class="okline" class:bad={!typed.ok}>{typed.ok ? "✓" : "✕"} {typed.note}</span>{/if}
     </div>
   {/snippet}
@@ -1520,7 +1548,7 @@
 
     {#if gridShown && reader}
       <Gallery
-        tiles={found.slice(scenePage.start, scenePage.end).map((at) => ({ at, entry: entryOf(scenes[at]) }))}
+        tiles={found.slice(scenePage.start, scenePage.end).map((at) => ({ at, entry: entryOf(at) }))}
         engine={reader}
         options={{ exterior, diagram, orientation }}
         {colorMode}
@@ -1681,16 +1709,13 @@
       {@const legend = coloring.legend}
       {@const clean = !(verdict.overlapping || verdict.staleLines || verdict.flagged)}
       <div class="corner">
-        <!-- A figure on someone's page says nothing about a clean drawing. -->
-        {#if result.diagram !== "standard" || (overlapWarnings && !(viewer && clean))}
-        <span class="chip verdict {result.diagram !== 'standard' || clean ? 'ok' : verdict.overlapping ? 'bad' : 'warn'}"
-          title={`${ENGINE_NAMES[result.engine]}${result.diagram === "standard" ? ` · exterior ${result.exteriorUsed}` : ""}`}>
+        <!-- A clean drawing says nothing: the chip appears when there is something to look at. -->
+        {#if overlapWarnings && result.diagram === "standard" && !clean}
+        <span class="chip verdict {verdict.overlapping ? 'bad' : 'warn'}" title={`${ENGINE_NAMES[result.engine]} · exterior ${result.exteriorUsed}`}>
           <i></i>
-          {#if result.diagram !== "standard"}{ENGINE_NAMES[result.engine]}
-          {:else if verdict.overlapping > 0}Overlaps at {verdict.overlapping} nucleotide{verdict.overlapping === 1 ? "" : "s"}
+          {#if verdict.overlapping > 0}Overlaps at {verdict.overlapping} nucleotide{verdict.overlapping === 1 ? "" : "s"}
           {:else if verdict.staleLines > 0}{verdict.staleLines} pseudoknot line{verdict.staleLines === 1 ? "" : "s"} cross the drawing
-          {:else if verdict.flagged}No overlaps · flagged for review
-          {:else}No overlaps{/if}
+          {:else}No overlaps · flagged for review{/if}
         </span>
         {/if}
         <div class="chip legend" aria-label="Color legend">
@@ -1742,15 +1767,7 @@
     {#if tool === "select"}
     <section>
       <h2>Color</h2>
-      <div class="seg wrap" role="group" aria-label="Color by">
-        {#each COLOR_MODES as mode}
-          <button
-            class:on={shownMode === mode}
-            disabled={mode === "base" && !sequence}
-            title={mode === "base" && !sequence ? "Base colors need a sequence" : COLOR_TIPS[mode]}
-            onclick={() => (colorMode = mode)}>{COLOR_NAMES[mode]}</button>
-        {/each}
-      </div>
+      {@render choice("color-by", "Color by", COLOR_TIPS[shownMode], shownMode, COLOR_MODES.map((mode) => [mode, COLOR_NAMES[mode]]), (v) => (colorMode = v as ColorMode))}
       {#if colorMode === "base" && drawing && !drawing.sequence}
         <p class="hint">No sequence given, so nucleotides are colored by pairing. Type one in the Sequence field to color by base.</p>
       {/if}
@@ -1954,22 +1971,21 @@
     padding: 6px 12px;
     border-bottom: 1px solid var(--line);
   }
+  .strip.empty { display: none; } /* the grid shows many: no one sequence to type */
   .strip label { color: var(--muted); font-size: 12px; }
   .strip input { font: 12px/1.4 var(--mono); letter-spacing: 0.08em; background: var(--sunk); }
   .strip .okline { grid-column: 2 / -1; margin: 0; text-align: left; }
-  .strip .label { grid-column: 1; margin: 0; }
   .strip .fold { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
   .strip .seg { gap: 0; }
-  .pager { grid-column: 2 / -1; }
-  .pager { display: flex; align-items: center; gap: 6px; }
-  .pager output { min-width: 9em; color: var(--muted); font-size: 12px; }
-  .pager input[type="text"] { width: 220px; font: inherit; letter-spacing: 0; }
-  .pager input.named { width: 9em; }
+  header > .pager { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .pager output { color: var(--muted); font-size: 12px; white-space: nowrap; margin-right: 6px; }
+  .pager input[type="text"] { width: 160px; font: inherit; letter-spacing: 0; }
   .pager .ctl { margin: 0 0 0 8px; }
   .pager select { width: auto; }
   header {
     grid-area: head;
     display: flex;
+    flex-wrap: wrap; /* the scene controls drop to a line of their own where there is no room */
     align-items: center;
     gap: 6px;
     padding: 7px 12px;
@@ -2048,9 +2064,6 @@
   .seg button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
   .seg button:last-child { border-radius: 0 7px 7px 0; }
   .seg button.on { color: var(--ink); position: relative; z-index: 1; }
-  .seg.wrap { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 5px; }
-  .seg.wrap button:nth-child(3n + 1) { border-radius: 7px 0 0 7px; margin-left: 0; }
-  .seg.wrap button:nth-child(3n) { border-radius: 0 7px 7px 0; }
   .seg.shape { margin-top: 8px; }
   .swatches { display: flex; align-items: center; gap: 6px; }
   .swatches button:not(.link) { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent); }
@@ -2180,7 +2193,6 @@
   .chip i.ramp { width: 110px; height: 8px; border-radius: 4px; }
   .verdict { gap: 7px; font-size: 12px; font-weight: 600; pointer-events: auto; }
   .verdict i { background: currentColor; }
-  .verdict.ok { color: var(--green); }
   .verdict.warn { color: var(--amber); }
   .verdict.bad { color: var(--red); }
   .scenes { height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -2214,7 +2226,6 @@
   }
   /* A phone held upright: the name gets a line of its own above the buttons. */
   @media (max-width: 520px) {
-    header { flex-wrap: wrap; }
     header > .anchor:first-of-type { flex: 1 0 100%; }
     .docchip small { display: inline; }
     /* The browser's own bars leave little height: the drawing gets more of it, and the tools fit beside it. */

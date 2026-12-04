@@ -27,7 +27,7 @@ export async function openApp(options = {}) {
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   // The app opens on its first example.
-  await page.waitForFunction(() => document.querySelector(".verdict"));
+  await page.waitForFunction(() => window.rnaDraw?.drawing);
   const start = { landing: await page.locator(".landing").count(), status: await page.locator("header .doc, .docchip").first().textContent() };
   return { page, errors, start, close: () => browser.close().then(() => server.close()) };
 }
@@ -35,6 +35,8 @@ export async function openApp(options = {}) {
 /** Two animation frames: what was asked for is on screen. */
 export const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 export const click = (page, name) => page.getByRole("button", { name, exact: true }).click();
+/** Picks what the nucleotides are colored by, in the Style panel. */
+export const colorBy = (page, name) => page.locator("#color-by").selectOption({ label: name });
 export const setTool = (page, name) => page.getByRole("group", { name: "Tool" }).getByRole("button", { name }).click();
 /** Runs `action` with `name` in hand (the side panel holds only that tool's controls), then takes the earlier tool back. */
 export async function withTool(page, name, action) {

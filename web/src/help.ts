@@ -22,7 +22,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
   ["Look (Style tool)", [
     ["Color", [], "By base, pairing, element, position, strand or your own data; Plain leaves only the colors you gave."],
     ["Shape", [], "Disks, rings, letters alone, or a trace of the backbone for large molecules."],
-    ["Data", [], "Open a table with a value per nucleotide (SHAPE, DMS) or paste the values. Missing values stay grey."],
+    ["Data", [], "Open a file with a value per nucleotide (SHAPE, DMS) or paste the values. Missing values stay grey."],
     ["Layers", [], "Size and show the circles, letters, backbone, pair marks and numbers."],
     ["Layout (Move or Rotate tool)", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
   ]],
@@ -32,8 +32,8 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Zoom to selection", ["Z"], "Esc clears the selection."],
   ]],
   ["Files", [
-    ["Open", [], "Dot-bracket, FASTA, CT or BPSEQ; a saved drawing; or drop any of them on the canvas."],
-    ["Scenes", [], "One file holds many drawings. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene adds a copy of the one shown. The Scenes line pages through them, searches them, names or deletes the one shown, or shows many at once. Every scene is drawn in the same style."],
+    ["Open", [], "One button for every file: a structure (dot-bracket, FASTA, CT, BPSEQ), a saved drawing, a table of structures, or reactivities for the drawing shown. Dropping a file on the canvas does the same."],
+    ["Scenes", [], "One file holds many drawings. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene adds a copy of the one shown. The controls beside Save page through them, search them, delete the one shown, or show many at once; the name at the top left renames it. Every scene is drawn in the same style."],
     ["Save", ["⌘S"], "A .rnadoc.json file that opens again exactly as it was, with every scene."],
     ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],
@@ -43,16 +43,16 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
 
 /** The steps of the tour; the editor carries each one out on an example as it is shown. */
 export const TOUR = [
-  { key: "open", title: "Open a structure", text: "Paste dot-bracket, open a file, or drop one on the canvas. This is tRNA-Phe. Every drawing is checked for nucleotides that touch; the badge at the lower left reports it." },
+  { key: "open", title: "Open a structure", text: "Paste dot-bracket, open a file, or drop one on the canvas. This is tRNA-Phe. Every drawing is checked for nucleotides that touch; a badge at the lower left appears only when some do." },
   { key: "select", title: "Select and style", text: "With the Style tool, click a nucleotide, then click again to widen to its helix, then to everything. Here one helix is selected, and the bar beside it shows what can be done with it." },
   { key: "color", title: "Color and highlight", text: "Color fills the selected nucleotides; Highlight wraps them in a band. Both stay with their nucleotides through every later change." },
   { key: "move", title: "Move and rotate", text: "With the Rotate tool, drag a helix to turn it about its junction, as was just done here; the Move tool drags it. Reset puts it back, and every step can be undone." },
   { key: "edit", title: "Edit the molecule", text: "With the Edit tool, drag between two nucleotides to pair them, or click one to change its letter, unpair, add a pair to its helix, insert a nucleotide or a typed hairpin, or delete. Typing in the Sequence and Structure lines does the same." },
-  { key: "data", title: "Color by data", text: "Open a table of reactivities or paste one value per nucleotide. These are made-up values; a missing value stays grey, never zero. The other choices color by base, pairing, element, position or strand." },
+  { key: "data", title: "Color by data", text: "Open a file of reactivities or paste one value per nucleotide. These are made-up values; a missing value stays grey, never zero. The other choices color by base, pairing, element, position or strand." },
   { key: "layers", title: "Shapes and layers", text: "Draw disks, rings, letters or a trace. Under Layers, size the circles, letters, backbone and pair marks, and choose which nucleotides are numbered." },
   { key: "pseudoknot", title: "Pseudoknots", text: "Pairs written with [ ] are drawn as a line beside each strand, joined by a dashed line. Under Layout, “Pseudoknots as helices” moves the strands together instead." },
   { key: "layout", title: "Other drawings", text: "The same structure as an arc plot; a circle plot is the third choice. Layout also sets the exterior loop and orientation, mirrors the drawing, and spreads or tightens it." },
-  { key: "table", title: "Many structures", text: "A CSV, TSV, JSON or Parquet file of structures opens as a table: page through it, search names, sequences and structures, or show many at once. Click one to edit it." },
+  { key: "table", title: "Many structures", text: "A CSV, TSV, JSON or Parquet file of structures opens as a scene per row: page through them, search names, sequences and structures, or show many at once. Click one to edit it." },
   { key: "export", title: "Save and export", text: "Save keeps the drawing as a file that opens again exactly as it was. Export writes an SVG or PNG in the current theme; the sun or moon at the top right switches it." },
   { key: "python", title: "From Python", text: "The same drawings come from the rna_draw package: figure() and grid() make figures in scripts and notebooks, and editor() opens this editor in a notebook cell." },
 ] as const;

@@ -5,14 +5,14 @@ A static web app (`web/`) that also runs as a desktop app (`electron/`).
 | | |
 |---|---|
 | **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. **MFE** shows the predicted fold of the sequence and its free energy in place of the target structure. Full undo and redo. |
-| **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change. |
+| **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change and shows a badge only when nucleotides touch. |
 | **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone and pair styles; light and dark themes. |
 | **Export** | SVG and PNG figures. Drawings save as `.rnadoc.json` and reopen exactly as left. |
 
 ## Tables of structures
 
-Open a table with one structure per row and page through it, search it, or view many rows at once at
-a shared scale. A reactivity column colors each drawing, and sequence shared by every row (for
+Open a table with one structure per row and each row becomes a scene: page through them, search
+them, or view many at once at a shared scale. A reactivity column colors each drawing, and sequence shared by every row (for
 example primer sites) can be trimmed.
 
 ![Twelve designs from a CSV file drawn side by side and colored by reactivity](images/table-grid.png)
@@ -29,6 +29,9 @@ example primer sites) can be trimmed.
 A table needs a `structure` column (also read: `dot_bracket`, `secondary_structure`, `ss`). The
 columns `sequence`, `name` and `data` (or `reactivity`, `dms`, `shape`) are used when present. JSON
 may be a list of rows or any orientation written by `pandas.DataFrame.to_json`.
+
+**Open** in the top bar reads all of them, and so does dropping a file on the drawing. A reactivity
+file, or a table with no structure column, colors the drawing shown instead of replacing it.
 
 ## Insert a piece, lengthen a helix
 
@@ -47,8 +50,8 @@ Each is one undo step, and colors and marks stay with their nucleotides.
 
 A file holds one drawing or many **scenes**. The rows of an opened table are scenes, and **+ Scene**
 under the drawing adds one as a copy of the scene shown, to lay out, recolor or replace. With more than
-one scene, the **Scenes** line above the drawing pages through them, searches them, names or deletes
-the one shown, and shows many side by side. Every scene is drawn in the same style: shape, color
+one scene, the controls beside **Save** page through them, search them, delete the one shown, and
+show many side by side; the name at the top left renames it. Every scene is drawn in the same style: shape, color
 choice and layers are set once for the file. A table row you edit is kept as you left it. Save writes
 every scene to the one `.rnadoc.json` file; the Python package reads the first scene and keeps the
 rest when it saves. Undo steps back within a scene, not across a switch of scenes.

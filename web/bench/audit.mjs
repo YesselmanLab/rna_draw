@@ -5,7 +5,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { click, draw, examples, openApp } from "./harness.mjs";
+import { click, colorBy, draw, examples, openApp } from "./harness.mjs";
 
 const OUT = process.argv[2] || join(tmpdir(), "rna-draw-audit");
 const STYLES = ["Disks", "Rings", "Letters", "Trace"];
@@ -266,7 +266,7 @@ for (const item of list) {
 await draw(page, list[0].text);
 for (const theme of ["first", "other"]) {
   for (const mode of MODES) {
-    await click(page, mode);
+    await colorBy(page, mode);
     if (mode === "Data") await click(page, "Fill with demo values");
     for (const style of STYLES) {
       await click(page, style);
@@ -277,7 +277,7 @@ for (const theme of ["first", "other"]) {
   }
   await click(page, "Switch theme");
 }
-await click(page, "Base");
+await colorBy(page, "Base");
 await click(page, "Disks");
 for (const [width, height] of WINDOWS) {
   await page.setViewportSize({ width, height });
