@@ -30,7 +30,7 @@ const saved = async (id, name) => {
 };
 
 // The editor opens on its first example and the engine (WebAssembly in a worker) draws.
-await page.waitForFunction(() => document.querySelector(".verdict.ok"));
+await page.waitForFunction(() => window.rnaDraw?.drawing && !document.querySelector(".busy"));
 expect((await app()).n === 76, "the first example draws in the shell");
 
 // File ▸ Open reads the chosen file from disk.
