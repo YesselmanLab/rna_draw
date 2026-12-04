@@ -3,6 +3,7 @@ on:
   push:
     branches: [main, cpp-layout-core, web-editor]
   pull_request:
+  workflow_dispatch:  # to deploy by hand when a push starts no run
 
 jobs:
   native:
@@ -63,7 +64,7 @@ jobs:
 
   # Publishes the editor the wasm job just built and tested.
   pages:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: [native, wasm]
     runs-on: ubuntu-latest
     permissions:
