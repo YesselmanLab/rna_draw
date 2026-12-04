@@ -48,6 +48,86 @@ export function matches(entry: Entry, query: string): boolean {
   });
 }
 
+/** Each nucleotide's partner in a dot-bracket string, -1 where unpaired; every bracket family pairs within itself. */
+export function partners(structure: string): Int32Array {
+  const map = new Int32Array(structure.length).fill(-1);
+  const open: number[][] = [[], [], [], []];
+  for (let i = 0; i < structure.length; i++) {
+    const opens = "([{<".indexOf(structure[i]), closes = ")]}>".indexOf(structure[i]);
+    if (opens >= 0) open[opens].push(i);
+    else if (closes >= 0 && open[closes].length) map[(map[i] = open[closes].pop()!)] = i;
+  }
+  return map;
+}
+
+/** The letters each sequence-motif letter stands for (IUPAC). */
+const LETTERS: Record<string, string> = { A: "A", C: "C", G: "G", U: "U", R: "AG", Y: "CU", S: "CG", W: "AU", K: "GU", M: "AC", B: "CGU", D: "AGU", H: "ACU", V: "ACG", N: "ACGU" };
+
+/** What the Filter menu narrows the scenes by; an empty field narrows nothing. */
+export interface Filter {
+  /** Letters to find, any case, T read as U; R, Y, N and the other IUPAC letters stand for several. `&` separates strands. */
+  sequence: string;
+  /** Dot-bracket found at the same nucleotides as `sequence`; its pairs must be pairs with each other. `&` separates strands. */
+  structure: string;
+  /** The fewest and the most nucleotides. */
+  shortest: number | null;
+  longest: number | null;
+}
+export const NO_FILTER: Filter = { sequence: "", structure: "", shortest: null, longest: null };
+
+/**
+ * The test `filter` puts a scene to, or a sentence saying why its motif cannot be read.
+ *
+ * A motif is one or more strands, found anywhere in the molecule without sharing a nucleotide, in any
+ * order. A `(` matches a nucleotide paired downstream, a `)` one paired upstream and a `.` an unpaired
+ * one, whatever bracket the molecule writes; two brackets that pair in the motif must be partners in
+ * the molecule, so `(....)` is a hairpin of exactly four and `(.(&).)` a 1×1 internal loop; a bracket
+ * without its partner in the motif only says which way the nucleotide pairs.
+ */
+export function filterTest({ sequence, structure, shortest, longest }: Filter): ((entry: Entry) => boolean) | string {
+  const strands = (text: string) => text.replace(/\s/g, "").split(/[&+]/).filter(Boolean);
+  const letters = strands(sequence.toUpperCase().replaceAll("T", "U")), shapes = strands(structure);
+  const bad = letters.join("").replace(/[ACGURYSWKMBDHVN]/g, "")[0] ?? shapes.join("").replace(/[.()]/g, "")[0];
+  if (bad) return `"${bad}" is not read: a sequence motif takes A C G U and IUPAC letters such as N R Y, a structure motif . ( and )`;
+  if (letters.length && shapes.length && letters.map((strand) => strand.length).join() !== shapes.map((strand) => strand.length).join())
+    return "The sequence and structure motifs differ in length: they are matched at the same nucleotides";
+  const lengths = (shapes.length ? shapes : letters).map((strand) => strand.length);
+  /** For each nucleotide of the whole motif: its strand, and where it sits in that strand. */
+  const within = lengths.flatMap((size, k) => Array.from({ length: size }, (_, i) => [k, i] as const));
+  const wanted = partners(shapes.join(""));
+  return (entry) => {
+    const length = entry.structure.replace(/[&+]/g, "").length;
+    if (length < (shortest ?? 0) || length > (longest ?? Infinity)) return false;
+    if (!lengths.length) return true;
+    if (letters.length && !entry.sequence) return false;
+    const bases = entry.sequence?.toUpperCase().replaceAll("T", "U") ?? "", paired = shapes.length ? partners(entry.structure) : null;
+    const fits = (k: number, start: number) => {
+      for (let i = 0; i < lengths[k]; i++) {
+        const at = start + i, partner = paired?.[at] ?? -1;
+        if (letters.length && !LETTERS[letters[k][i]].includes(bases[at])) return false;
+        if (paired && shapes[k][i] !== (partner < 0 ? "." : partner > at ? "(" : ")")) return false;
+      }
+      return true;
+    };
+    const starts = lengths.map((size, k) => Array.from({ length: Math.max(0, entry.structure.length - size + 1) }, (_, start) => start).filter((start) => fits(k, start)));
+    const placed: number[] = [];
+    /** Where nucleotide `i` of the whole motif sits in the molecule. */
+    const spot = (i: number) => placed[within[i][0]] + within[i][1];
+    /** Whether strands `k` onward can be placed clear of those before, with every motif pair a pair of the molecule. */
+    const place = (k: number): boolean => {
+      if (k === lengths.length) return !paired || [...wanted].every((mate, i) => mate < 0 || paired[spot(i)] === spot(mate));
+      return starts[k].some((start) => {
+        if (placed.some((other, j) => start < other + lengths[j] && other < start + lengths[k])) return false;
+        placed[k] = start;
+        const found = place(k + 1);
+        placed.length = k;
+        return found;
+      });
+    };
+    return place(0);
+  };
+}
+
 /** The longest cell that is part of a row's `detail`, in characters. */
 const DETAIL_CELL = 40;
 
@@ -119,15 +199,8 @@ export function sharedEnds(entries: Entry[]): { head: number; tail: number } {
 export function trimmed(entry: Entry, head: number, tail: number): Entry {
   const end = entry.structure.length - tail;
   const symbols = [...entry.structure];
-  const open: Record<string, number[]> = {};
-  symbols.forEach((symbol, i) => {
-    const family = "([{<".indexOf(symbol) >= 0 ? symbol : "([{<"[")]}>".indexOf(symbol)];
-    if (!family) return;
-    if (family === symbol) (open[family] ??= []).push(i);
-    else {
-      const partner = open[family]?.pop() ?? -1;
-      if (partner < head || i >= end) symbols[i] = symbols[partner] = ".";
-    }
+  partners(entry.structure).forEach((partner, i) => {
+    if (partner > i && (i < head || partner >= end)) symbols[i] = symbols[partner] = ".";
   });
   return { ...entry, structure: symbols.slice(head, end).join(""), sequence: entry.sequence?.slice(head, end), values: entry.values?.slice(head, end) };
 }

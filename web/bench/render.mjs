@@ -891,6 +891,36 @@ async function paging(page) {
   now = await shown();
   expect(now.name === "three" && now.count === "1 of 1 matching", `a search draws the first row that matches (${now.name}, ${now.count})`);
   await page.getByLabel("Search scenes").fill("");
+
+  // The Filter menu: a motif is letters and brackets found at the same nucleotides.
+  await click(page, "Filter");
+  await page.getByLabel("Sequence motif").fill("ygaaacg");
+  await page.getByLabel("Structure motif").fill("((...))");
+  now = await shown();
+  expect(now.name === "three" && now.count === "1 of 1 matching", `a sequence and structure motif keeps the rows that hold it (${now.name}, ${now.count})`);
+  await page.getByLabel("Sequence motif").fill("gaxa");
+  expect((await page.locator(".pop .error").count()) === 1 && (await page.locator(".pager output").textContent()) === "3 of 3 matching", "a motif that cannot be read says why and filters nothing");
+  await page.getByLabel("Common motifs").selectOption({ label: "Any tetraloop" });
+  expect((await page.getByLabel("Structure motif").inputValue()) === "(....)" && (await page.locator(".pop span.hint").textContent()) === "0 of 3 scenes", "a common motif fills the fields in");
+  await click(page, "Clear filter");
+  await page.keyboard.press("Escape");
+  expect((await page.locator(".pager output").textContent()) === "3 of 3" && (await page.locator(".pop").count()) === 0, "Clear filter brings every row back");
+
+  // Keys: the arrows step through scenes, G goes to the grid and back, / goes to the search.
+  await page.locator("canvas").click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  now = await shown();
+  expect(now.name === "two", `Home then Right Arrow shows the second row (${now.name})`);
+  await page.keyboard.press("g");
+  await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 3);
+  await page.keyboard.press("g");
+  await page.keyboard.press("End");
+  now = await shown();
+  expect(now.name === "three" && (await page.locator(".gallery").count()) === 0, "G shows the grid and G again the one drawing; End shows the last row");
+  await page.keyboard.press("/");
+  expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Search scenes"), "/ puts the cursor in the search");
+  await page.keyboard.press("Escape");
   await page.getByLabel("Trim shared ends").check();
   now = await shown();
   expect(now.name === "three" && now.sequence === "GCGAAACGC", `trimming draws the row without the shared ends (${now.sequence})`);

@@ -27,12 +27,17 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
   ]],
   ["View", [
     ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom. The view stops at the structure's edge, so the drawing is never scrolled out of sight."],
+    ["Zoom", ["+", "−"], "Zoom in and out about the middle of the window."],
     ["Fit", ["F"], "Fit the drawing to the window; double-click empty canvas does the same."],
     ["Zoom to selection", ["Z"], "Esc clears the selection."],
+    ["Theme, Help", ["D", "?"], "D switches between the dark and light theme; ? opens this list."],
   ]],
   ["Files", [
     ["Open", [], "One button for every file: a structure (dot-bracket, FASTA, CT, BPSEQ), a saved drawing, a table of structures, or reactivities for the drawing shown. Dropping a file on the canvas does the same. “Files Open reads”, under the name at the top left, says what each must hold."],
-    ["Scenes and sessions", [], "A session is every scene together, saved in one file. The name at the top left opens the session name and the name of the scene shown; both can be changed, and a table or a file of several records names its scenes itself. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene in the top bar adds a copy of the one shown and shows them side by side. The controls beside Save page through them, search them, delete the one shown, or show many at once; the name at the top left renames it. Every scene is drawn in the same style."],
+    ["Scenes and sessions", [], "A session is every scene together, saved in one file. The name at the top left opens the session name and the name of the scene shown; both can be changed, and a table or a file of several records names its scenes itself. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene in the top bar adds a copy of the one shown and shows them side by side. The controls beside Save page through them, search them, delete the one shown, or show many at once (G); the name at the top left renames it. Every scene is drawn in the same style."],
+    ["Step through scenes", ["←", "→", "Page Up", "Page Down", "Home", "End"], "The previous or next scene that passes the search, or the first or last; in the grid, a screenful at a time. The arrows nudge instead while a selection is being moved."],
+    ["Search and Filter", ["/"], "Search finds words in names, sequences, dot-bracket and table cells. Filter narrows by a motif: letters (N, R, Y… stand for several) and brackets found at the same nucleotides, with & between strands, so NGNRAN with (....) is a GNRA tetraloop and (.(&).) a 1×1 internal loop. It also narrows by length."],
+    ["New scene, Open", ["N", "O"], "N adds a copy of the scene shown; O opens a file."],
     ["Save", ["⌘S"], "Saves the session: one .rnadoc.json file with every scene, which Open brings back exactly as it was."],
     ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],

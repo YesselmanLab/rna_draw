@@ -9,7 +9,7 @@
   import examples from "./examples.json";
   import { FILE_GUIDE, REFERENCE, TOUR } from "./help";
   import Gallery from "./Gallery.svelte";
-  import { matches, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
+  import { filterTest, matches, NO_FILTER, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
   import { parseValues } from "./io/parse";
   import { SCHEMA, openDocument, toDocument } from "./model/document";
   import { exportDrawing, exportFrame, toSvg } from "./render/svg";
@@ -80,8 +80,8 @@
   };
 
   let tool = $state<Tool>("select");
-  /** The one open popover, if any: the structure sheet, the export menu or the gesture help. */
-  let popover = $state<"structure" | "export" | "help" | null>(null);
+  /** The one open popover, if any: the structure sheet, the scene filter, the export menu or the gesture help. */
+  let popover = $state<"structure" | "filter" | "export" | "help" | null>(null);
   /** Which swatch row the selection bar shows. */
   let swatchRow = $state<"Color" | "Highlight" | null>(null);
   let text = $state("");
@@ -407,6 +407,20 @@
   /** The session: every scene on screen, saved together in one file and named after the file it came from. */
   let session = $state("");
   let sceneQuery = $state("");
+  /** What the Filter menu narrows the scenes by, on top of the words searched for. */
+  let filter = $state({ ...NO_FILTER });
+  const filtering = $derived(filterTest(filter));
+  const filtered = $derived(Object.values(filter).some((field) => field !== "" && field != null));
+  /** Motifs the Filter menu fills in: sequence and structure, matched at the same nucleotides. */
+  const MOTIFS = [
+    ["GNRA tetraloop", "NGNRAN", "(....)"],
+    ["UNCG tetraloop", "NUNCGN", "(....)"],
+    ["Any tetraloop", "", "(....)"],
+    ["1×1 internal loop", "", "(.(&).)"],
+    ["Bulge of one", "", "(.(&))"],
+    ["11-nt receptor, by sequence", "UAUGG&CCUAAG", ""],
+  ] as const;
+  let searchField = $state<HTMLInputElement>();
   /** Whether each table row is drawn without the ends every sequence in the table shares. */
   let trimsShared = $state(false);
   const shared = $derived(sharedEnds(scenes.flatMap(({ entry }) => entry ?? [])));
@@ -424,11 +438,16 @@
     return { label, structure: molecule.ss, sequence: molecule.seq || undefined, values: values ? values.split(/\s+/) : undefined, detail: entry?.detail };
   }
   /** The scenes that hold what is searched for; all of them when nothing is. */
-  const found = $derived(scenes.flatMap((_, at) => (matches(entryOf(at), sceneQuery) ? [at] : [])));
+  const found = $derived(scenes.flatMap((_, at) => {
+    const entry = entryOf(at);
+    return matches(entry, sceneQuery) && (typeof filtering === "string" || filtering(entry)) ? [at] : [];
+  }));
+  /** Show a scene that passes the search, after the search changed. */
+  const searched = () => void (found.includes(sceneAt) || page(0));
 
   /** Open `rows` as a session, a scene each; rows that carry values are colored by them. */
   function openRows(rows: Entry[], label: string) {
-    [scenes, sceneAt, session, sceneQuery] = [rowScenes(rows), 0, label, ""];
+    [scenes, sceneAt, session, sceneQuery, filter] = [rowScenes(rows), 0, label, "", { ...NO_FILTER }];
     if (rows[0].values) colorMode = "data";
     openScene();
   }
@@ -470,6 +489,11 @@
   let gridSize = $state(0);
   const GRID_SIZES = [6, 12, 24, 48];
   const gridShown = $derived(gridSize > 0 && scenes.length > 1);
+  /** Between the one drawing being edited and many side by side. */
+  function toggleGrid() {
+    keepScene();
+    gridSize = gridSize ? 0 : GRID_SIZES[1];
+  }
   /** Where the scene shown sits among the matches, and the matches on screen with it. */
   const scenePage = $derived.by(() => {
     const here = found.indexOf(sceneAt), size = gridShown ? gridSize : 1;
@@ -532,7 +556,7 @@
           return;
         }
       }
-      [scenes, sceneAt, session, sceneQuery] = [[{ kept: null }], 0, label, ""];
+      [scenes, sceneAt, session, sceneQuery, filter] = [[{ kept: null }], 0, label, "", { ...NO_FILTER }];
       if (parsed) await openScenes(parsed, label);
       else load(written(input!), input!.name ?? label);
     } catch (err) {
@@ -985,6 +1009,8 @@
     } else if (!structure) void loadExample(examples[0]); // never an empty editor: it opens on tRNA-Phe
   }
 
+  /** Keys that step through the scenes; the arrows do when they are not nudging a selection. */
+  const SCENE_STEPS: Record<string, number> = { PageDown: 1, PageUp: -1, ArrowRight: 1, ArrowLeft: -1 };
   function onKey(event: KeyboardEvent) {
     const { target } = event;
     if (viewer && event.key.toLowerCase() !== "f") return;
@@ -1011,7 +1037,14 @@
     else if (event.key === "-") zoomAt(0.8);
     else if (event.key === "0" || event.key === "f") fit();
     else if (event.key === "z" && model?.selected.size) zoomTo(model.selected);
-    else if (scenes.length > 1 && (event.key === "PageDown" || event.key === "PageUp")) page(event.key === "PageDown" ? 1 : -1);
+    else if (scenes.length > 1 && event.key in SCENE_STEPS) page(SCENE_STEPS[event.key]);
+    else if (scenes.length > 1 && (event.key === "Home" || event.key === "End")) showScene(found.at(event.key === "Home" ? 0 : -1) ?? sceneAt);
+    else if (scenes.length > 1 && event.key === "g") toggleGrid();
+    else if (scenes.length > 1 && event.key === "/") searchField?.focus();
+    else if (event.key === "n" && model && tourAt < 0) addScene();
+    else if (event.key === "o") fileInput?.click();
+    else if (event.key === "?") popover = "help";
+    else if (event.key === "d") dark = !dark;
     else if (event.key === "v" || event.key === "s") tool = "select";
     else if (event.key === "m") tool = "move";
     else if (event.key === "r") tool = "rotate";
@@ -1259,7 +1292,7 @@
   async function showTour(at: number) {
     const { key } = TOUR[at];
     tourAt = at;
-    [scenes, sceneAt, sceneQuery, gridSize, valuesText, numberEvery, swatchRow] = [[{ kept: null }], 0, "", 0, "", undefined, null];
+    [scenes, sceneAt, sceneQuery, filter, gridSize, valuesText, numberEvery, swatchRow] = [[{ kept: null }], 0, "", { ...NO_FILTER }, 0, "", undefined, null];
     if (model) model.annotations.view = { ...DEFAULT_VIEW }; // each step starts from the plain look
     [tool, colorMode, style] = [key === "edit" ? "edit" : key === "move" ? "rotate" : key === "pseudoknot" || key === "layout" ? "move" : "select", "base", key === "layers" ? "letters" : "disks"];
     diagram = key === "layout" ? "arc_plot" : "standard";
@@ -1381,18 +1414,56 @@
     <div class="pager" role="group" aria-label="Scenes">
       <button class="icon" disabled={start === 0} onclick={() => page(-1)} aria-label="Previous scene" title="Previous (Page Up)">‹</button>
       <button class="icon" disabled={end === found.length} onclick={() => page(1)} aria-label="Next scene" title="Next (Page Down)">›</button>
-      <output title={scenes[sceneAt].entry?.detail}>{here < 0 ? "–" : gridShown ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {found.length.toLocaleString()}{sceneQuery.trim() ? " matching" : ""}</output>
+      <output title={scenes[sceneAt].entry?.detail}>{here < 0 ? "–" : gridShown ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {found.length.toLocaleString()}{sceneQuery.trim() || filtered ? " matching" : ""}</output>
       <input
         type="text"
         aria-label="Search scenes"
         placeholder="Search scenes"
         title="Scenes holding every word: a name, a stretch of sequence (T or U) or of dot-bracket such as ((((....)))), or a cell of any column of a table"
+        bind:this={searchField}
         value={sceneQuery}
         oninput={(event) => {
           sceneQuery = event.currentTarget.value;
-          if (!found.includes(sceneAt)) page(0);
+          searched();
         }}
+        onkeydown={(event) => event.key === "Escape" && event.currentTarget.blur()}
       />
+      <div class="anchor">
+        <button class="ghost" class:on={filtered} aria-expanded={popover === "filter"} onclick={() => (popover = "filter")} title="Narrow the scenes by a sequence or structure motif, or by length">Filter{filtered ? " ●" : ""}</button>
+        {#if popover === "filter"}
+          <div class="pop end sheet" role="dialog" aria-label="Filter scenes">
+            <label class="label" for="filter-sequence">Sequence motif</label>
+            <!-- svelte-ignore a11y_autofocus -->
+            <input id="filter-sequence" type="text" autofocus spellcheck="false" placeholder="GNRA   or   UAUGG&CCUAAG" bind:value={filter.sequence} oninput={searched} />
+            <label class="label" for="filter-structure">Structure motif</label>
+            <input id="filter-structure" type="text" spellcheck="false" placeholder="(....)   or   (.(&).)" bind:value={filter.structure} oninput={searched} />
+            {#if typeof filtering === "string"}<p class="error">{filtering}</p>{/if}
+            <p class="hint">Both are found at the same nucleotides. N, R, Y and the other IUPAC letters stand for several; & separates strands. Brackets that pair in the motif must pair with each other, so (....) is a loop of exactly four.</p>
+            <label class="label" for="filter-motif">Common motifs</label>
+            <select
+              id="filter-motif"
+              onchange={(event) => {
+                const motif = MOTIFS[Number(event.currentTarget.value)];
+                if (motif) [filter.sequence, filter.structure] = [motif[1], motif[2]];
+                event.currentTarget.value = "";
+                searched();
+              }}
+            >
+              <option value="">Choose one…</option>
+              {#each MOTIFS as [label], at}<option value={at}>{label}</option>{/each}
+            </select>
+            <span class="label">Length, nucleotides</span>
+            <div class="row first">
+              <input type="number" min="1" aria-label="Shortest" placeholder="from" bind:value={filter.shortest} oninput={searched} />
+              <input type="number" min="1" aria-label="Longest" placeholder="to" bind:value={filter.longest} oninput={searched} />
+            </div>
+            <div class="row">
+              <span class="hint grow">{found.length.toLocaleString()} of {scenes.length.toLocaleString()} scenes</span>
+              <button disabled={!filtered} onclick={() => ((filter = { ...NO_FILTER }), searched())}>Clear filter</button>
+            </div>
+          </div>
+        {/if}
+      </div>
               <select id="scene-view" bind:value={gridSize} onchange={() => keepScene()} title="One drawing to edit, or many side by side">
         <option value={0}>Show one</option>
         {#each GRID_SIZES as size}<option value={size}>Show {size}</option>{/each}

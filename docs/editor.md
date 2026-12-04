@@ -15,6 +15,22 @@ Open a table with one structure per row and each row becomes a scene: page throu
 them, or view many at once at a shared scale. A reactivity column colors each drawing, and sequence shared by every row (for
 example primer sites) can be trimmed.
 
+Search finds words in names, sequences, dot-bracket and the table's other columns. **Filter**, beside
+it, narrows the scenes by a motif and by length:
+
+| Field | Takes | Example |
+| --- | --- | --- |
+| Sequence motif | letters, any case, T read as U; N, R, Y and the other IUPAC letters stand for several | `GNRA` |
+| Structure motif | `.` `(` `)`, found at the same nucleotides as the sequence motif | `(....)` |
+| Both, several strands | `&` between strands, which may lie anywhere in the molecule | `GAG&CAC` with `(.(&).)` |
+
+Brackets that pair in the motif must be partners in the molecule, so `(....)` is a hairpin loop of
+exactly four and `(.(&).)` a 1×1 internal loop. "Common motifs" fills the fields in for a few of these.
+
+Keys: `←` `→` (or Page Up, Page Down) step through the scenes that pass, Home and End go to the first
+and last, `G` switches between one drawing and the grid, `/` goes to the search, `N` adds a scene and
+`O` opens a file. The `?` button lists every shortcut.
+
 ![Twelve designs from a CSV file drawn side by side and colored by reactivity](images/table-grid.png)
 
 ## Files it reads

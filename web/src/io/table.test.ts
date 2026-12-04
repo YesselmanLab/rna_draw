@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matches, readFrame, readTable, sharedEnds, trimmed } from "./table";
+import { filterTest, matches, NO_FILTER, readFrame, readTable, sharedEnds, trimmed, type Filter } from "./table";
 
 describe("a table of structures", () => {
   it("reads name, sequence and structure by header, in any column order", () => {
@@ -37,6 +37,31 @@ describe("a table of structures", () => {
     for (const query of ["", "hairpin", "gaaa", "CGAAAG", "gcgaaagc ((....))", "(....) lab"]) expect(matches(entry, query), query).toBe(true);
     expect(matches({ ...entry, sequence: "GGCGTTAGCC" }, "guua")).toBe(true);
     for (const query of ["((((", "uuuu", "hairpin ((((", "[["]) expect(matches(entry, query), query).toBe(false);
+  });
+
+  it("filters by a sequence and structure motif and by length", () => {
+    const hairpin = { label: "h", sequence: "GGCGAAAGCC", structure: "(((....)))" };
+    const loop = { label: "i", sequence: "GGAGCGAAAGCACC", structure: "((.((....)).))" };
+    const knot = { label: "k", sequence: "GGAACCAAGGUUCC", structure: "((..[[..))..]]" };
+    const passes = (entry: typeof hairpin, fields: Partial<Filter>) => (filterTest({ ...NO_FILTER, ...fields }) as (entry: typeof hairpin) => boolean)(entry);
+    expect(passes(hairpin, {})).toBe(true);
+    // Letters and brackets are found at the same nucleotides; IUPAC letters stand for several, T reads as U.
+    for (const fields of [{ sequence: "gnra" }, { sequence: "CGNRAG", structure: "(....)" }, { structure: "((....))" }, { sequence: "ggcg & agcc" }, { sequence: "GTTAGC" }])
+      expect(passes({ ...hairpin, sequence: "sequence" in fields && fields.sequence === "GTTAGC" ? "GGCGTTAGCC" : hairpin.sequence }, fields), JSON.stringify(fields)).toBe(true);
+    for (const fields of [{ sequence: "UUCG" }, { sequence: "GGCG", structure: "...." }, { structure: "(...)" }, { structure: "(.....)" }, { sequence: "GAAA&GAAA" }])
+      expect(passes(hairpin, fields), JSON.stringify(fields)).toBe(false);
+    // Brackets that pair in the motif must be partners in the molecule: a 1×1 internal loop.
+    expect(passes(loop, { structure: "(.(&).)" })).toBe(true);
+    expect(passes(loop, { sequence: "GAG&CAC", structure: "(.(&).)" })).toBe(true);
+    expect(passes(loop, { sequence: "GAG&CAG", structure: "(.(&).)" })).toBe(false);
+    expect(passes(loop, { structure: "(.(&)..)" })).toBe(false);
+    expect(passes(loop, { sequence: "CAC&GAG" })).toBe(true); // strands without pairs: in either order
+    expect(passes(hairpin, { structure: "(.(&).)" })).toBe(false);
+    // Any bracket family counts as a pair; a scene without a sequence never passes a sequence motif.
+    expect(passes(knot, { structure: "((..(" })).toBe(true);
+    expect(passes({ ...hairpin, sequence: undefined as unknown as string }, { sequence: "GAAA" })).toBe(false);
+    expect([passes(hairpin, { shortest: 10, longest: 10 }), passes(hairpin, { shortest: 11 }), passes(hairpin, { longest: 9 })]).toEqual([true, false, false]);
+    for (const fields of [{ sequence: "GAXA" }, { structure: "(..]" }, { sequence: "GAAA", structure: "(...)" }]) expect(typeof filterTest({ ...NO_FILTER, ...fields })).toBe("string");
   });
 
   it("reads a JSON data frame in every layout pandas writes", () => {
