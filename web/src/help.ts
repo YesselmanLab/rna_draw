@@ -10,7 +10,6 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Rotate", ["R"], "Drag a helix to turn it about its junction."],
     ["Edit", ["E"], "Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Add pair stacks a new pair on the selected one; Insert takes a typed piece such as GAAA or ((((....)))). Colors and marks follow their nucleotides."],
     ["Box", [], "Shift-drag on empty canvas selects what the box covers."],
-    ["+ Add", [], "In the top bar: paste another structure (a sequence, dot-bracket or both) and it joins the drawing as a strand of its own. “Copy of this one” fills in the structure already drawn."],
     ["Retype", [], "Type in the Sequence and Structure lines above the drawing; it follows as you type and keeps its colors."],
     ["Target, MFE", [], "MFE shows the structure the sequence is predicted to fold into (ViennaRNA's minimum free energy fold) with its free energy, and folds again whenever the sequence changes; Target puts back the structure as given. One strand, under 500 nt."],
   ]],
@@ -33,7 +32,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
   ]],
   ["Files", [
     ["Open", [], "One button for every file: a structure (dot-bracket, FASTA, CT, BPSEQ), a saved drawing, a table of structures, or reactivities for the drawing shown. Dropping a file on the canvas does the same."],
-    ["Scenes", [], "One file holds many drawings. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene adds a copy of the one shown. The controls beside Save page through them, search them, delete the one shown, or show many at once; the name at the top left renames it. Every scene is drawn in the same style."],
+    ["Scenes", [], "One file holds many drawings. A CSV, TSV, JSON or Parquet table of structures opens as a scene per row; + Scene in the top bar adds a copy of the one shown. The controls beside Save page through them, search them, delete the one shown, or show many at once; the name at the top left renames it. Every scene is drawn in the same style."],
     ["Save", ["⌘S"], "A .rnadoc.json file that opens again exactly as it was, with every scene."],
     ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],

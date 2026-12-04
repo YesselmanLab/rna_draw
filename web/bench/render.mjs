@@ -628,10 +628,7 @@ async function scenes(page) {
   expect((await count()) === "2 of 2" && (await shown()) === "Scene 2", `scenes: a new scene is added and shown (${await count()})`);
   await page.getByRole("group", { name: "Shape" }).getByRole("button", { name: "Rings" }).click();
   await page.getByLabel("Show backbone").uncheck();
-  await click(page, "Add a structure");
-  await page.getByLabel("Structure to add").fill("GGGAAACCC\n(((...)))");
-  await click(page, "Add to drawing");
-  await settle();
+  await draw(page, "((((....))))+(((...)))");
   expect((await structure()) === "((((....))))+(((...)))", `scenes: a structure is added as a strand of its own (${await structure()})`);
   await click(page, "Previous scene");
   await settle();
@@ -1151,7 +1148,7 @@ async function phone() {
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".pop, .selbar, header button")].every((el) => { const box = el.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; }));
   expect(await fits(), "phone: the editor fits the screen");
   expect((await page.locator(".docchip .doc").evaluate((el) => el.scrollWidth <= el.clientWidth)), "phone: the drawing's name is shown whole");
-  for (const name of ["Add a structure", "Export", "Help"]) {
+  for (const name of ["Export", "Help"]) {
     await click(page, name);
     await frames(page);
     expect((await page.locator(".pop").count()) === 1 && (await fits()), `phone: the ${name} menu fits the screen`);

@@ -117,18 +117,6 @@ export function insertAfter({ structure, sequence, strandEnds }: Molecule, index
   };
 }
 
-/** Add `piece` after the last strand as a strand of its own: another structure on the same drawing. */
-export function addStrand({ structure, sequence, strandEnds }: Molecule, piece: Piece & { strandEnds?: readonly number[] }): Reshaped {
-  const lettered = sequence !== undefined || piece.sequence !== undefined;
-  const letters = (given: string | undefined, length: number) => given ?? UNKNOWN_BASE.repeat(length);
-  return {
-    structure: structure + piece.structure,
-    sequence: lettered ? letters(sequence, structure.length) + letters(piece.sequence, piece.structure.length) : undefined,
-    strandEnds: [...strandEnds, structure.length - 1, ...(piece.strandEnds ?? []).map((end) => end + structure.length)],
-    map: unchanged(structure.length),
-  };
-}
-
 /** Stack a new pair on the pair of `index`, inside it: one nucleotide after its 5′ end and one before its 3′ end, paired. */
 export function addPair({ structure, sequence, strandEnds, pairMap }: Molecule, index: number): Reshaped {
   if (pairMap[index] < 0) throw new Error(`Nucleotide ${index + 1} is not paired; select a pair to add one to.`);

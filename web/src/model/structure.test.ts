@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createEngine, type Engine } from "../engine/core";
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
 import { EditorModel } from "./model";
-import { addPair, addStrand, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule } from "./structure";
+import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule } from "./structure";
 
 let engine: Engine;
 beforeAll(async () => {
@@ -121,13 +121,5 @@ describe("an edited molecule on the model", () => {
     expect([...model.annotations.colors]).toEqual(colors);
     expect(model.redo()).toBe(true);
     expect([model.structure, model.x.length, model.reactivity!.values.length]).toEqual(["(((...))).....", 14, 14]);
-  });
-
-  it("adds a structure as a strand of its own", () => {
-    const { structure, sequence, strandEnds, map } = addStrand(molecule("((...))", "GGAAACC"), readPiece("(((...)))"));
-    expect([structure, sequence, strandEnds]).toEqual(["((...))(((...)))", "GGAAACCNNNNNNNNN", [6]]);
-    expect([...map]).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(addStrand(molecule("(...)"), readPiece("GAAA")).sequence).toBe("NNNNNGAAA");
-    expect(addStrand(molecule("(...)"), { structure: "((..))", strandEnds: [2] }).strandEnds).toEqual([4, 7]);
   });
 });

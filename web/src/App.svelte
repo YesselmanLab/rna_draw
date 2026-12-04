@@ -16,7 +16,7 @@
   import { DEFAULT_VIEW, type View as DisplaySettings } from "./model/annotations";
   import { EditorModel, type Result, type ScopeKey } from "./model/model";
   import { PAIR_SYMBOLS } from "./model/pairs";
-  import { addPair, addStrand, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
+  import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
   import { COLOR_MODES, colorize, legible, withFills, type ColorMode } from "./render/color";
   import { STYLES, fitView, hitTest, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
 
@@ -43,7 +43,7 @@
     ["Delete", "Click a nucleotide, or box several, then press Delete."],
     ["Retype", "Type in the Sequence and Structure lines above; the drawing follows."],
     ["Target, MFE", "MFE shows the predicted fold of the sequence; Target puts the given structure back."],
-    ["Add a structure", "Press + Add in the top bar and paste it; it joins the drawing as a strand of its own."],
+    ["Several strands", "Type them in the Structure line with + between them."],
   ];
   const BASES = ["A", "C", "G", "U"];
   /** Where the choice to hide overlap warnings is kept between visits. */
@@ -81,7 +81,7 @@
 
   let tool = $state<Tool>("select");
   /** The one open popover, if any: the structure sheet, the export menu or the gesture help. */
-  let popover = $state<"structure" | "add" | "export" | "help" | null>(null);
+  let popover = $state<"structure" | "export" | "help" | null>(null);
   /** Which swatch row the selection bar shows. */
   let swatchRow = $state<"Color" | "Highlight" | null>(null);
   let text = $state("");
@@ -1025,28 +1025,6 @@
   const innermostPaired = () => Math.max(...[...model!.selected].filter((i) => result!.pairMap[i] >= 0).map((i) => Math.min(i, result!.pairMap[i])));
   /** What Insert adds, as typed; empty for one nucleotide. */
   let piece = $state("");
-  /** A structure pasted under the + button, to join the drawing as another strand, and what it reads as. */
-  let extra = $state("");
-  const extraRead = $derived.by(() => {
-    if (!extra.trim() || !reader) return null;
-    try {
-      let piece: Parameters<typeof addStrand>[1];
-      try {
-        piece = reader.parseStructure(extra);
-      } catch {
-        piece = readPiece(extra.trim()); // letters alone: an unpaired strand
-      }
-      return { piece, note: `${piece.structure.length.toLocaleString()} nt${piece.sequence ? " · with sequence" : " · no sequence"}` };
-    } catch (err) {
-      return { piece: null, note: err instanceof Error ? err.message : String(err) };
-    }
-  });
-  function addStructure() {
-    const piece = extraRead?.piece;
-    if (!piece || busy) return;
-    reshape((molecule) => addStrand(molecule, piece));
-    [extra, popover] = ["", null];
-  }
   const insertPiece = () => reshape((molecule) => insertAfter(molecule, lastSelected(), piece.trim() ? readPiece(piece) : undefined));
   function deleteSelection() {
     const gone = [...model!.selected];
@@ -1333,23 +1311,7 @@
       {/if}
     </div>
     <button class="ghost" onclick={() => fileInput?.click()} title="Open any file, here or by dropping it on the drawing: a structure (dot-bracket, FASTA, CT, BPSEQ), a table of structures (CSV, TSV, JSON, Parquet), a saved drawing, or a table of values for the drawing shown">Open</button>
-    <div class="anchor">
-      <button class="ghost" disabled={!model} aria-expanded={popover === "add"} onclick={() => (popover = "add")} aria-label="Add a structure" title="Add another structure to this drawing, beside the one already there">+<span class="word"> Add</span></button>
-      {#if popover === "add"}
-        <div class="pop sheet" role="dialog" aria-label="Add a structure">
-          <span class="label">Another structure for this drawing</span>
-          <textarea bind:value={extra} spellcheck="false" rows="4" aria-label="Structure to add" use:typeOver
-            title="A sequence, a dot-bracket structure, or both on two lines"
-            placeholder={"Paste a sequence, a structure, or both:\n\nGGGAAACCC\n(((...)))"}
-            onkeydown={(event) => event.key === "Enter" && (event.metaKey || event.ctrlKey) && addStructure()}></textarea>
-          <div class="row">
-            <button class="primary" disabled={busy || !extraRead?.piece} onclick={addStructure} title="Add it as a strand of its own, drawn beside the rest (⌘↵)">Add to drawing</button>
-            <button onclick={() => (extra = written({ structure, sequence, strandEnds }))} title="Fill in a copy of the structure already drawn">Copy of this one</button>
-            {#if extraRead}<span class="okline" class:bad={!extraRead.piece}>{extraRead.piece ? "✓" : "✕"} {extraRead.note}</span>{/if}
-          </div>
-        </div>
-      {/if}
-    </div>
+    <button class="ghost" disabled={!model || tourAt >= 0} onclick={addScene} aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace. Every scene is drawn in the same style, and Save keeps them all in one file.">+<span class="word">&nbsp;Scene</span></button>
     <input
       bind:this={fileInput}
       class="structure-file"
@@ -1747,9 +1709,6 @@
           {/each}
         </div>
       {/if}
-      {#if drawing && !viewer && tourAt < 0 && !gridShown}
-        <button class="scenes" aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace. Every scene is drawn in the same style, and Save keeps them all in one file." onclick={addScene}>+ Scene</button>
-      {/if}
       <div class="zoom" role="group" aria-label="Zoom">
         <button onclick={() => zoomAt(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
         <button class="fit" onclick={fit} aria-label="Fit" title="Fit to window (F)">{Math.round(view.scale * 100)}%</button>
@@ -2117,7 +2076,7 @@
   .warncard .link { margin-top: 9px; font-size: 12px; color: var(--muted); }
   .box { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
 
-  .rail, .selbar, .chip, .zoom, .scenes, .corner > .icon { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--float); }
+  .rail, .selbar, .chip, .zoom, .corner > .icon { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--float); }
   .rail { position: absolute; left: 12px; top: 12px; display: grid; gap: 2px; padding: 3px; border-radius: 10px; }
   .rail button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border-color: transparent; background: none; color: var(--tool); }
   .rail button svg { width: 24px; height: 24px; }
@@ -2195,11 +2154,8 @@
   .verdict i { background: currentColor; }
   .verdict.warn { color: var(--amber); }
   .verdict.bad { color: var(--red); }
-  .scenes { height: 32px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-  /* A narrow window has no room beside the zoom: the button sits above it. */
   @media (max-width: 700px) {
     header .word { display: none; }
-    .scenes { position: absolute; right: 0; bottom: 38px; }
   }
   .zoom { display: flex; border-radius: 8px; }
   .zoom button { border: 0; background: none; min-width: 30px; height: 30px; padding: 0 6px; color: var(--muted); }
