@@ -1090,9 +1090,13 @@ Vec2 outside(const Coords& coords, double node_r, const Numbering& numbering, st
   Vec2 away{0.0, -1.0};
   direction(x[i] - center.x, y[i] - center.y, away);
   Vec2 out;
+  Vec2 along;
+  const bool runs = direction(x[after] - x[before], y[after] - y[before], along);
   const int partner = i < numbering.pair_map.size() ? numbering.pair_map[i] : -1;
-  if (partner >= 0) {
-    const auto j = static_cast<std::size_t>(partner);
+  const auto j = static_cast<std::size_t>(std::max(partner, 0));
+  // A partner along the strand itself (an arc plot's line) has no side to be away from.
+  const bool across = partner >= 0 && (!runs || std::abs(along.x * (y[j] - y[i]) - along.y * (x[j] - x[i])) > 1e-3 * node_r);
+  if (across) {
     if (direction(x[i] - x[j], y[i] - y[j], out)) {
       return out;
     }
@@ -1104,8 +1108,7 @@ Vec2 outside(const Coords& coords, double node_r, const Numbering& numbering, st
       return out;
     }
   }
-  Vec2 along;
-  if (direction(x[after] - x[before], y[after] - y[before], along)) {
+  if (runs) {
     return -along.y * away.x + along.x * away.y >= 0 ? Vec2{-along.y, along.x}
                                                      : Vec2{along.y, -along.x};
   }

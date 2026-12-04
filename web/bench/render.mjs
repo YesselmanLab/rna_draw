@@ -246,7 +246,12 @@ async function editing(page) {
   await frames(page);
   marked = await marks();
   expect(marked.symbols.length === 4 && marked.symbols.every((symbol) => symbol.endsWith(":ws_trans")) && marked.symbols.includes(`${Math.min(paired, partner)}-${Math.max(paired, partner)}:ws_trans`), `the symbol goes on the selection's pairs (${marked.symbols})`);
-  expect(same(await editState(page), start), "painting moves nothing");
+  await page.waitForFunction(() => !document.querySelector(".busy"));
+  await frames(page);
+  const widened = await editState(page);
+  expect(!same(widened, start) && (await marks()).symbols.length === 4, "adding a symbol widens the helices to make room for it");
+  await press("Control+z");
+  expect(same(await editState(page), start) && (await marks()).symbols.length === 4, "one undo takes back the widening and keeps the symbol: painting moves nothing");
   await press("Control+z");
   expect((await marks()).symbols.length === 0 && (await marks()).highlights.length === 1, "undo takes back the symbol only");
   await clickNt(paired);

@@ -17,7 +17,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
   ]],
   ["Selection bar", [
     ["Color, Highlight", [], "Fill the selected nucleotides, or wrap them in a band of color."],
-    ["Pair symbol", [], "Give the selected pairs a Leontis–Westhof or other symbol; symbols show when zoomed in and are sized to fit between the two nucleotides. Widen helices for symbols makes room for them at full size."],
+    ["Pair symbol", [], "Give the selected pairs a Leontis–Westhof or other symbol; symbols show when zoomed in. Helices widen to make room; after moves by hand they are left alone, the symbol shrinks to fit, and Widen helices for symbols makes the room."],
     ["Flip, Reset", [], "Mirror a helix at a strand end, or put the selection back where the layout drew it."],
   ]],
   ["Look (Style tool)", [

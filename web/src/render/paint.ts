@@ -358,13 +358,13 @@ export function paint(
   c.stroke();
 
   if (symbols.length) {
-    // Rungs: a wide one ("large"), two parallel lines, or one line under the markers.
+    // Rungs: a wide one ("large") or two parallel lines; markers stand alone, with no line behind them.
     const split = 0.2 * R;
     for (const wide of [false, true]) {
       c.lineWidth = wide ? 2.4 * rungWidth : rungWidth;
       c.beginPath();
       for (const { i, j, symbol } of symbols) {
-        if ((symbol.key === "large") !== wide) continue;
+        if ((symbol.key === "large") !== wide || symbol.markers.length) continue;
         const length = Math.hypot(X(j) - X(i), Y(j) - Y(i)) || 1;
         const ox = (-(Y(j) - Y(i)) / length) * split, oy = ((X(j) - X(i)) / length) * split;
         for (const side of symbol.lines === 2 ? [-1, 1] : [0]) {

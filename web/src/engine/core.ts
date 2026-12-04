@@ -73,6 +73,8 @@ export interface LayoutResult {
   /** Pseudoknot pairs drawn as straight connectors, `[i, j]` each. */
   crossingPairs: [number, number][];
   routedLines: RoutedLine[];
+  /** The helix width it was laid out with (1 when not recorded). */
+  helixWidth?: number;
 }
 
 /** A drawing's coordinates, engine space (y up). */
@@ -484,6 +486,7 @@ export function createEngine(M: RnaLayoutModule): Engine {
         numOverlaps: meta[5],
         nodeR: meta[6] / 1000,
         aspect: meta[7] / 1000,
+        helixWidth: options.helixWidth ?? 1,
         ...readCrossings(meta),
       };
     },

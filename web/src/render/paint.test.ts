@@ -482,8 +482,8 @@ describe("annotations", () => {
     expect(far.fills.filter((f) => f.style === theme.canvas)).toEqual([]);
 
     const { rec, view } = record(d, 16);
-    // The plain rung, then the symbol rungs: the double line (2) and the marker pair's line (1) together.
-    expect(rungs(rec).map((p) => p.path.moves.length)).toEqual([1, 3]);
+    // The plain rung, then the double line; the marker pair has no line behind it.
+    expect(rungs(rec).map((p) => p.path.moves.length)).toEqual([1, 2]);
     const X = (i: number) => d.x[i] * view.scale + view.ox, Y = (i: number) => d.y[i] * view.scale + view.oy;
     const [a, b] = rungs(rec)[1].path.moves;
     expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeCloseTo(0.4 * 16, 6); // the two lines of GC, 0.2 R either side

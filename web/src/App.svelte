@@ -42,7 +42,7 @@
     ["Insert", "Click a nucleotide, type a piece such as GAAA or ((((....)))) in the bar, then Insert."],
     ["Delete", "Click a nucleotide, or box several, then press Delete."],
     ["Retype", "Type in the Sequence and Structure lines above; the drawing follows."],
-    ["Target, MFE", "Below: MFE shows the predicted fold of the sequence; Target puts the given structure back."],
+    ["Target, MFE", "Above: MFE shows the predicted fold of the sequence; Target puts the given structure back."],
     ["Several strands", "Type them in the Structure line with + between them."],
   ];
   const BASES = ["A", "C", "G", "U"];
@@ -172,7 +172,8 @@
     else if (edited && (map || edited.structure === structure)) {
       // The same molecule laid out again, or an edit of it: its colors, symbols and settings stay, and undo steps back.
       model = edited;
-      edited.pushUndo();
+      if (!joinsUndo) edited.pushUndo();
+      joinsUndo = false;
       if (map) edited.restructure(structure, reply.result, map);
       else edited.adopt(reply.result);
     } else {
@@ -214,12 +215,19 @@
     sequence = model.annotations.sequence?.trim() || undefined;
     strandEnds = model.annotations.strandEnds;
     result = model.layout;
+    if (!busy) helixWidth = result.helixWidth ?? helixWidth; // undo steps back to the width a layout was made with
     text = written({ structure, sequence, strandEnds });
   }
 
-  /** Edit the molecule and lay it out again; a refused edit says why and changes nothing. */
-  function reshape(change: (molecule: Molecule) => Reshaped) {
+  /** Whether the reshape being laid out belongs to the edit before it: the two are one undo step. */
+  let joinsUndo = false;
+  /**
+   * Edit the molecule and lay it out again; a refused edit says why and changes nothing.
+   * A `joined` edit adds no undo step of its own.
+   */
+  function reshape(change: (molecule: Molecule) => Reshaped, joined = false) {
     if (!model || !reader || busy) return;
+    joinsUndo = false;
     try {
       const next = change({ structure, sequence, strandEnds, pairMap: reader.pairMap(structure) });
       if (next.structure === structure) return;
@@ -227,6 +235,7 @@
       ({ structure, sequence, strandEnds } = next);
       text = written(next);
       relayout();
+      joinsUndo = joined;
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
     }
@@ -278,6 +287,8 @@
   let target = $state<string | null>(null);
   /** Whether nucleotides that pair differently in the target and in the predicted fold are marked. */
   let marksDifferences = $state(false);
+  /** Whether the next fold shown is an undo step of its own: the switch to MFE is, a fold that follows the sequence is not. */
+  let ownStep = false;
   /** Folding is offered below this many nucleotides (Joe, 2026-12-03). */
   const FOLD_LIMIT = 500;
   let folder: Worker | undefined;
@@ -309,14 +320,16 @@
     folded = reply;
     if (!showsMfe) return; // folded only to mark the differences
     if (!model) load(`${reply.sequence}\n${reply.structure}`, "");
-    else reshape((molecule) => retyped(molecule, { structure: reply.structure, sequence, strandEnds }));
+    // Folding again after a changed sequence is part of that change: one undo takes back both.
+    else reshape((molecule) => retyped(molecule, { structure: reply.structure, sequence, strandEnds }), !ownStep);
+    ownStep = false;
   }
 
   /** Show the predicted fold in place of the structure as given. */
   function showMfe() {
     if (!foldable || showsMfe) return;
     target = model ? structure : null;
-    showsMfe = true;
+    showsMfe = ownStep = true;
     if (folded?.sequence === foldable) showFold({ id: foldId, ...folded }); // already predicted; else the effect below folds
   }
 
@@ -981,14 +994,15 @@
 
   const NUDGES: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
-  function undo() {
-    edit((m) => m.undo());
+  /** Step through the history; a fitted view is fitted again when the step brings another layout. */
+  function step(back: boolean) {
+    const from = model?.layout;
+    edit((m) => (back ? m.undo() : m.redo()));
     sync();
+    const to = model?.layout;
+    if (fitted && from && to && (from.x.length !== to.x.length || from.x.some((x, i) => x !== to.x[i]) || from.y.some((y, i) => y !== to.y[i]))) fit();
   }
-  function redo() {
-    edit((m) => m.redo());
-    sync();
-  }
+  const undo = () => step(true), redo = () => step(false);
 
   const isControl = (target: unknown) => target instanceof HTMLInputElement && ["range", "checkbox"].includes(target.type);
   const editsText = (target: unknown) => target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !isControl(target));
@@ -1738,6 +1752,8 @@
               onchange={(event) => {
                 const key = event.currentTarget.value;
                 if (key) commit((m) => void m.setPairSymbolOnSelection(key));
+                // Make room for the symbol, unless that would undo moves made by hand.
+                if (model && model.x.every((x, i) => x === model!.layout.x[i]) && model.y.every((y, i) => y === model!.layout.y[i])) tick().then(() => symbolWidth > helixWidth && setOption(helixWidth, symbolWidth, (next) => (helixWidth = next)));
                 event.currentTarget.value = "";
               }}>
               <option value="">Pair symbol…</option>
@@ -1985,23 +2001,23 @@
     {:else if tool === "edit"}
     <section>
       <h2>Edit</h2>
-      <dl class="guide">
-        {#each EDITS as [what, how]}<dt>{what}</dt><dd>{how}</dd>{/each}
-      </dl>
       <div class="row">
-    <span class="seg" role="group" aria-label="Structure shown">
-      {#if !model || structure.length < FOLD_LIMIT}
+        <span class="seg" role="group" aria-label="Structure shown">
+          {#if !model || structure.length < FOLD_LIMIT}
         <button class:on={!showsMfe} aria-pressed={!showsMfe} onclick={showTarget} title="Show the structure as given">Target</button>
         <button class:on={showsMfe} aria-pressed={showsMfe} disabled={!foldable || folding} onclick={showMfe}
           title="Show the structure this sequence is predicted to fold into (ViennaRNA's minimum free energy fold), folded again whenever the sequence changes. One strand, under {FOLD_LIMIT} nt.">{folding ? "Folding…" : "MFE"}</button>
-      {/if}
-    </span>
+          {/if}
+        </span>
         <output class="fold" title="Free energy of the predicted fold">{folded && folded.sequence === sequence && folded.structure === structure ? `${folded.energy.toFixed(1)} kcal/mol` : ""}</output>
       </div>
       <label class="ctl" title="Mark every nucleotide that pairs differently in the target and in the predicted fold (ViennaRNA's minimum free energy fold). One strand, under {FOLD_LIMIT} nt."><input type="checkbox" bind:checked={marksDifferences} disabled={!foldable} />Mark where target and MFE differ</label>
       {#if marksDifferences && model && folded?.sequence === sequence}
         <p class="hint" class:warn={differing.length > 0}>{differing.length ? `${differing.length} of ${structure.length} nucleotides pair differently` : "The sequence folds into the target"}</p>
       {/if}
+      <dl class="guide">
+        {#each EDITS as [what, how]}<dt>{what}</dt><dd>{how}</dd>{/each}
+      </dl>
     </section>
     {:else}
     <section class="layout">

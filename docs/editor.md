@@ -83,7 +83,7 @@ To draw several strands together, type them in one structure with `+` between th
 
 ## Target and predicted fold
 
-**Target | MFE**, in the Edit panel, switches the drawing between the structure as given and
+**Target | MFE**, at the top of the Edit panel, switches the drawing between the structure as given and
 the structure the sequence is predicted to fold into, with its free energy in kcal/mol. The prediction
 is ViennaRNA's minimum free energy fold, run in the browser. While MFE is shown the structure is folded
 again whenever the sequence changes, so changing a letter shows what it does to the fold. It works on
@@ -102,8 +102,9 @@ there becomes a pseudoknot and is written with `[ ]` (then `{ }`, `< >`) in the 
 
 Selected pairs can carry a Leontis–Westhof or other symbol. *Helix width*, under Layout (shown with the Move or Rotate tool), moves the
 two strands of every helix further apart to make room for them. A symbol is never drawn over the
-nucleotides: it shrinks to fit between them, and *Widen helices for symbols* sets the smallest width
-at which every symbol is full size. Widening lays the structure out again.
+nucleotides: adding one widens the helices just enough to draw it full size between them. If you have moved
+pieces by hand the helices are left alone and the symbol shrinks to fit; *Widen helices for symbols*
+then lays the structure out again at the width the symbols need.
 
 Numbers sit on the outside of the structure, away from a nucleotide's partner or from the inside of
 its loop, and move round only when something is in the way.

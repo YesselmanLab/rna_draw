@@ -98,7 +98,7 @@ export interface Chain {
 }
 
 /**
- * The outside of the drawing at nucleotide `i`, as a unit vector: away from its partner when it is paired,
+ * The outside of the drawing at nucleotide `i`, as a unit vector: away from its partner when it is paired across the strand,
  * away from the inside of the bend its strand makes when it is not, and where the strand runs straight,
  * the side of it that faces away from the middle of the drawing `(cx, cy)`.
  */
@@ -111,7 +111,9 @@ function outside({ x, y, nodeR, pairMap, strandEnds = [] }: Chain, i: number, cx
   const side: [number, number] | null = along && (-along[1] * away[0] + along[0] * away[1] >= 0 ? [-along[1], along[0]] : [along[1], -along[0]]);
   // A bend of under a thousandth of a radius is a straight run.
   const bend = Math.hypot(x[i] - (x[before] + x[after]) / 2, y[i] - (y[before] + y[after]) / 2) > 1e-3 * nodeR ? unit(x[i] - (x[before] + x[after]) / 2, y[i] - (y[before] + y[after]) / 2) : null;
-  return (partner >= 0 ? unit(x[i] - x[partner], y[i] - y[partner]) : before !== i && after !== i ? bend : null) ?? side ?? away;
+  // A partner along the strand itself (an arc plot's line) has no side to be away from.
+  const across = partner >= 0 && along ? Math.abs(along[0] * (y[partner] - y[i]) - along[1] * (x[partner] - x[i])) > 1e-3 * nodeR : partner >= 0;
+  return (across ? unit(x[i] - x[partner], y[i] - y[partner]) : before !== i && after !== i ? bend : null) ?? side ?? away;
 }
 
 /**
