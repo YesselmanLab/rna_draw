@@ -26,7 +26,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Layout (Move or Rotate tool)", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
   ]],
   ["View", [
-    ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom."],
+    ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom. The view stops at the structure's edge, so the drawing is never scrolled out of sight."],
     ["Fit", ["F"], "Fit the drawing to the window; double-click empty canvas does the same."],
     ["Zoom to selection", ["Z"], "Esc clears the selection."],
   ]],

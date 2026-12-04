@@ -1024,6 +1024,27 @@ async function interactions(page) {
   const panned = await state(page);
   expect(Math.abs(panned.view.ox - zoomedState.view.ox - 80) < 0.5 && Math.abs(panned.view.oy - zoomedState.view.oy + 45) < 0.5, "drag pans by the drag distance");
 
+  // No pan or zoom scrolls past the structure: it stays under the middle of the stage.
+  const onStage = () => page.evaluate(() => {
+    const { view, width, height, drawing } = window.rnaDraw, reach = drawing.nodeR * view.scale + 1;
+    const under = (values, offset, size) => Math.min(...values) * view.scale + offset - reach <= size / 2 && Math.max(...values) * view.scale + offset + reach >= size / 2;
+    return under(drawing.x, view.ox, width) && under(drawing.y, view.oy, height);
+  });
+  for (const [dx, dy] of [[9000, 9000], [-9000, -9000], [9000, -9000]]) {
+    await page.mouse.wheel(dx, dy);
+    await frames(page);
+    expect(await onStage(), `a scroll of ${dx}, ${dy} stops at the structure's edge`);
+  }
+  await page.mouse.move(ex, ey);
+  await page.mouse.down();
+  await page.mouse.move(ex - 3000, ey + 3000, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, 2000);
+  await page.keyboard.up("Control");
+  await frames(page);
+  expect(await onStage(), "a long drag and a zoom out keep the structure on the stage");
+
   // F, the Fit button and a double-click all refit.
   for (const refit of [() => page.keyboard.press("f"), () => click(page, "Fit"), () => page.mouse.dblclick(box.x + 90, box.y + 40)]) {
     await page.mouse.move(box.x + 300, box.y + 300);

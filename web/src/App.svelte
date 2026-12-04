@@ -18,7 +18,7 @@
   import { PAIR_SYMBOLS } from "./model/pairs";
   import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
   import { COLOR_MODES, colorize, legible, withFills, type ColorMode } from "./render/color";
-  import { STYLES, fitView, hitTest, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
+  import { STYLES, fitView, hitTest, inkExtent, paint, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
 
   const ZOOM_MIN = 0.05;
   const ZOOM_MAX = 50;
@@ -775,14 +775,14 @@
     const room = 12 * drawing.nodeR;
     const scale = Math.min(width / (maxX - minX + room), height / (maxY - minY + room), ZOOM_MAX);
     fitted = false;
-    view = { scale, ox: width / 2 - ((minX + maxX) / 2) * scale, oy: height / 2 - ((minY + maxY) / 2) * scale };
+    view = held({ scale, ox: width / 2 - ((minX + maxX) / 2) * scale, oy: height / 2 - ((minY + maxY) / 2) * scale });
   }
 
   function zoomAt(factor: number, sx = width / 2, sy = height / 2) {
     const scale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.scale * factor));
     const k = scale / view.scale;
     fitted = false;
-    view = { scale, ox: sx - (sx - view.ox) * k, oy: sy - (sy - view.oy) * k };
+    view = held({ scale, ox: sx - (sx - view.ox) * k, oy: sy - (sy - view.oy) * k });
   }
 
   function onWheel(event: WheelEvent) {
@@ -795,7 +795,7 @@
       zoomAt(Math.exp(-event.deltaY * speed), event.clientX - rect.left, event.clientY - rect.top);
     } else {
       fitted = false;
-      view = { ...view, ox: view.ox - event.deltaX, oy: view.oy - event.deltaY };
+      view = held({ ...view, ox: view.ox - event.deltaX, oy: view.oy - event.deltaY });
     }
   }
 
@@ -869,7 +869,7 @@
       fingers.set(event.pointerId, [sx, sy]);
       const [x, y, span] = pinch();
       if (fromSpan > 0) zoomAt(span / fromSpan, fromX, fromY);
-      view = { ...view, ox: view.ox + x - fromX, oy: view.oy + y - fromY };
+      view = held({ ...view, ox: view.ox + x - fromX, oy: view.oy + y - fromY });
       return;
     }
     if (!press) {
@@ -889,7 +889,7 @@
     }
     if (press.grab === "pan") {
       fitted = false;
-      view = { ...view, ox: view.ox + event.clientX - pan!.x, oy: view.oy + event.clientY - pan!.y };
+      view = held({ ...view, ox: view.ox + event.clientX - pan!.x, oy: view.oy + event.clientY - pan!.y });
       pan = { x: event.clientX, y: event.clientY };
     } else if (press.grab === "box") {
       box = { x0: press.x, y0: press.y, x1: sx, y1: sy };
@@ -1031,6 +1031,22 @@
       highlights: model.annotations.highlights, pairs: model.drawnPairs(), numberStart: model.annotations.view.number_start, numberEvery,
     });
   });
+  /** The box around everything drawn, measured again whenever the drawing is rebuilt. */
+  const inked = $derived(drawing && inkExtent(drawing));
+  /** `next` moved the least that keeps the structure under the middle of the stage, so no pan or zoom scrolls past its edge. */
+  function held(next: View): View {
+    if (!inked || width <= 0 || height <= 0) return next;
+    const along = (offset: number, min: number, max: number, size: number) => Math.min(size / 2 - min * next.scale, Math.max(size / 2 - max * next.scale, offset));
+    const [ox, oy] = [along(next.ox, inked.minX, inked.maxX, width), along(next.oy, inked.minY, inked.maxY, height)];
+    return ox === next.ox && oy === next.oy ? next : { ...next, ox, oy };
+  }
+  // A rebuilt structure has a new edge: the view is held to it again.
+  $effect(() => {
+    void [inked, width, height];
+    const kept = untrack(() => (fitted ? view : held(view)));
+    if (kept !== untrack(() => view)) view = kept;
+  });
+
   /** The selection as breadcrumb steps, narrowest first. */
   const scopes = $derived.by(() => (void revision, model?.scopePath() ?? []));
   const selectionText = $derived.by(() => {
