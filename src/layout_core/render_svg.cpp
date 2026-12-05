@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <functional>
 #include <limits>
+#include <map>
 #include <queue>
 #include <set>
 #include <stdexcept>
@@ -493,6 +494,10 @@ using Polyline = std::vector<Vec2>;
 /// How far beside its residues the line along a pseudoknot run sits, in radii.
 constexpr double run_line_radii = 1.5;
 
+/// How far from the nucleotides a dashed pseudoknot line keeps, in radii: a radius outside a run
+/// line where there is room, else beside it, else just off the nucleotides.
+constexpr std::array<double, 3> link_radii{run_line_radii + 1, run_line_radii, 1.0};
+
 /// One pseudoknot pair as drawn before bundling: its residues and the path between them.
 struct CrossingLink {
   std::size_t five;
@@ -695,9 +700,17 @@ void attach(Polyline& path, std::size_t end, std::size_t next, const Vec2& targe
   }
 }
 
-/// How many squares away two points can be and still be joined or touch: a line no longer than
-/// that is checked against these squares only.
-constexpr int reach = 2;
+/// How many squares away two points can be and still be joined or too close (the widest of
+/// `link_radii` and half a square, rounded up): a line no longer than that is checked against
+/// these squares only.
+constexpr int reach = 3;
+
+/// The places a line may turn at, and which of them each square holds. The first two are left
+/// for the ends of the line.
+struct Turns {
+  std::vector<Vec2> stops;
+  std::vector<std::vector<std::size_t>> at;
+};
 
 /// A drawing cut into squares one radius wide, with the nucleotides in each: what lies near a
 /// point is found without a search.
@@ -708,6 +721,8 @@ struct Squares {
   int columns = 0;
   int rows = 0;
   std::vector<std::vector<std::size_t>> held;
+  /// The turns by how far a line keeps from the nucleotides: found once for each distance.
+  mutable std::map<double, Turns> turns;
 
   explicit Squares(const Scene& drawn) : scene(&drawn) {
     const auto [min_x, max_x] = std::minmax_element(drawn.x.begin(), drawn.x.end());
@@ -746,11 +761,11 @@ struct Squares {
     return near;
   }
 
-  /// Whether @p at is outside every nucleotide.
-  [[nodiscard]] bool free(const Vec2& at) const {
+  /// Whether @p at is @p radius from the center of every nucleotide.
+  [[nodiscard]] bool free(const Vec2& at, double radius) const {
     for (const std::size_t square : around(square_of(at))) {
       for (const std::size_t i : held[square]) {
-        if (std::hypot(scene->x[i] - at.x, scene->y[i] - at.y) < radius_px) {
+        if (std::hypot(scene->x[i] - at.x, scene->y[i] - at.y) < radius) {
           return false;
         }
       }
@@ -758,9 +773,10 @@ struct Squares {
     return true;
   }
 
-  /// Whether the piece @p a - @p b stays out of every nucleotide: no deeper into one than its own
-  /// ends already are.
-  [[nodiscard]] bool clear(const Vec2& a, const Vec2& b) const {
+  /// Whether the piece @p a - @p b keeps @p radius from the center of every nucleotide. One
+  /// nearer than that to an end of the piece is only stayed out of, no deeper than that end
+  /// already is: a line has to leave where it starts.
+  [[nodiscard]] bool clear(const Vec2& a, const Vec2& b, double radius) const {
     const double dx = b.x - a.x;
     const double dy = b.y - a.y;
     const double length2 = dx * dx + dy * dy > 0.0 ? dx * dx + dy * dy : 1.0;
@@ -772,8 +788,9 @@ struct Squares {
           const double cx = scene->x[i];
           const double cy = scene->y[i];
           const double t = std::clamp(((cx - a.x) * dx + (cy - a.y) * dy) / length2, 0.0, 1.0);
-          const double allowed =
-              std::min({radius_px, std::hypot(cx - a.x, cy - a.y), std::hypot(cx - b.x, cy - b.y)});
+          const double from_end =
+              std::min(std::hypot(cx - a.x, cy - a.y), std::hypot(cx - b.x, cy - b.y));
+          const double allowed = from_end < radius ? std::min(radius_px, from_end) : radius;
           if (std::hypot(a.x + t * dx - cx, a.y + t * dy - cy) < allowed * (1 - 1e-9)) {
             return false;
           }
@@ -819,28 +836,26 @@ struct Squares {
   }
 };
 
-/**
- * A short way from @p a to @p b that stays out of the nucleotides. It steps
- * between the free square centers and, only when there is no way around,
- * across a backbone bond or a pair; the steps are then pulled into as few
- * straight pieces as stay clear. Empty when there is none.
- */
-Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
+/// The places a line keeping @p radius from the nucleotides may turn at.
+Turns& turns_of(const Squares& squares, double radius) {
+  const auto found = squares.turns.find(radius);
+  if (found != squares.turns.end()) {
+    return found->second;
+  }
   const Scene& scene = *squares.scene;
-  Polyline stops{a, b};
-  std::vector<std::vector<std::size_t>> at(squares.held.size());
+  Turns& turns = squares.turns[radius];
+  turns.stops.assign(2, Vec2{});
+  turns.at.resize(squares.held.size());
   const auto add = [&](const Vec2& stop) {
-    at[squares.square_of(stop)].push_back(stops.size());
-    stops.push_back(stop);
-  };
-  at[squares.square_of(b)].push_back(1);
-  const auto columns = static_cast<std::size_t>(squares.columns);
-  for (std::size_t square = 0; square < at.size(); ++square) {
-    const Vec2 center{squares.left + (static_cast<double>(square % columns) + 0.5) * radius_px,
-                      squares.top + (static_cast<double>(square / columns) + 0.5) * radius_px};
-    if (squares.free(center)) {
-      add(center);
+    if (squares.free(stop, radius)) {
+      turns.at[squares.square_of(stop)].push_back(turns.stops.size());
+      turns.stops.push_back(stop);
     }
+  };
+  const auto columns = static_cast<std::size_t>(squares.columns);
+  for (std::size_t square = 0; square < turns.at.size(); ++square) {
+    add({squares.left + (static_cast<double>(square % columns) + 0.5) * radius_px,
+         squares.top + (static_cast<double>(square / columns) + 0.5) * radius_px});
   }
   for (std::size_t i = 0; i + 1 < scene.size(); ++i) {
     const Vec2 tangent = unit({scene.x[i], scene.y[i]}, {scene.x[i + 1], scene.y[i + 1]});
@@ -848,12 +863,34 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
     // Where two nucleotides touch, the only way between them is straight across the middle of
     // their bond.
     for (const double side : {-radius_px, radius_px}) {
-      const Vec2 beside{middle.x - tangent.y * side, middle.y + tangent.x * side};
-      if (squares.free(beside)) {
-        add(beside);
-      }
+      add({middle.x - tangent.y * side, middle.y + tangent.x * side});
     }
   }
+  return turns;
+}
+
+/// How many backbone bonds and pairs @p line crosses.
+int crossings(const Squares& squares, const Polyline& line) {
+  int count = 0;
+  for (std::size_t k = 1; k < line.size(); ++k) {
+    count += squares.crossed(line[k - 1], line[k]);
+  }
+  return count;
+}
+
+/**
+ * A short way from @p a to @p b that keeps @p radius from the nucleotides. It
+ * steps between the free square centers and, only when there is no way around,
+ * across a backbone bond or a pair; the steps are then pulled into as few
+ * straight pieces as keep that far. Empty when there is none.
+ */
+Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b, double radius) {
+  Turns& turns = turns_of(squares, radius);
+  std::vector<Vec2>& stops = turns.stops;
+  stops[0] = a;
+  stops[1] = b;
+  std::vector<std::size_t>& ending = turns.at[squares.square_of(b)];
+  ending.push_back(1);
   const auto span = [&](std::size_t k, std::size_t m) {
     return std::hypot(stops[k].x - stops[m].x, stops[k].y - stops[m].y);
   };
@@ -878,9 +915,9 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
       continue;  // Reached more cheaply since.
     }
     for (const std::size_t square : squares.around(squares.square_of(stops[stop]))) {
-      for (const std::size_t next : at[square]) {
+      for (const std::size_t next : turns.at[square]) {
         const double through = cost[stop] + span(stop, next);
-        if (through >= cost[next] || !squares.clear(stops[stop], stops[next])) {
+        if (through >= cost[next] || !squares.clear(stops[stop], stops[next], radius)) {
           continue;
         }
         const double tolled = through + toll * squares.crossed(stops[stop], stops[next]);
@@ -893,6 +930,7 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
       }
     }
   }
+  ending.pop_back();
   if (cost[1] == unreached) {
     return {};
   }
@@ -903,7 +941,7 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
   Polyline way{a};
   for (std::size_t k = 0; k < steps.size();) {
     std::size_t m = k;
-    while (m + 1 < steps.size() && squares.clear(way.back(), steps[m + 1]) &&
+    while (m + 1 < steps.size() && squares.clear(way.back(), steps[m + 1], radius) &&
            squares.crossed(way.back(), steps[m + 1]) == 0) {
       ++m;
     }
@@ -913,20 +951,59 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
   return way;
 }
 
-/// @p path with each piece that passes through a nucleotide taken around it; a piece with no way
-/// around stays straight.
-Polyline around_nucleotides(const Squares& squares, const Polyline& path) {
-  Polyline out{path.front()};
-  for (std::size_t k = 1; k < path.size(); ++k) {
-    const Polyline way =
-        squares.clear(path[k - 1], path[k]) ? Polyline{} : detour(squares, path[k - 1], path[k]);
-    if (way.empty()) {
-      out.push_back(path[k]);
-    } else {
-      out.insert(out.end(), way.begin() + 1, way.end());
+/// Whether every piece of @p line keeps @p radius from the nucleotides.
+bool keeps(const Squares& squares, const Polyline& line, double radius) {
+  for (std::size_t k = 1; k < line.size(); ++k) {
+    if (!squares.clear(line[k - 1], line[k], radius)) {
+      return false;
     }
   }
-  return out;
+  return true;
+}
+
+/**
+ * @p path if it keeps its distance from the nucleotides and crosses no bond or
+ * pair, else the way between its ends that does, giving the nucleotides as much
+ * room as there is. With no way around, the one crossing the fewest.
+ */
+Polyline spaced(const Squares& squares, const Polyline& path) {
+  Polyline best = path;
+  int fewest = std::numeric_limits<int>::max();
+  for (const double radii : link_radii) {
+    const double radius = radii * radius_px;
+    const Polyline kept = keeps(squares, path, radius) ? path : Polyline{};
+    for (const Polyline& line : {kept, detour(squares, path.front(), path.back(), radius)}) {
+      if (!line.empty() && crossings(squares, line) < fewest) {
+        best = line;
+        fewest = crossings(squares, line);
+      }
+      if (fewest == 0) {
+        return best;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * The line beside the run @p first..@p last: outside its loop, so the line
+ * joining it need not cross the loop (a run on the exterior takes the side
+ * @p toward). Where that line would pass through other nucleotides and the one
+ * on the other side would not, it takes the other side.
+ */
+Polyline beside_run(const Squares& squares, std::size_t first, std::size_t last, std::size_t anchor,
+                    const Vec2& toward) {
+  const Scene& scene = *squares.scene;
+  Vec2 out = out_of_loop(scene, anchor);
+  if (out.x == 0.0 && out.y == 0.0) {
+    out = toward;
+  }
+  Polyline outside = run_line(scene, first, last, anchor, out);
+  if (keeps(squares, outside, radius_px)) {
+    return outside;
+  }
+  Polyline inside = run_line(scene, first, last, anchor, {-out.x, -out.y});
+  return keeps(squares, inside, radius_px) ? inside : outside;
 }
 
 /// What is drawn for the pseudoknot pairs: solid lines beside runs, dashed lines between.
@@ -958,16 +1035,10 @@ CrossingMarks crossing_marks(const Scene& scene) {
     if (end - start > 1) {
       const Vec2 leaves = unit(path.front(), path[1]);
       const Vec2 arrives = unit(path.back(), path[path.size() - 2]);
-      // A run in a closed loop is marked on the outside of the loop, so its line need not cross
-      // the loop.
-      const auto side = [&](std::size_t residue, const Vec2& toward) {
-        const Vec2 out = out_of_loop(scene, residue);
-        return out.x != 0.0 || out.y != 0.0 ? out : toward;
-      };
-      marks.runs.push_back(run_line(scene, links[start].five, links[end - 1].five, middle.five,
-                                    side(middle.five, leaves)));
-      marks.runs.push_back(run_line(scene, links[end - 1].three, links[start].three, middle.three,
-                                    side(middle.three, arrives)));
+      marks.runs.push_back(
+          beside_run(squares, links[start].five, links[end - 1].five, middle.five, leaves));
+      marks.runs.push_back(
+          beside_run(squares, links[end - 1].three, links[start].three, middle.three, arrives));
       // The joining line runs from the middle of one run line to the middle of the other.
       const Vec2 from = midpoint(marks.runs[marks.runs.size() - 2]);
       const Vec2 to = midpoint(marks.runs.back());
@@ -975,20 +1046,7 @@ CrossingMarks crossing_marks(const Scene& scene) {
              outward(scene, links[end - 1].three, links[start].three, to));
       attach(path, 0, 1, from, outward(scene, links[start].five, links[end - 1].five, from));
     }
-    if (path.size() == 2 && end - start == 1 && !squares.clear(path[0], path[1])) {
-      // A lone pair that cannot go straight leaves each loop outwards first.
-      Polyline stepped{path[0]};
-      for (const std::size_t residue : {middle.five, middle.three}) {
-        const Vec2 out = out_of_loop(scene, residue);
-        if (out.x != 0.0 || out.y != 0.0) {
-          stepped.push_back({scene.x[residue] + out.x * radius_px * run_line_radii,
-                             scene.y[residue] + out.y * radius_px * run_line_radii});
-        }
-      }
-      stepped.push_back(path[1]);
-      path = std::move(stepped);
-    }
-    marks.links.push_back(around_nucleotides(squares, path));
+    marks.links.push_back(spaced(squares, path));
     start = end;
   }
   return marks;

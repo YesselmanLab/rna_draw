@@ -463,6 +463,15 @@ describe("pseudoknot lines", () => {
     for (const [px, py] of run) expect(far(px, py)).toBeGreaterThan(far(x[6], y[6]));
   });
 
+  it("keep a radius outside the run lines, where there is room", () => {
+    const { result } = drawnLayout(engine, "((((..[[[[[......))))....((((..]]]]]......))))..");
+    const { x, y, nodeR } = result;
+    const [link] = crossingMarks(result, result.crossingPairs, result.routedLines).links;
+    expect(link.length).toBeGreaterThan(2);
+    for (const [px, py] of link.slice(1, -1)) {
+      for (let i = 0; i < x.length; i++) expect(Math.hypot(px - x[i], py - y[i])).toBeGreaterThan(2.5 * nodeR * 0.999);
+    }
+  });
 
   it("go between the nucleotides, never through one", () => {
     // Pairs the engine could not route: out of a hairpin loop, along a helix, across a kissing pair.
