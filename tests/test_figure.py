@@ -135,3 +135,23 @@ def test_docking_draws_a_pseudoknot_as_a_helix():
     assert not docked.flagged
     assert docked.num_overlaps == 0
     assert "stroke-dasharray" not in docked.svg  # rungs, no joining line
+
+
+def test_a_file_of_several_strands_reads_as_figure_takes_it(tmp_path):
+    from rna_draw.io_formats import parse_structure_file
+
+    duplex = tmp_path / "duplex.dbn"
+    duplex.write_text(">duplex\nGGGG&CCCC\n((((&))))\n")
+    structure, sequence, name = parse_structure_file(str(duplex))
+    assert (structure, sequence, name) == ("((((+))))", "GGGG+CCCC", "duplex")
+    assert not rd.figure(structure, sequence).flagged
+    unmatched = tmp_path / "unmatched.dbn"
+    unmatched.write_text("GGGAAACC\n(((...))\n")
+    with pytest.raises(ValueError, match="Unmatched"):
+        parse_structure_file(str(unmatched))
+
+
+@pytest.mark.parametrize("length", [1, 2, 3, 4, 5, 40])
+def test_a_circle_plot_is_not_flagged(length):
+    drawn = rd.figure("." * length, diagram="circle_plot")
+    assert not drawn.flagged and drawn.num_overlaps == 0

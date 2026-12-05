@@ -69,11 +69,11 @@ void test_diagram_results() {
   expect_true(arc.coords.y[5] == 0.0 && arc.coords.x[5] == 100.0,
               "arc plot result: orientation is ignored");
 
-  // Three residues on a 9.5-radius circle: 0 and 2 touch, so the report is
-  // dirty and the result must say so.
+  // Three residues: the ring is widened until none sits on the backbone of the other two.
   options.diagram = Diagram::CirclePlot;
   const LayoutResult tiny = layout_guaranteed("...", options);
-  expect_true(tiny.num_overlaps > 0 && tiny.flagged, "circle plot result: dirty tiny ring flagged");
+  expect_true(tiny.num_overlaps == 0 && !tiny.flagged,
+              "circle plot result: a ring of three is clean");
 }
 
 }  // namespace

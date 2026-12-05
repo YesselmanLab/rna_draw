@@ -3,7 +3,8 @@
 ## Install
 
 On Linux, which includes Google Colab, a prebuilt wheel installs in seconds with no compiler. Wheels
-are built for Python 3.10 to 3.13 on every change to `main`.
+are built for Python 3.10 to 3.13 on every change to `main`. Python 3.9 is supported too and
+builds from source, which needs a C++ compiler.
 
 ```shell
 python -m pip install rna_draw --find-links https://github.com/YesselmanLab/rna_draw/releases/expanded_assets/wheels

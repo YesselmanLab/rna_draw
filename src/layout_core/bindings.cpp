@@ -1237,16 +1237,23 @@ PYBIND11_MODULE(_layout_core, m) {
       [](const std::string& text, const std::string& filename) {
         const rna_layout::io::StructureInput input =
             rna_layout::io::parse_structure_file(text, filename);
-        if (!input.strand_ends.empty()) {
-          throw std::invalid_argument(
-              "The structure has several strands, which only rna_draw.figure draws");
+        (void)rna_layout::io::strict_pair_map(input.structure);  // a bracket with no partner
+        // Strands come back the way `figure` takes them: a '+' after each strand's last nucleotide.
+        std::string structure = input.structure;
+        std::string sequence = input.sequence;
+        for (auto end = input.strand_ends.rbegin(); end != input.strand_ends.rend(); ++end) {
+          structure.insert(static_cast<std::size_t>(*end) + 1, "+");
+          if (!sequence.empty()) {
+            sequence.insert(static_cast<std::size_t>(*end) + 1, "+");
+          }
         }
-        return std::make_tuple(input.structure, input.sequence, input.name);
+        return std::make_tuple(structure, sequence, input.name);
       },
       py::arg("text"), py::arg("filename"),
       "Read dot-bracket / FASTA, .ct or .bpseq text, picked by the filename's "
-      "extension: (structure, sequence, name), the last two empty when absent. "
-      "Raises ValueError when the text is none of these.");
+      "extension: (structure, sequence, name), the last two empty when absent; "
+      "strands are separated by '+'. Raises ValueError when the text is none of "
+      "these or a bracket has no partner.");
 
   using rna_layout::io::ColumnSpec;
   using rna_layout::io::ReactivityData;

@@ -88,6 +88,9 @@ change a user would notice.
   sequence was edited and the structure given no longer fits, the editor says so.
 - Values read from a data file keep the file's name after a change of scene and in a saved file. A
   row whose values cannot be read still shows its structure in the grid.
+- Drawing the same molecule again keeps its values, whether they were typed or read from a file.
+- An arrow key held down to move a selection is one undo step. A drawing with edits still being
+  laid out is not left for another scene until the layout is done.
 
 ### Python
 
@@ -104,9 +107,12 @@ change a user would notice.
   another ending (`.txt`) reports what is wrong with the table.
 - A data table whose header names fewer columns than its rows have (R's `write.table`) is refused
   with the two counts, not read one column off.
-- Circle plots are no longer flagged: neighbours sit one step apart. (Three nucleotides still are.)
+- Circle plots are no longer flagged: neighbours sit one step apart, and a ring of three is widened
+  to clear its own backbone.
 - `figure(helix_width=...)` must be a positive number, and `background` cannot add markup to the SVG.
 - `flagged` is documented as it behaves: overlaps, a pseudoknot drawn as a line, or a fallback layout.
+- `parse_structure_file` reads a file of several strands (separated by `+`, as `figure` takes them)
+  and refuses a bracket with no partner.
 
 ## 0.1.0
 

@@ -24,9 +24,11 @@ def parse_structure_file(path: str) -> tuple[str, str | None, str | None]:
     Returns:
         The dot-bracket structure (pseudoknots in ``[]{}<>``), the sequence
         and a name; the last two are ``None`` when the file has neither.
+        Several strands are separated by ``+``, as `figure` takes them.
 
     Raises:
-        ValueError: When no structure can be read from the file.
+        ValueError: When no structure can be read from the file, or a bracket
+            has no partner.
     """
     with open(path, encoding="utf-8") as handle:
         text = handle.read()

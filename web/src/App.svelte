@@ -197,6 +197,8 @@
       model = edited = new EditorModel(engine, structure, reply.result);
       if (view) model.annotations.view = { ...view };
       adoptValues();
+      if (nextData?.values.length === structure.length) model.reactivity ??= nextData;
+      nextData = null;
     }
     result = reply.result;
     edit((m) => {
@@ -422,7 +424,10 @@
     }
     name = input.name ?? (label || (input.structure === structure ? name : ""));
     // Measurements belong to the molecule they were made on: another one starts without them.
-    if (values !== undefined || input.structure.length !== structure.length || input.sequence !== sequence) [valuesText, valuesError, dataFile] = [values ?? "", "", {}];
+    const another = values !== undefined || input.structure.length !== structure.length || input.sequence !== sequence;
+    if (another) [valuesText, valuesError, dataFile] = [values ?? "", "", {}];
+    // The same molecule drawn again keeps its values, read from a file or typed alike.
+    nextData = another ? null : (edited?.reactivity ?? null);
     ({ sequence, structure, strandEnds } = input);
     edited = null; // Draw starts a fresh drawing
     showsMfe = false;
@@ -716,6 +721,8 @@
   const wear = (look: Look) => void ({ colorMode, style, numberEvery, exterior, orientation, dockPseudoknots, helixWidth } = look);
   /** What a table row not yet edited is drawn with: the look and layers the table opened with, or the ones last given to every scene. */
   let rowLook = $state.raw<{ look: Look; view: typeof DEFAULT_VIEW } | null>(null);
+  /** The values the next molecule drawn takes over: those of the same molecule, drawn again. */
+  let nextData: EditorModel["reactivity"] = null;
   /** The layers the next molecule drawn takes, when not the ones on screen. */
   let nextView: typeof DEFAULT_VIEW | null = null;
 
@@ -797,7 +804,8 @@
   const drawFresh = (run: () => unknown) => (changeScene(sceneAt, { entry: undefined, kept: null }), run());
 
   function showScene(at: number) {
-    if (busy && !scenes[sceneAt].entry) return;
+    // A table row not touched can be left while it is laid out; a drawing with edits waits, or they would be lost.
+    if (busy && (!scenes[sceneAt].entry || scenes[sceneAt].kept || carry || edited?.canUndo)) return;
     keepScene();
     sceneAt = at;
     openScene();
@@ -1263,7 +1271,8 @@
     else if (event.key in NUDGES && model?.selected.size && (tool === "move" || tool === "rotate")) {
       const [dx, dy] = NUDGES[event.key];
       const step = model.nudgeStep * (event.shiftKey ? 5 : 1);
-      commit((m) => m.nudgeSelection(dx * step, dy * step));
+      // A key held down is one move: undo takes it back whole.
+      (event.repeat ? edit : commit)((m) => m.nudgeSelection(dx * step, dy * step));
     } else if (tool === "edit" && model?.selected.size && BASES.includes(event.key.toUpperCase())) setBase(event.key.toUpperCase());
     else if (tool === "edit" && model?.selected.size && (event.key === "Delete" || event.key === "Backspace")) deleteSelection();
     else if (event.key === "Escape") edit((m) => m.deselect());
