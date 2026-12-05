@@ -7,6 +7,19 @@ change a user would notice.
 
 ### Editor
 
+- The side panel starts with **Drawing style**, each choice with a small picture of the same three
+  nucleotides; the detailed controls are under **Customize appearance**, each row saying its
+  setting in words ("Numbers every 10 nt").
+- Top bar: the name, **Open** and **Save** sit together, **+ Scene** is beside the scene
+  navigation, and **Help** is beside the theme switch.
+- The tools show their names, in neutral icons; the one in hand takes the accent color. A tool's
+  how-to line leaves once the tool has been used.
+- The canvas is plain; **Dot grid behind the drawing** under Customize appearance brings the dots back.
+- Zoom reads **− 167% + Fit**: Fit is its own button.
+- The grid puts two scenes side by side on a wide window, each with its name above it (in the
+  grid export too).
+- Sequence and Structure line up letter over bracket, with their labels in one column.
+
 - Data read from a file stays with its scene: stepping to another scene and back, saving and
   opening again all keep the values, the missing positions and the range.
 - Undo and redo still work after a visit to another scene.

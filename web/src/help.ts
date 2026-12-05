@@ -5,7 +5,7 @@ type Entry = readonly [name: string, keys: readonly string[], text: string];
 
 export const REFERENCE: readonly (readonly [group: string, entries: readonly Entry[]])[] = [
   ["Tools", [
-    ["Style", ["V"], "Click a nucleotide; click again for its helix or loop, then everything. Shift-click adds one. It never moves anything. The side panel holds Color, Data and Layers."],
+    ["Style", ["V"], "Click a nucleotide; click again for its helix or loop, then everything. Shift-click adds one. It never moves anything. The side panel holds Drawing style, Color, Data and Customize appearance."],
     ["Move", ["M"], "Drag a helix to move it with everything beyond it; near another piece it settles one step away. Drag a loop nucleotide to move it. Arrow keys nudge the selection. The side panel holds Layout."],
     ["Rotate", ["R"], "Drag a helix to turn it about its junction."],
     ["Edit", ["E"], "Drag from one nucleotide to another to pair them. Click one, then change its letter, unpair, insert after it or delete it. Add pair stacks a new pair on the selected one; Insert takes a typed piece such as GAAA or ((((....)))). Colors and marks follow their nucleotides."],
@@ -24,12 +24,12 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Color", [], "By base, pairing, element, position, strand or your own data; Plain leaves only the colors you gave."],
     ["Shape", [], "Disks, rings, letters alone, or a trace of the backbone for large molecules."],
     ["Data", [], "Open a file with a value per nucleotide (SHAPE, DMS) or paste the values. Missing values stay grey."],
-    ["Layers", [], "Size and show the circles, letters, backbone, pair marks and numbers."],
+    ["Customize appearance", [], "Size and show the circles, letters, backbone, pair marks and numbers."],
     ["Layout (Move or Rotate tool)", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
   ]],
   ["View", [
     ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom. The view stops at the structure's edge, so the drawing is never scrolled out of sight."],
-    ["Zoom", ["+", "−"], "Zoom in and out about the middle of the window. Type a number in Go to and press Enter to select that nucleotide and center on it."],
+    ["Zoom", ["+", "−"], "Zoom in and out about the middle of the window. Fit shows the whole drawing again. Type a number in Go to and press Enter to select that nucleotide and center on it."],
     ["Fit", ["F"], "Fit the drawing to the window; double-click empty canvas does the same."],
     ["Zoom to selection", ["Z"], "Esc clears the selection."],
     ["Theme, Help", ["D", "?"], "D switches between the dark and light theme; ? opens this list."],
@@ -63,7 +63,7 @@ export const TOUR = [
   { key: "move", title: "Move and rotate", text: "With the Rotate tool, drag a helix to turn it about its junction, as was just done here; the Move tool drags it. Reset puts it back, and every step can be undone." },
   { key: "edit", title: "Edit the molecule", text: "With the Edit tool, drag between two nucleotides to pair them, or click one to change its letter, unpair, add a pair to its helix, insert a nucleotide or a typed hairpin, or delete. Typing in the Sequence and Structure lines does the same." },
   { key: "data", title: "Color by data", text: "Open a file of reactivities or paste one value per nucleotide. These are made-up values; a missing value stays grey, never zero. The other choices color by base, pairing, element, position or strand." },
-  { key: "layers", title: "Shapes and layers", text: "Draw disks, rings, letters or a trace. Under Layers, size the circles, letters, backbone and pair marks, and choose which nucleotides are numbered." },
+  { key: "layers", title: "Shapes and layers", text: "Draw disks, rings, letters or a trace. Under Customize appearance, size the circles, letters, backbone and pair marks, and choose which nucleotides are numbered." },
   { key: "pseudoknot", title: "Pseudoknots", text: "Pairs written with [ ] are drawn as a line beside each strand, on the outside of a loop, joined by a dashed line that goes around the drawing and keeps clear of the nucleotides. Under Layout, “Pseudoknots as helices” moves the strands together instead." },
   { key: "layout", title: "Other drawings", text: "The same structure as an arc plot; a circle plot is the third choice. Layout also sets the exterior loop and orientation, mirrors the drawing, and spreads or tightens it." },
   { key: "table", title: "Many structures", text: "A CSV, TSV, JSON or Parquet file of structures opens as a scene per row: page through them, search names, sequences and structures, or show many at once. Click one to edit it." },

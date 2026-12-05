@@ -791,7 +791,7 @@ async function scenes(page) {
   const count = () => pager.locator("output").textContent();
   const shown = () => page.locator("header .doc").textContent();
   const structure = () => page.locator("#typed-structure").inputValue();
-  const rings = () => page.getByRole("group", { name: "Shape" }).locator("button.on").textContent();
+  const rings = () => page.getByRole("group", { name: "Shape" }).locator("button.on").evaluate((button) => button.lastChild.textContent.trim());
   const backbone = () => page.getByLabel("Show backbone").isChecked();
   const settle = () => page.waitForFunction(() => !document.querySelector(".busy")).then(() => frames(page));
   expect((await pager.count()) === 0, "scenes: one drawing shows no scene list");
@@ -1031,7 +1031,7 @@ async function hardening(page) {
 /** Each tool brings its own side panel, and every control on screen says what it does on hover. */
 async function panels(page) {
   await draw(page, STRUCTURES[0].text);
-  for (const [tool, headings] of [["Style", "Color,Data,Layers"], ["Move", "Layout"], ["Rotate", "Layout"], ["Edit", "Edit"]]) {
+  for (const [tool, headings] of [["Style", "Drawing style,Color,Data,Customize appearance"], ["Move", "Layout"], ["Rotate", "Layout"], ["Edit", "Edit"]]) {
     await setTool(page, tool);
     await frames(page);
     const shown = await page.locator("aside h2").allTextContents();
@@ -1397,7 +1397,7 @@ async function interactions(page) {
   expect(await onStage(), "a long drag and a zoom out keep the structure on the stage");
 
   // F, the Fit button and a double-click all refit.
-  for (const refit of [() => page.keyboard.press("f"), () => click(page, "Fit"), () => page.mouse.dblclick(box.x + 90, box.y + 40)]) {
+  for (const refit of [() => page.keyboard.press("f"), () => click(page, "Fit"), () => page.mouse.dblclick(box.x + 300, box.y + 40)]) {
     await page.mouse.move(box.x + 300, box.y + 300);
     await page.mouse.wheel(60, 90);
     await frames(page);

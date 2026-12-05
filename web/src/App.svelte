@@ -28,10 +28,10 @@
    * Edit changes the molecule itself.
    */
   const TOOLS = {
-    select: { color: "#3b82f6", icon: "M3.5 2.5l9 4.6-3.9 1.2-1.3 3.9z", tip: "select nucleotides to color, highlight and mark; set how the drawing looks", name: "Style", key: "V", hint: "Click a nucleotide; click again to widen, then color, highlight or mark it. Shift-click adds, Shift-drag boxes." },
-    move: { color: "#16a34a", icon: "M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2", tip: "drag a helix next to another piece", name: "Move", key: "M", hint: "Drag a helix to move it, with everything beyond it; near another piece it settles one step away. Arrows nudge." },
-    rotate: { color: "#f59e0b", icon: "M13 8a5 5 0 11-1.6-3.7M13 2.5v3h-3", tip: "drag a helix to turn it about its junction", name: "Rotate", key: "R", hint: "Drag a helix to turn it about its junction. Arrows nudge." },
-    edit: { color: "#e0457b", icon: "M2.5 13.5l.6-3L10.6 3a1.4 1.4 0 012 0l.4.4a1.4 1.4 0 010 2L5.5 12.9zM9.5 4.1l2.4 2.4", tip: "drag between two nucleotides to pair them; change letters, unpair, insert, delete", name: "Edit", key: "E", hint: "Drag from one nucleotide to another to pair them. Click one to change its letter, unpair, insert or delete." },
+    select: { icon: "M3.5 2.5l9 4.6-3.9 1.2-1.3 3.9z", tip: "select nucleotides to color, highlight and mark; set how the drawing looks", name: "Style", key: "V", hint: "Click a nucleotide; click again to widen, then color, highlight or mark it. Shift-click adds, Shift-drag boxes." },
+    move: { icon: "M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2", tip: "drag a helix next to another piece", name: "Move", key: "M", hint: "Drag a helix to move it, with everything beyond it; near another piece it settles one step away. Arrows nudge." },
+    rotate: { icon: "M13 8a5 5 0 11-1.6-3.7M13 2.5v3h-3", tip: "drag a helix to turn it about its junction", name: "Rotate", key: "R", hint: "Drag a helix to turn it about its junction. Arrows nudge." },
+    edit: { icon: "M2.5 13.5l.6-3L10.6 3a1.4 1.4 0 012 0l.4.4a1.4 1.4 0 010 2L5.5 12.9zM9.5 4.1l2.4 2.4", tip: "drag between two nucleotides to pair them; change letters, unpair, insert, delete", name: "Edit", key: "E", hint: "Drag from one nucleotide to another to pair them. Click one to change its letter, unpair, insert or delete." },
   } as const;
   type Tool = keyof typeof TOOLS;
   /** What the Edit tool does and how, shown in the side panel while it is in hand. */
@@ -48,6 +48,8 @@
   const BASES = ["A", "C", "G", "U"];
   /** Where the choice to hide overlap warnings is kept between visits. */
   const WARNINGS_KEY = "rna_draw.overlap_warnings";
+  const DOTS_KEY = "rna_draw.dot_grid";
+  const USED_KEY = "rna_draw.tools_used";
   /** Pointer travel, in pixels, before a press becomes a drag. */
   const DRAG_START = 3;
   const COLOR_NAMES: Record<ColorMode, string> = {
@@ -126,6 +128,12 @@
   /** Off for people who do not mind overlaps: no halos, no warning card, no verdict. */
   let overlapWarnings = $state(localStorage.getItem(WARNINGS_KEY) !== "off");
   $effect(() => localStorage.setItem(WARNINGS_KEY, overlapWarnings ? "on" : "off"));
+  /** The dot grid behind the drawing: off unless asked for, since the drawing carries the information. */
+  let dotGrid = $state(localStorage.getItem(DOTS_KEY) === "on");
+  $effect(() => localStorage.setItem(DOTS_KEY, dotGrid ? "on" : "off"));
+  /** The tools already used on a drawing: each one's how-to line shows until then, and its tooltip keeps it. */
+  let used = $state<string[]>((localStorage.getItem(USED_KEY) ?? "").split(",").filter(Boolean));
+  $effect(() => localStorage.setItem(USED_KEY, used.join(",")));
   /** Where each nucleotide goes in the edited molecule now being laid out; null when the layout is of the same molecule. */
   let carry: Int32Array | null = null;
   /** A press on the canvas, until release: what it grabbed, and whether it has already acted (so release is not a click). */
@@ -871,7 +879,7 @@
   }
 
   let gallery = $state<ReturnType<typeof Gallery>>();
-  /** Export the grid on screen as one image: its scenes in order, each with its name under it. */
+  /** Export the grid on screen as one image: its scenes in order, each with its name above it. */
   function exportGrid(format: "svg" | "png") {
     const { tiles, columns } = gallery?.grid() ?? { tiles: [], columns: 1 };
     if (!tiles.length) return;
@@ -1005,6 +1013,7 @@
    * it draws a selection box.
    */
   function onPointerDown(event: PointerEvent) {
+    if (!used.includes(tool)) used = [...used, tool];
     if (event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     const [sx, sy] = local(event);
@@ -1424,7 +1433,7 @@
   const SWATCHES = ["#e69f00", "#56b4e9", "#009e73", "#f0e442", "#d55e00", "#cc79a7"];
   const SYMBOL_GROUPS = [["quick", "Quick"], ["canonical", "By composition"], ["edge", "Leontis–Westhof"]] as const;
 
-  /** The document's display settings, as the Layers panel shows them. */
+  /** The document's display settings, as Customize appearance shows them. */
   const settings = $derived.by(() => (void revision, model ? { ...model.annotations.view } : DEFAULT_VIEW));
   /** The narrowest helix width, on the slider's steps, at which every pair symbol is drawn full size between its two nucleotides. */
   const symbolWidth = $derived.by(() => {
@@ -1591,7 +1600,6 @@
       {/if}
     </div>
     <button class="ghost" onclick={() => fileInput?.click()} title="Open any file, here or by dropping it on the drawing: a structure (dot-bracket, FASTA, CT, BPSEQ), a table of structures (CSV, TSV, JSON, Parquet), a saved drawing, or a table of values for the drawing shown">Open</button>
-    <button class="ghost" disabled={!model || tourAt >= 0} onclick={addScene} aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace, shown beside the others. Each scene keeps its own style, colors and layers, and Save keeps them all in one file.">+<span class="word">&nbsp;Scene</span></button>
     <input
       bind:this={fileInput}
       class="structure-file"
@@ -1604,6 +1612,8 @@
       }}
     />
     <button class="ghost" disabled={!model || !!typedNote} onclick={saveDrawing} title={typedNote ? `${DRAFT_REFUSED}: ${typedNote}` : scenes.length > 1 ? `Save the session: all ${scenes.length.toLocaleString()} scenes in one .rnadoc.json file, to open again as they are (⌘S)` : "Save the drawing as a .rnadoc.json file, to open again as it is (⌘S)"}>Save</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button class="ghost" disabled={!model || tourAt >= 0} onclick={addScene} aria-label="Add scene" title="Add a scene: a copy of this drawing to lay out again, recolor or replace, shown beside the others. Each scene keeps its own style, colors and layers, and Save keeps them all in one file.">+<span class="word">&nbsp;Scene</span></button>
   {#if scenes.length > 1}
     {@const { here, start, end } = scenePage}
     <div class="pager" role="group" aria-label="Scenes">
@@ -1664,6 +1674,23 @@
           <p class="hint">{scenes.length > 1 ? "One scene, whole" : "The whole drawing"} as shown, in the current theme, without selection marks.</p>
         </div>
       {/if}
+    </div>
+    <div class="anchor">
+      <button class="icon" aria-expanded={popover === "help"} onclick={() => (popover = "help")} aria-label="Help" title="Help: every feature, the shortcuts and a tour">?</button>
+      {#if popover === "help"}
+      <div class="pop help" role="dialog" aria-label="Help">
+        <button class="primary" onclick={startTour} title="Each feature shown on an example; your drawing comes back when the tour ends">Take the tour</button>
+        <a href="https://yesselmanlab.github.io/rna_draw/docs/" target="_blank" rel="noopener">Full documentation</a>
+        {#each REFERENCE as [group, entries]}
+          <h3>{group}</h3>
+          <dl>
+            {#each entries as [term, keys, text]}
+              <dt>{term} {#each keys as key}<kbd>{key}</kbd> {/each}</dt><dd>{text}</dd>
+            {/each}
+          </dl>
+        {/each}
+      </div>
+    {/if}
     </div>
     <button class="icon" onclick={() => (dark = !dark)} aria-label="Switch theme" title="Switch theme">
       <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -1806,6 +1833,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="stage"
+    class:dots={dotGrid}
     class:drop={dragOver}
     bind:this={stage}
     ondragover={(event) => {
@@ -1876,13 +1904,13 @@
 
     {#if drawing && !viewer}
       <div class="rail" role="group" aria-label="Tool">
-        {#each Object.entries(TOOLS) as [key, { name, key: shortcut, tip, icon, color }]}
-          <button class:on={tool === key} style:--tool={color} aria-pressed={tool === key} aria-label={name} title="{name} ({shortcut}): {tip}" onclick={() => (tool = key as Tool)}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={icon} /></svg>
+        {#each Object.entries(TOOLS) as [key, { name, key: shortcut, tip, icon }]}
+          <button class:on={tool === key} aria-pressed={tool === key} aria-label={name} title="{name} ({shortcut}): {tip}" onclick={() => (tool = key as Tool)}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={icon} /></svg><span class="word">{name}</span>
           </button>
         {/each}
       </div>
-      {#if !selectionText}<p class="toolhint" style:--tool={TOOLS[tool].color}><b>{TOOLS[tool].name}</b> {TOOLS[tool].hint}</p>{/if}
+      {#if !selectionText && !used.includes(tool)}<p class="toolhint"><b>{TOOLS[tool].name}</b> {TOOLS[tool].hint}</p>{/if}
     {/if}
 
     {#if model && selectionText && barSpot && !viewer}
@@ -2005,7 +2033,7 @@
           <button onclick={undo} disabled={!model.canUndo}>Undo</button>
           <button onclick={() => zoomTo(verdict.overlaps)}>Show me</button>
         </div>
-        <button class="link" onclick={() => (overlapWarnings = false)} title="Turn them back on under Layers, with the Style tool">Stop warning about overlaps</button>
+        <button class="link" onclick={() => (overlapWarnings = false)} title="Turn them back on under Customize appearance, with the Style tool">Stop warning about overlaps</button>
       </div>
     {/if}
     {#if hoverText}<div class="readout">{hoverText}</div>{/if}
@@ -2049,24 +2077,11 @@
       </div>
     {/if}
     <div class="corner end">
-      {#if popover === "help"}
-        <div class="pop help" role="dialog" aria-label="Help">
-          <button class="primary" onclick={startTour} title="Each feature shown on an example; your drawing comes back when the tour ends">Take the tour</button>
-          <a href="https://yesselmanlab.github.io/rna_draw/docs/" target="_blank" rel="noopener">Full documentation</a>
-          {#each REFERENCE as [group, entries]}
-            <h3>{group}</h3>
-            <dl>
-              {#each entries as [term, keys, text]}
-                <dt>{term} {#each keys as key}<kbd>{key}</kbd> {/each}</dt><dd>{text}</dd>
-              {/each}
-            </dl>
-          {/each}
-        </div>
-      {/if}
       <div class="zoom" role="group" aria-label="Zoom">
         <button disabled={view.scale <= ZOOM_MIN} onclick={() => zoomAt(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
-        <button class="fit" onclick={fit} aria-label="Fit" title="Fit to window (F)">{Math.round(view.scale * 100)}%</button>
+        <output aria-label="Zoom level">{Math.round(view.scale * 100)}%</output>
         <button onclick={() => zoomAt(1.25)} aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button class="fit" onclick={fit} title="Fit the drawing to the window (F)">Fit</button>
         {#if model && !gridShown}
           <input class="goto" type="number" step="1" placeholder="Go to" aria-label="Go to nucleotide" title="Type a nucleotide's number and press Enter: it is selected and centered"
             onkeydown={(event) => event.key === "Enter" && goTo(event.currentTarget.valueAsNumber)} />
@@ -2074,27 +2089,40 @@
       </div>
       {#if viewer}
         <button onclick={() => window.open(`#${new URLSearchParams({ ...(sequence && { sequence }), structure: withStrands(structure, strandEnds), name })}`)} title="Open this drawing in the rna_draw editor, in a new tab">Edit</button>
-      {:else}
-      <button class="icon" aria-expanded={popover === "help"} onclick={() => (popover = "help")} aria-label="Help" title="Help: every feature, the shortcuts and a tour">?</button>
       {/if}
     </div>
   </div>
 
-  <aside style:--tool={TOOLS[tool].color}>
+  <aside>
     {#if tool === "select"}
+    <section>
+      <h2>Drawing style</h2>
+      <div class="seg shape" role="group" aria-label="Shape">
+        {#each STYLES as option}
+          <button class:on={style === option} aria-pressed={style === option} title={STYLE_TIPS[option]} onclick={() => setStyle(option)}>
+            <!-- The same three nucleotides, drawn each way. -->
+            <svg viewBox="0 0 48 20" aria-hidden="true">
+              {#if option === "trace"}<path class="line" d="M5 14C14 2 22 18 30 8S42 6 44 12" />
+              {:else}
+                {#each ["G", "A", "C"] as letter, k}
+                  {#if option !== "letters"}<circle class={option} cx={9 + 15 * k} cy="10" r="6.5" />{/if}
+                  <text class:inside={option === "disks"} x={9 + 15 * k} y="10.5">{letter}</text>
+                {/each}
+              {/if}
+            </svg>
+            {STYLE_NAMES[option]}
+          </button>
+        {/each}
+      </div>
+      {#if style === "letters" && drawing && !drawing.sequence}
+        <p class="hint">Letters need a sequence; drawing disks instead.</p>
+      {/if}
+    </section>
     <section>
       <h2>Color</h2>
       {@render choice("color-by", "Color by", COLOR_TIPS[shownMode], shownMode, COLOR_MODES.map((mode) => [mode, COLOR_NAMES[mode]]), (v) => setLook(() => (colorMode = v as ColorMode)))}
       {#if colorMode === "base" && drawing && !drawing.sequence}
         <p class="hint">No sequence given, so nucleotides are colored by pairing. Type one in the Sequence field to color by base.</p>
-      {/if}
-      <div class="seg shape" role="group" aria-label="Shape">
-        {#each STYLES as option}
-          <button class:on={style === option} aria-pressed={style === option} title={STYLE_TIPS[option]} onclick={() => setStyle(option)}>{STYLE_NAMES[option]}</button>
-        {/each}
-      </div>
-      {#if style === "letters" && drawing && !drawing.sequence}
-        <p class="hint">Letters need a sequence; drawing disks instead.</p>
       {/if}
     </section>
     <section>
@@ -2138,13 +2166,13 @@
     </section>
     {#if model}
       <section class="layers">
-        <h2>Layers</h2>
+        <h2>Customize appearance</h2>
         <details title="Show the circles and set their size">
-          <summary><input type="checkbox" aria-label="Show circles" checked={settings.show_spheres} onchange={(e) => setView("show_spheres", e.currentTarget.checked)} />Circles<span>{settings.sphere_pct}%</span></summary>
+          <summary><input type="checkbox" aria-label="Show circles" checked={settings.show_spheres} onchange={(e) => setView("show_spheres", e.currentTarget.checked)} />Circles<span>{settings.show_spheres ? `${settings.sphere_pct}% size` : "hidden"}</span></summary>
           {@render slider("Size", "sphere_pct", 40, 160)}
         </details>
         <details title="The font, weight and size of the letters">
-          <summary><input type="checkbox" aria-label="Show letters" checked={settings.show_letters} onchange={(e) => setView("show_letters", e.currentTarget.checked)} />Letters<span>{settings.letter_font === "mono" ? "Mono" : "Sans"} · {settings.letter_pct}%</span></summary>
+          <summary><input type="checkbox" aria-label="Show letters" checked={settings.show_letters} onchange={(e) => setView("show_letters", e.currentTarget.checked)} />Letters<span>{settings.show_letters ? `${settings.letter_font === "mono" ? "mono" : "sans"}, ${settings.letter_pct}% size` : "hidden"}</span></summary>
           <div class="ctl"><span>Font</span>
             <div class="seg" role="group" aria-label="Letter font">
               <button class:on={settings.letter_font === "sans"} aria-pressed={settings.letter_font === "sans"} onclick={() => setView("letter_font", "sans")}>Sans</button>
@@ -2155,7 +2183,7 @@
           {@render slider("Size", "letter_pct", 50, 160)}
         </details>
         <details title="Show the backbone line and set its width and color">
-          <summary><input type="checkbox" aria-label="Show backbone" checked={settings.show_backbone} onchange={(e) => setView("show_backbone", e.currentTarget.checked)} />Backbone<span>{settings.backbone_pct}%</span></summary>
+          <summary><input type="checkbox" aria-label="Show backbone" checked={settings.show_backbone} onchange={(e) => setView("show_backbone", e.currentTarget.checked)} />Backbone<span>{settings.show_backbone ? `${settings.backbone_pct}% width` : "hidden"}</span></summary>
           {@render slider("Width", "backbone_pct", 25, 300)}
           <label class="ctl"><span>Color</span>
             <input type="color" aria-label="Backbone color" value={settings.backbone_color} oninput={(e) => setView("backbone_color", e.currentTarget.value, true)} onchange={() => (sliding = false)} />
@@ -2164,7 +2192,7 @@
           {#if backboneCovered}<p class="hint">The circles touch along the strand and cover the backbone. Make Circles smaller, or pick Letters, to see it.</p>{/if}
         </details>
         <details title="The mark drawn between paired nucleotides and its width">
-          <summary><input type="checkbox" aria-label="Show pair marks" checked={settings.show_pairs} onchange={(e) => setView("show_pairs", e.currentTarget.checked)} />Pairs<span>{settings.show_pairs ? (PAIR_MARKS.find(([key]) => key === settings.pair_style)?.[1] ?? "Custom") : "off"}</span></summary>
+          <summary><input type="checkbox" aria-label="Show pair marks" checked={settings.show_pairs} onchange={(e) => setView("show_pairs", e.currentTarget.checked)} />Pairs<span>{settings.show_pairs ? (PAIR_MARKS.find(([key]) => key === settings.pair_style)?.[1] ?? "Custom").toLowerCase().replace("auto", "automatic") : "hidden"}</span></summary>
           <div class="seg" role="group" aria-label="Pair mark" title="Auto draws a rung between circles and GC ═, AU ─, GU ○ between letters">
             {#each PAIR_MARKS as [key, label]}
               <button class:on={settings.pair_style === key} aria-pressed={settings.pair_style === key} onclick={() => setView("pair_style", key)}>{label}</button>
@@ -2173,7 +2201,7 @@
           {@render slider("Width", "pair_pct", 25, 500)}
         </details>
         <details title="Which nucleotides carry a number, and the number of the first one">
-          <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => setLook(() => (numberEvery = e.currentTarget.checked ? undefined : 0))} />Numbers<span>{numberEvery === undefined ? "auto" : numberEvery ? `every ${numberEvery}` : "off"}</span></summary>
+          <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => setLook(() => (numberEvery = e.currentTarget.checked ? undefined : 0))} />Numbers<span>{numberEvery === undefined ? "placed automatically" : numberEvery ? `every ${numberEvery} nt` : "hidden"}</span></summary>
           <div class="seg" role="group" aria-label="Number every">
             {#each [[undefined, "Auto"], [5, "5"], [10, "10"], [20, "20"]] as const as [every, label]}
               <button class:on={numberEvery === every} aria-pressed={numberEvery === every} onclick={() => setLook(() => (numberEvery = every))}>{label}</button>
@@ -2184,6 +2212,7 @@
           </label>
         </details>
         <label class="ctl" title="Mark nucleotides that touch, and say so on the canvas"><input type="checkbox" bind:checked={overlapWarnings} />Overlap warnings</label>
+        <label class="ctl" title="A grid of dots behind the drawing, on screen only: exports never have it"><input type="checkbox" bind:checked={dotGrid} />Dot grid behind the drawing</label>
         {#if scenes.length > 1}<button onclick={lookForAll} title="Each scene keeps its own style, coloring and layers. This gives every scene the ones shown here.">Apply this look to all {scenes.length} scenes</button>{/if}
       </section>
     {/if}
@@ -2263,6 +2292,7 @@
     color-scheme: light;
   }
   .grow { flex: 1; }
+  .sep { align-self: stretch; width: 1px; margin: 4px 4px; background: var(--line); }
 
   button {
     font: inherit;
@@ -2303,15 +2333,16 @@
   .strip {
     grid-area: strip;
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: 72px 1fr; /* the labels in one column, so both rows start at the same place */
     gap: 3px 10px;
     align-items: center;
     padding: 6px 12px;
     border-bottom: 1px solid var(--line);
   }
   .strip.empty { display: none; } /* the grid shows many: no one sequence to type */
-  .strip label { color: var(--muted); font-size: 12px; }
-  .strip input { font: 12px/1.4 var(--mono); letter-spacing: 0.08em; background: var(--sunk); }
+  .strip label { color: var(--muted); font-size: 12px; text-align: right; }
+  /* One font, size and spacing in both rows: a letter sits over its bracket. */
+  .strip input { font: 13px/1.4 var(--mono); letter-spacing: 0.12em; padding-inline: 8px; background: var(--sunk); }
   .strip .okline { grid-column: 2 / -1; margin: 0; text-align: left; }
   header > .pager { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
   .pager output { color: var(--muted); font-size: 12px; white-space: nowrap; margin-right: 6px; }
@@ -2364,7 +2395,7 @@
   .pop.end { left: auto; right: 0; width: 236px; }
   .pop.sheet { width: min(400px, calc(100vw - 24px)); }
   .pop.sheet input { width: 100%; }
-  .pop.help { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; width: min(360px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 170px)); overflow-y: auto; font-size: 12.5px; }
+  .pop.help { left: auto; right: 0; width: min(360px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 170px)); overflow-y: auto; font-size: 12.5px; }
   .help h3 { margin: 14px 0 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
   .help dl { margin: 0; }
   .help a { display: block; margin-top: 8px; color: inherit; }
@@ -2415,7 +2446,13 @@
   .seg button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; }
   .seg button:last-child { border-radius: 0 7px 7px 0; }
   .seg button.on { color: var(--ink); position: relative; z-index: 1; }
-  .seg.shape { margin-top: 8px; }
+  .seg.shape button { display: grid; justify-items: center; gap: 3px; padding-block: 6px; font-size: 12px; }
+  .seg.shape svg { width: 48px; height: 20px; }
+  .seg.shape :is(.disks, text) { stroke: none; }
+  .seg.shape :is(.disks, .inside) { fill: currentColor; }
+  .seg.shape :is(.rings, .line) { fill: none; stroke: currentColor; stroke-width: 1.4; }
+  .seg.shape text { fill: currentColor; font: 600 8.5px sans-serif; text-anchor: middle; dominant-baseline: central; }
+  .seg.shape text.inside { fill: var(--panel); }
   .swatches { display: flex; align-items: center; gap: 6px; }
   .swatches button:not(.link) { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--ink) 25%, transparent); }
   .swatches .link { margin-left: 6px; }
@@ -2429,7 +2466,6 @@
   section { padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
   section:last-child { border-bottom: 0; }
   /* The side panel holds what the tool in hand works with, under headings in its color. */
-  aside h2 { color: var(--tool); }
   .guide { margin: 0; font-size: 12.5px; }
   .guide dt { font-weight: 600; }
   .guide dd { margin: 1px 0 9px; color: var(--muted); line-height: 1.4; }
@@ -2457,9 +2493,8 @@
     min-height: 0;
     overflow: hidden;
     background-color: var(--canvas);
-    background-image: radial-gradient(var(--grid) 1px, transparent 1px);
-    background-size: 22px 22px;
   }
+  .stage.dots { background-image: radial-gradient(var(--grid) 1px, transparent 1px); background-size: 22px 22px; }
   .stage.drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   canvas.over { cursor: pointer; }
@@ -2468,14 +2503,15 @@
   .warncard .link { margin-top: 9px; font-size: 12px; color: var(--muted); }
   .box { position: absolute; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
 
-  .rail, .selbar, .chip, .zoom, .corner > .icon { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--float); }
+  .rail, .selbar, .chip, .zoom { background: var(--panel); border: 1px solid var(--line); box-shadow: var(--float); }
   .rail { position: absolute; left: 12px; top: 12px; display: grid; gap: 2px; padding: 3px; border-radius: 10px; }
-  .rail button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border-color: transparent; background: none; color: var(--tool); }
-  .rail button svg { width: 24px; height: 24px; }
-  .rail button:hover { background: color-mix(in srgb, var(--tool) 10%, transparent); }
-  .rail button.on { border-color: var(--tool); background: color-mix(in srgb, var(--tool) 22%, transparent); }
-  .toolhint { position: absolute; left: 72px; top: 12px; right: 270px; margin: 0; padding: 7px 0; color: var(--faint); font-size: 12px; pointer-events: none; }
-  .toolhint b { color: var(--tool); font-weight: 600; margin-right: 4px; }
+  /* Neutral icons with their names; the one accent marks the tool in hand. */
+  .rail button { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 8px; border-color: transparent; background: none; color: var(--muted); font-size: 12.5px; }
+  .rail button svg { width: 20px; height: 20px; }
+  .rail button:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .rail button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+  .toolhint { position: absolute; left: 116px; top: 12px; right: 270px; margin: 0; padding: 7px 0; color: var(--faint); font-size: 12px; pointer-events: none; }
+  .toolhint b { color: var(--accent); font-weight: 600; margin-right: 4px; }
 
   .selbar { position: absolute; z-index: 2; display: grid; gap: 6px; padding: 5px; border-radius: 10px; width: max-content; }
   .selbar.away { visibility: hidden; }
@@ -2548,13 +2584,13 @@
   .verdict.warn { color: var(--amber); }
   .verdict.bad { color: var(--red); }
   @media (max-width: 700px) {
-    header .word { display: none; }
+    header .word, .rail .word { display: none; }
   }
   .zoom { display: flex; border-radius: 8px; }
   .zoom button { border: 0; background: none; min-width: 30px; height: 30px; padding: 0 6px; color: var(--muted); }
-  .zoom .fit { min-width: 50px; font-family: var(--mono); font-size: 12px; }
+  .zoom output { display: grid; place-items: center; min-width: 46px; color: var(--muted); font: 12px var(--mono); }
+  .zoom .fit { border-left: 1px solid var(--line); border-radius: 0; font-size: 12px; }
   .zoom .goto { width: 64px; border: 0; border-left: 1px solid var(--line); background: none; padding: 0 6px; color: inherit; font-size: 12px; }
-  .corner > .icon { border-radius: 8px; font-weight: 600; }
 
   .app.viewer { grid-template: "stage" 1fr / 1fr; }
   .app.viewer > :is(header, .strip, aside) { display: none; }

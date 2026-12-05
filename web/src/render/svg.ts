@@ -136,12 +136,12 @@ export function toSvg(d: Drawing, look: Look, theme: Theme, background: string |
   ].join("\n");
 }
 
-/** Height of the name under each drawing of a grid, in pixels. */
+/** Height of the name above each drawing of a grid, in pixels. */
 const GRID_LABEL = 22;
 
 /**
  * Several drawings as one SVG file: a grid `columns` wide in the order given, every
- * drawing at the same size per nucleotide and centered in its cell, its name under it.
+ * drawing at the same size per nucleotide and centered in its cell, its name above it.
  */
 export function gridSvg(tiles: { drawing: Drawing; look: Look; label: string }[], columns: number, theme: Theme, background: string | null): string {
   const frames = tiles.map(({ drawing }) => exportFrame(drawing));
@@ -149,8 +149,8 @@ export function gridSvg(tiles: { drawing: Drawing; look: Look; label: string }[]
   const width = cellW * Math.min(columns, tiles.length), height = cellH * Math.ceil(tiles.length / columns);
   const cells = tiles.map(({ drawing, look, label }, k) => {
     const x = (k % columns) * cellW, y = Math.floor(k / columns) * cellH, frame = frames[k];
-    const inner = toSvg(drawing, look, theme, null, `t${k}-`).replace("<svg ", `<svg x="${x + (cellW - frame.width) / 2}" y="${y + (cellH - GRID_LABEL - frame.height) / 2}" `);
-    return `${inner}<text x="${x + cellW / 2}" y="${y + cellH - GRID_LABEL / 2}" fill="${theme.ink}" font-family="sans-serif" font-size="12" text-anchor="middle" dominant-baseline="central">${escape(label)}</text>`;
+    const inner = toSvg(drawing, look, theme, null, `t${k}-`).replace("<svg ", `<svg x="${x + (cellW - frame.width) / 2}" y="${y + GRID_LABEL + (cellH - GRID_LABEL - frame.height) / 2}" `);
+    return `${inner}<text x="${x + cellW / 2}" y="${y + GRID_LABEL / 2}" fill="${theme.ink}" font-family="sans-serif" font-size="12" text-anchor="middle" dominant-baseline="central">${escape(label)}</text>`;
   });
   const backdrop = background ? `<rect width="${width}" height="${height}" fill="${background}"/>\n` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">\n${backdrop}${cells.join("\n")}\n</svg>\n`;

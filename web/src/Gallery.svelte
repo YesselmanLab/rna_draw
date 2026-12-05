@@ -30,8 +30,6 @@
 
   /** Room between a drawing and the edge of its tile, in pixels. */
   const TILE_MARGIN = 14;
-  /** Width over height the tiles aim for. */
-  const TILE_ASPECT = 1.3;
   /** How many laid-out structures are kept for paging back and for a change of colors. */
   const KEPT_LAYOUTS = 400;
 
@@ -42,9 +40,9 @@
     observer.observe(root!);
     return () => observer.disconnect();
   });
-  /** The number of columns that gives the largest tiles: each count's tile is as wide as its cell allows at the tile's shape. */
+  /** The number of columns that gives the largest square in each cell: two scenes on a wide window sit side by side. */
   const columns = $derived.by(() => {
-    const size = (count: number) => Math.min(width / count, (TILE_ASPECT * height) / Math.ceil(tiles.length / count));
+    const size = (count: number) => Math.min(width / count, height / Math.ceil(tiles.length / count));
     return tiles.reduce((best, _, k) => (size(k + 1) > size(best) ? k + 1 : best), 1);
   });
 
@@ -142,8 +140,8 @@
 <div class="gallery" bind:this={root} style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}>
   {#each tiles as { at, entry }, k (at)}
     <button class:on={at === current} aria-current={at === current} onclick={() => onpick(at)} title={entry.detail ?? "Open in the editor"}>
-      <canvas bind:this={canvases[k]}></canvas>
       <span>{entry.label}<small>{entry.structure.length.toLocaleString()} nt</small></span>
+      <canvas bind:this={canvases[k]}></canvas>
     </button>
   {/each}
 </div>
@@ -161,7 +159,7 @@
   }
   button {
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
     min-width: 0;
     padding: 0;
     overflow: hidden;
@@ -175,6 +173,6 @@
   button:hover { border-color: var(--accent); }
   button.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
   canvas { width: 100%; height: 100%; min-height: 0; }
-  span { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-top: 1px solid var(--line); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  small { color: var(--muted); }
+  span { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  small { color: var(--muted); font-weight: 400; }
 </style>

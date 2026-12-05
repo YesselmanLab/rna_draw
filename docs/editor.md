@@ -78,7 +78,7 @@ show many side by side; the name at the top left
 opens the session's name and the shown scene's name, and both can be changed. Scenes from a table take
 their names from its `name` column. Each scene keeps its own style: shape, color
 choice and layers. Rows of a table take the look on screen until you edit one or give it data, which is then kept as you left it: its values, and its undo steps while the editor stays open.
-**Apply this look to all scenes**, under Layers, gives every scene the style, coloring and layers of
+**Apply this look to all scenes**, under Customize appearance, gives every scene the style, coloring and layers of
 the one shown. The grid draws each scene as it was left: its own look, the nucleotides moved by hand
 and the colors painted on them. Data values opened or pasted for a scene are saved with it. Save writes
 every scene to the one `.rnadoc.json` file, named after the session, and Open brings them all back; the Python package reads the first scene and keeps the
