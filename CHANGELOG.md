@@ -5,6 +5,8 @@ change a user would notice.
 
 ## Unreleased
 
+## 0.2.0
+
 - Exported images keep their letters at any circle size: a PNG or SVG no longer shows dots where the
   screen shows letters.
 - In the trace style a strand of one nucleotide is drawn as a point, and the Backbone switch says
@@ -21,8 +23,6 @@ change a user would notice.
   *Customize appearance* carry small pictures.
 - On a phone the header takes two lines, the legend sits above the zoom buttons, and the panel
   under the drawing folds away to give the drawing the screen.
-
-## 0.2.0
 
 ### Editor
 
