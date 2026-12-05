@@ -239,7 +239,6 @@ function measureControls() {
 
 const started = Date.now();
 await mkdir(OUT, { recursive: true });
-const { page, errors, close } = await openApp();
 /** name → { count, drawings, worst: { size, where, detail, svg } } */
 const found = new Map();
 const record = (where, { name, detail, size }, svg) => {
@@ -252,45 +251,60 @@ const record = (where, { name, detail, size }, svg) => {
 
 const list = cases();
 let drawn = 0;
-for (const item of list) {
-  await draw(page, item.text);
-  for (const style of STYLES) {
-    await click(page, style);
-    const { defects, svg } = await page.evaluate(measure);
-    drawn++;
-    if (process.stdout.isTTY) process.stdout.write(`\r${drawn} drawings`);
-    for (const defect of defects) record(`${item.label} · ${style}`, defect, svg);
-  }
+/** Runs `work` in an app of its own; what its console says is a defect too. */
+async function inApp(work) {
+  const { page, errors, close } = await openApp();
+  await work(page);
+  for (const error of errors) record("console", { name: "console-error", detail: error, size: 0 });
+  await close();
 }
-// Every way of coloring, in both themes, on one structure with a sequence.
-await draw(page, list[0].text);
-for (const theme of ["first", "other"]) {
-  for (const mode of MODES) {
-    await colorBy(page, mode);
-    if (mode === "Data") await click(page, "Fill with demo values");
+/** Every style of each structure in `part`. */
+const styled = (part) => async (page) => {
+  for (const item of part) {
+    await draw(page, item.text);
     for (const style of STYLES) {
       await click(page, style);
       const { defects, svg } = await page.evaluate(measure);
       drawn++;
-      for (const defect of defects) record(`${list[0].label} · ${mode} · ${style} · ${theme} theme`, defect, svg);
+      if (process.stdout.isTTY) process.stdout.write(`\r${drawn} drawings`);
+      for (const defect of defects) record(`${item.label} · ${style}`, defect, svg);
     }
   }
-  await click(page, "Switch theme");
+};
+/** Every way of coloring, in both themes, on one structure with a sequence. */
+async function colored(page) {
+  await draw(page, list[0].text);
+  for (const theme of ["first", "other"]) {
+    for (const mode of MODES) {
+      await colorBy(page, mode);
+      if (mode === "Data") await click(page, "Fill with demo values");
+      for (const style of STYLES) {
+        await click(page, style);
+        const { defects, svg } = await page.evaluate(measure);
+        drawn++;
+        for (const defect of defects) record(`${list[0].label} · ${mode} · ${style} · ${theme} theme`, defect, svg);
+      }
+    }
+    await click(page, "Switch theme");
+  }
 }
-await colorBy(page, "Base");
-await click(page, "Disks");
-for (const [width, height] of WINDOWS) {
+/** The controls in one window, and every drawing as it is first shown, fitted to it. */
+const windowed = ([width, height]) => async (page) => {
   await page.setViewportSize({ width, height });
   await draw(page, list[0].text);
   for (const defect of await page.evaluate(measureControls)) record(`window ${width}×${height}`, defect);
-  // Every drawing as it is first shown, fitted to this window.
   for (const item of list) {
     await draw(page, item.text);
     for (const defect of await page.evaluate(measureScreen)) record(`${item.label} · window ${width}×${height}`, defect);
   }
-}
-for (const error of errors) record("console", { name: "console-error", detail: error, size: 0 });
-await close();
+};
+// Each job has a browser of its own, and `AT_ONCE` of them run side by side.
+const AT_ONCE = 5;
+const half = Math.ceil(list.length / 2);
+const jobs = [styled(list.slice(0, half)), styled(list.slice(half)), ...WINDOWS.map(windowed), colored];
+await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+  while (jobs.length) await inApp(jobs.shift());
+}));
 
 const rows = [...found].sort((a, b) => b[1].count - a[1].count);
 let failed = 0;

@@ -633,16 +633,27 @@ async function undoing(page) {
   await click(page, "Disks"); // whatever the checks before left on
   await draw(page, STRUCTURES[0].text);
   await page.keyboard.press("f");
-  const settle = async () => {
-    await page.waitForTimeout(450); // typing is drawn after a pause, a fold after its worker
+  const state = () => page.evaluate(() => window.rnaDraw.state());
+  const idle = async () => {
     await page.waitForFunction(() => !document.querySelector(".busy"));
     await frames(page);
   };
-  const state = () => page.evaluate(() => window.rnaDraw.state());
+  /** After an edit: typing is drawn after a pause, a fold after its worker. */
+  const settle = async () => {
+    await page.waitForTimeout(450);
+    await idle();
+  };
+  /** Undo and redo act at once; a fold they set off is done when the drawing has stopped changing. */
   const step = async (name) => {
     await page.getByRole("button", { name, exact: true }).first().click();
-    await settle();
-    return state();
+    await idle();
+    for (let before = await state(); ; ) {
+      await page.waitForTimeout(100);
+      await idle();
+      const now = await state();
+      if (now === before) return now;
+      before = now;
+    }
   };
   const box = await page.locator("canvas").boundingBox();
   const at = async (i) => {
@@ -1589,35 +1600,38 @@ async function phone() {
 
 await mkdir(SHOTS, { recursive: true });
 const started = Date.now();
-for (const run of [
+const RUNS = [
   { tag: "light@2x", options: { colorScheme: "light", deviceScaleFactor: 2 }, structures: STRUCTURES, shots: ["tRNA-Phe", "H-type pseudoknot", "Seven domains"], interact: true },
   { tag: "dark@1x", options: { colorScheme: "dark", deviceScaleFactor: 1 }, structures: STRUCTURES.filter((s) => s.text.length < 2000), shots: ["tRNA-Phe"] },
   { tag: "small@3x", options: { colorScheme: "dark", deviceScaleFactor: 3, viewport: { width: 700, height: 560 } }, structures: STRUCTURES.slice(0, 3) },
-]) {
-  if ((ONLY_EDITING || ONLY_TOUR) && !run.interact) continue;
+];
+/** Runs `sections` one after another in an app of their own, which must open on the first example and log no error. */
+async function inApp(run, name, sections) {
+  const began = Date.now();
   const { page, errors, start, close } = await openApp(run.options);
   expect(!start.landing && start.status.includes("tRNA-Phe"), `${run.tag}: the app opens on tRNA-Phe, not an empty editor`);
-  if (!ONLY_EDITING && !ONLY_TOUR) await matrix(page, run.tag, run);
-  if (run.interact && !ONLY_EDITING) await touring(page);
-  if (run.interact && !ONLY_TOUR) {
-    await interactions(page);
-    await editing(page);
-    await folding(page);
-    await undoing(page);
-    await embedding(page);
-    await panels(page);
-    await scenes(page);
-    await isolation(page);
-    await hardening(page);
-    await sessions(page);
-    await reshaping(page);
-    await paging(page);
-  }
-  expect(errors.length === 0, `${run.tag}: console errors: ${errors.join(" | ")}`);
+  for (const section of sections) await section(page);
+  expect(errors.length === 0, `${run.tag} ${name}: console errors: ${errors.join(" | ")}`);
   await close();
+  if (process.env.TIMES) console.log(`  ${run.tag} ${name}: ${((Date.now() - began) / 1000).toFixed(0)} s`);
 }
+// Each job has a browser of its own, and `AT_ONCE` of them run side by side, the long ones first.
+const AT_ONCE = 5;
+const jobs = [];
+for (const run of RUNS) {
+  if (!ONLY_EDITING && !ONLY_TOUR) jobs.push(() => inApp(run, "matrix", [(page) => matrix(page, run.tag, run)]));
+  if (!run.interact) continue;
+  if (!ONLY_TOUR) {
+    jobs.unshift(...[[interactions, editing], [folding], [undoing], [embedding, panels], [scenes, isolation, hardening, sessions, reshaping, paging]]
+      .map((sections) => () => inApp(run, sections[0].name, sections)));
+  }
+  if (!ONLY_EDITING) jobs.push(() => inApp(run, "tour", [touring]));
+}
+if (!ONLY_EDITING && !ONLY_TOUR) jobs.push(phone);
+await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+  while (jobs.length) await jobs.shift()();
+}));
 
-if (!ONLY_EDITING && !ONLY_TOUR) await phone();
 await writeFile(join(SHOTS, "failures.txt"), failures.join("\n"));
 if (!ONLY_EDITING && !ONLY_TOUR) expect(sampled > 10000, `only ${sampled} nucleotide colors were compared`);
 console.log(`${checks} checks (${sampled.toLocaleString()} nucleotide colors compared) in ${((Date.now() - started) / 1000).toFixed(0)} s, ${failures.length} failed. Screenshots: ${SHOTS}`);

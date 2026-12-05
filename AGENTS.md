@@ -74,26 +74,18 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
 cd web && npm install && npm run wasm && cd ..
 ```
 
-Tests, in the order CI (`.github/workflows/ci.yml`) runs them:
+Tests, from the repository root (`Makefile`; CI in `.github/workflows/ci.yml` runs the same checks):
 
 ```shell
-ctest --test-dir build                  # C++ unit tests
-pytest -q -n auto                       # Python tests, including C++ parity checks
-ruff check .
-node web/spike/harness.mjs "$PWD/build-wasm/rna_layout.mjs" web/spike/fixtures.json   # native and WebAssembly agree
-
-cd web
-npm run check                           # type check
-npm test                                # editor model, file readers, rendering
-npm run build && npm run test:render    # the built app in headless Chromium, about 2 minutes
-npm run build:lib                       # the npm package, into web/npm/dist/
-cd ../electron && npm install && npm test   # desktop app smoke test
+make check    # lint, C++ and Python tests, type check, editor unit tests: about half a minute
+make full     # adds the built editor in headless Chromium, the desktop app and the docs: about two minutes
+make audit    # the slower visual audit, run now and then
+make engine   # after a change to the C++: rebuilds the tests, the Python extension and the WebAssembly
 ```
 
-`npm run test:render` needs Chromium once (`npx playwright install chromium`) and tests `web/dist`,
-so build first. `npm run test:render -- edit` runs only the editing checks. `npm run test:audit` is
-a slower visual audit, run by hand. `uvx mkdocs build --strict` checks the documentation;
-`uvx mkdocs serve` previews it.
+The browser checks need Chromium once (`cd web && npx playwright install chromium`).
+`npm run test:render -- edit` in `web/` runs only the editing checks; `TIMES=1` prints how long each
+part took. `uvx mkdocs serve` previews the documentation.
 
 ## Where things are
 

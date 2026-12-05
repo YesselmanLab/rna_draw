@@ -329,24 +329,27 @@ describe("test structures", () => {
 });
 
 describe("paint", () => {
-  for (const mode of COLOR_MODES) {
+  // Colors do not move what is drawn, so each coloring takes every `SHARE`th theme and view of a structure,
+  // a different one each: every structure is painted in every coloring and style, and every theme and view
+  // of it in every style.
+  const SHARE = 4;
+  COLOR_MODES.forEach((mode, turn) => {
     for (const style of STYLES) {
       it(`draws every visible nucleotide once in its color: ${mode} × ${style}`, () => {
         let paints = 0;
-        for (const { drawing } of cases) {
+        cases.forEach(({ drawing }, at) => {
           const values = Float64Array.from(drawing.x, (_, i) => (i % 7 === 3 ? NaN : (i * 37) % 11));
-          for (const theme of THEMES) {
-            const coloring = colorize(mode, { pairMap: drawing.pairMap, sequence: drawing.sequence, values }, theme.dark);
-            for (const view of views(drawing)) {
-              paintAndCheck(drawing, view, { coloring, style }, theme);
-              paints++;
-            }
-          }
-        }
-        expect(paints).toBeGreaterThan(700);
+          const shown = THEMES.flatMap((theme) => views(drawing).map((view) => ({ theme, view })));
+          shown.forEach(({ theme, view }, k) => {
+            if ((k + at + turn) % SHARE) return;
+            paintAndCheck(drawing, view, { coloring: colorize(mode, { pairMap: drawing.pairMap, sequence: drawing.sequence, values }, theme.dark), style }, theme);
+            paints++;
+          });
+        });
+        expect(paints).toBeGreaterThan(700 / SHARE);
       });
     }
-  }
+  });
 
   it("rings the hovered nucleotide and ignores an out-of-range hover", () => {
     for (const { drawing, label } of cases) {

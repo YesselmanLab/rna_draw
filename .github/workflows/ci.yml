@@ -1,9 +1,14 @@
 name: CI
 on:
   push:
-    branches: [main, cpp-layout-core, web-editor]
+    branches: [main]  # other branches are checked through their pull request, so a push to two runs once
   pull_request:
   workflow_dispatch:  # to deploy by hand when a push starts no run
+
+# A newer push to the same branch takes over from a run still under way.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   native:
