@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "noEmit": false, "declaration": true, "emitDeclarationOnly": true, "outDir": "npm/dist/types" },
+  "compilerOptions": { "rootDir": "src", "noEmit": false, "declaration": true, "emitDeclarationOnly": true, "outDir": "npm/dist/types" },
   "include": ["src/lib.ts", "src/engine/wasm.d.ts"]
 }

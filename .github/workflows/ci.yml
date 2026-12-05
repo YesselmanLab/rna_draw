@@ -14,8 +14,8 @@ jobs:
   native:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
@@ -32,11 +32,11 @@ jobs:
   wasm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: mymindstorm/setup-emsdk@v14
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: mymindstorm/setup-emsdk@v16
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
       - name: Build the WebAssembly engine
         run: |
           emcmake cmake -B build-wasm -DCMAKE_BUILD_TYPE=Release
@@ -63,7 +63,7 @@ jobs:
         run: pipx run mkdocs build --strict -d web/dist/docs
       - name: Package the editor for GitHub Pages
         if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist
 
@@ -80,7 +80,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   # Prebuilt Linux wheels, so a notebook install (Google Colab) downloads the
   # engine instead of compiling it. They replace the files of the "wheels" release.
@@ -91,7 +91,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: pipx run cibuildwheel --output-dir wheelhouse
         env:
           CIBW_BUILD: "cp310-manylinux_x86_64 cp311-manylinux_x86_64 cp312-manylinux_x86_64 cp313-manylinux_x86_64"

@@ -5,8 +5,16 @@ change a user would notice.
 
 ## Unreleased
 
+## 0.2.0
+
 ### Editor
 
+- A sequence that comes without a structure is drawn as its predicted fold (ViennaRNA's minimum
+  free energy fold), whether typed, pasted or opened from a file such as FASTA; one strand, under
+  500 nt. **MFE** is lit, as when the fold is asked for by hand.
+- Turning a helix with **Rotate** no longer throws the loop's unpaired nucleotides on top of each
+  other: a run longer than half the loop stays on its side, and the helix stops before either of
+  its ends reaches the next stem.
 - The side panel starts with **Drawing style**, each choice with a small picture of the same three
   nucleotides; the detailed controls are under **Customize appearance**, each row saying its
   setting in words ("Numbers every 10 nt").
