@@ -97,7 +97,8 @@ def figure(
     Raises:
         ValueError: The structure, sequence, data or an option cannot be drawn.
     """
-    values = [math.nan if value is None else float(value) for value in ([] if data is None else data)]
+    given = [] if data is None else data
+    values = [math.nan if value is None else float(value) for value in given]
     if numbers is True:
         number_every = _BY_LENGTH
     elif numbers is False:
