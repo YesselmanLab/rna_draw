@@ -341,6 +341,24 @@ describe("pair symbols on a new layout", () => {
   });
 });
 
+describe("EditorModel history", () => {
+  it("goes with a drawing opened again from its document, so undo and redo still step", () => {
+    const model = EditorModel.fromStructure(engine, "((...))..");
+    const before = model.x[2];
+    model.pushUndo();
+    model.moveResidue(2, before + 40, model.y[2]);
+    const again = openDocument(engine, JSON.parse(JSON.stringify(toDocument(model)))).model;
+    expect(again.canUndo).toBe(false);
+    again.history = model.history;
+    expect(again.undo()).toBe(true);
+    expect(again.x[2]).toBeCloseTo(before);
+    expect(again.redo()).toBe(true);
+    expect(again.x[2]).toBeCloseTo(before + 40);
+    // The copy steps on its own: the model it came from still has its step.
+    expect(model.canUndo).toBe(true);
+  });
+});
+
 describe("EditorModel is never silent", () => {
   it("flags a move that makes two nucleotides collide, and clears it on undo", () => {
     const model = EditorModel.fromStructure(engine, "((((....))))....((((....))))");
@@ -406,7 +424,7 @@ describe("reactivity on the model", () => {
   it("loads a file onto the drawing and reports its coverage", () => {
     const model = EditorModel.fromStructure(engine, "((...))..");
     expect(model.reactivitySummary).toBeNull();
-    expect(model.loadReactivity("2\t0.5\n3\tNA\n4\t-0.25\n9\t2\n", "run.shape")).toBe("reactivity covers 4/9 residues; the rest are uncoloured");
+    expect(model.loadReactivity("2\t0.5\n3\tNA\n4\t-0.25\n9\t2\n", "run.shape")).toBe("3 of 9 residues have values (4 rows supplied, 1 missing); the rest are uncoloured");
     expect([...model.reactivity!.values]).toEqual([NaN, 0.5, NaN, -0.25, NaN, NaN, NaN, NaN, 2]);
     expect(model.reactivitySummary).toEqual({ source: "run.shape", covered: 3, total: 9, min: -0.25, max: 2 });
   });
@@ -415,9 +433,9 @@ describe("reactivity on the model", () => {
     const model = EditorModel.fromStructure(engine, "((...))..");
     model.annotations.setSequence("GGAAACCAU", 9);
     expect(() => model.loadReactivity(rows(1, "UUUUUU"), "a.map")).toThrow("sequence column matches NEITHER");
-    expect(model.loadReactivity(rows(1, "GGAAAC"), "a.map")).toContain("covers 6/9");
+    expect(model.loadReactivity(rows(1, "GGAAAC"), "a.map")).toContain("6 of 9 residues have values");
     expect(model.reactivity!.values[0]).toBe(0.1);
-    expect(model.loadReactivity(rows(1, "GAAACC"), "a.map")).toContain("covers 6/9");
+    expect(model.loadReactivity(rows(1, "GAAACC"), "a.map")).toContain("6 of 9 residues have values");
     expect(model.reactivity!.values[1]).toBe(0.1);
     expect(() => model.loadReactivity(rows(1, "GAAACC"), "a.map", { base: 1 })).toThrow("the letters match perfectly under a 0-based reading");
   });

@@ -1460,7 +1460,7 @@ async function interactions(page) {
   expect(new Set(unloaded).size === 1, "with no data every nucleotide is the no-data color");
   await openData("tRNA_DMS_profile.txt", table(letters));
   const fileline = await page.locator(".fileline").textContent();
-  expect(fileline.includes("tRNA_DMS_profile.txt") && fileline.includes("75 of 76 nt") && fileline.includes("0 to 0.75"), `the panel names the file, its coverage and range (${fileline})`);
+  expect(fileline.includes("tRNA_DMS_profile.txt") && fileline.includes("75 of 76 residues have values") && fileline.includes("0 to 0.75"), `the panel names the file, its coverage and range (${fileline})`);
   const loaded = await dataColors();
   expect(loaded[4] === unloaded[4] && loaded[0] !== unloaded[0] && loaded[0] !== loaded[75], "values color the nucleotides and the missing one stays grey");
   expect((await page.evaluate(inspect)).problems.length === 0, "the data-colored drawing paints cleanly");

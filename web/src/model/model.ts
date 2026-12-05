@@ -447,6 +447,16 @@ export class EditorModel {
     this.redoStack = [];
   }
 
+  /** The steps to take back and to redo, to hand to the model a drawing is opened in again. */
+  get history(): unknown {
+    return { undo: [...this.undoStack], redo: [...this.redoStack] };
+  }
+
+  set history(kept: unknown) {
+    const { undo, redo } = kept as { undo: Snapshot[]; redo: Snapshot[] };
+    [this.undoStack, this.redoStack] = [[...undo], [...redo]];
+  }
+
   get canUndo(): boolean {
     return this.undoStack.length > 0;
   }

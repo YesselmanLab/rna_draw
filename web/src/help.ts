@@ -29,7 +29,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
   ]],
   ["View", [
     ["Pan and zoom", [], "Drag empty canvas or scroll to pan; pinch or wheel to zoom. The view stops at the structure's edge, so the drawing is never scrolled out of sight."],
-    ["Zoom", ["+", "−"], "Zoom in and out about the middle of the window."],
+    ["Zoom", ["+", "−"], "Zoom in and out about the middle of the window. Type a number in Go to and press Enter to select that nucleotide and center on it."],
     ["Fit", ["F"], "Fit the drawing to the window; double-click empty canvas does the same."],
     ["Zoom to selection", ["Z"], "Esc clears the selection."],
     ["Theme, Help", ["D", "?"], "D switches between the dark and light theme; ? opens this list."],
@@ -41,7 +41,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Search and Filter", ["/"], "Search finds words in names, sequences, dot-bracket and table cells. Filter opens a bar across the top that narrows by a motif: letters (N, R, Y… stand for several) and brackets found at the same nucleotides, with & between strands, so NGNRAN with (....) is a GNRA tetraloop and (.(&).) a 1×1 internal loop. It also narrows by length."],
     ["New scene, Open", ["N", "O"], "N adds a copy of the scene shown; O opens a file."],
     ["Save", ["⌘S"], "Saves the session: one .rnadoc.json file with every scene, which Open brings back exactly as it was."],
-    ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want: rings and letters are then see-through too."],
+    ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want: rings and letters are then see-through too. With the grid shown, its scenes can be exported as one figure, each with its name."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],
     ["Undo, Redo", ["⌘Z", "⇧⌘Z"], "Every move, color and edit steps back, and so does a change of style, numbering or layout."],
   ]],

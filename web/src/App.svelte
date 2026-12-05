@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
-  import { createEngine, EXTERIORS, ORIENTATIONS, type Diagram, type Engine, type Exterior, type LayoutResult, type Made, type Orientation } from "./engine/core";
+  import { createEngine, EXTERIORS, ORIENTATIONS, type ColumnSpec, type Diagram, type Engine, type Exterior, type LayoutResult, type Made, type Orientation } from "./engine/core";
   import createRnaLayout from "./engine/wasm/rna_layout.mjs";
   import type { LayoutReply, LayoutRequest } from "./engine/worker";
   import LayoutWorker from "./engine/worker?worker";
@@ -12,7 +12,7 @@
   import { filterTest, matches, NO_FILTER, partners, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
   import { parseValues } from "./io/parse";
   import { SCHEMA, openDocument, toDocument } from "./model/document";
-  import { exportDrawing, exportFrame, toSvg } from "./render/svg";
+  import { exportDrawing, exportFrame, gridSvg, toSvg } from "./render/svg";
   import { DEFAULT_VIEW, type View as DisplaySettings } from "./model/annotations";
   import { EditorModel, type Result, type ScopeKey } from "./model/model";
   import { PAIR_SYMBOLS } from "./model/pairs";
@@ -259,6 +259,8 @@
   let typedSequence = $state(""), typedStructure = $state("");
   /** Why what the strip holds is not drawn. */
   let typedNote = $state("");
+  /** How a refusal to save starts while the strip holds what is not drawn. */
+  const DRAFT_REFUSED = "Not saved: the sequence and structure typed are not drawn";
   let sequenceField = $state<HTMLInputElement>(), structureField = $state<HTMLInputElement>();
   /** How long typing rests before the drawing follows, in ms. */
   const RETYPE_DELAY = 350;
@@ -281,6 +283,7 @@
       return;
     }
     typedNote = "";
+    if (error.startsWith(DRAFT_REFUSED)) error = "";
     if (!model) load(typedText, "");
     else if (input.structure !== structure) reshape((molecule) => retyped(molecule, input));
     else if (input.sequence !== sequence || String(input.strandEnds) !== String(strandEnds)) {
@@ -620,8 +623,10 @@
         try {
           input = (await checker).parseStructure(content, file.name);
         } catch (err) {
-          // Not a structure: with a drawing open, read it as that drawing's values.
-          if (!edited || !(await openData(file))) throw err;
+          // Not a structure: with a drawing open, read it as that drawing's values. Only a plain text file,
+          // which may be either, says why its values were not read; any other is a structure that is wrong.
+          const plain = kind === "txt" || !kind;
+          if (!edited || (!(await openData(file, !plain)) && !plain)) throw err;
           return;
         }
       }
@@ -675,6 +680,8 @@
     name: string;
     document: Record<string, unknown> | null;
     look?: Look & { valuesText: string; diagram: Diagram };
+    /** The steps to undo and redo, while the editor stays open: a saved file does not hold them. */
+    history?: unknown;
   };
   /** The choices beside a drawing that are a scene's own: how it is drawn and what it was laid out with. */
   type Look = { colorMode: ColorMode; style: Style; numberEvery: number | undefined } & Made;
@@ -718,12 +725,17 @@
         : null,
       // Values read from a data file are kept as written values: they come back with the scene and are saved with it.
       look: { ...lookNow(), valuesText: valuesText.trim() ? valuesText : Array.from(source?.reactivity?.values ?? [], (value) => (Number.isNaN(value) ? "NA" : value)).join(" "), diagram },
+      history: source?.history,
     };
   }
 
   /** Bring a kept drawing back, with its own look. */
   async function restore(kept: Kept) {
     if (kept.document) openDrawing(await checker, kept.document, kept.name, kept.look);
+    if (kept.history && edited) {
+      edited.history = kept.history;
+      revision++;
+    }
     if (!kept.look) return;
     wear(kept.look);
     valuesText = kept.look.valuesText;
@@ -732,11 +744,12 @@
   }
 
   const changeScene = (at: number, change: Partial<Scene>) => (scenes = scenes.map((scene, k) => (k === at ? { ...scene, ...change } : scene)));
-  /** Keep the drawing on screen in its scene. A table row untouched since it was drawn stays a row, to be drawn afresh. */
+  /** Keep the drawing on screen in its scene. A table row untouched since it was drawn (no edit, no data of its own) stays a row, to be drawn afresh. */
   function keepScene(always = false) {
     if (busy || !((model ?? edited) || structure)) return; // a circle or arc plot drawn fresh is kept as its molecule
     const { entry } = scenes[sceneAt];
-    if (always || !entry || model?.canUndo || name !== entry.label) changeScene(sceneAt, { kept: snapshot() });
+    const ownData = !!edited?.reactivity || valuesText.trim() !== (entry?.values?.join(" ") ?? "");
+    if (always || !entry || model?.canUndo || name !== entry.label || ownData) changeScene(sceneAt, { kept: snapshot() });
   }
 
   /** Draw something else in the scene shown: it is no longer the table row it was. */
@@ -803,6 +816,8 @@
   /** One scene saves as the drawing it is; a session of several saves as the first, with the rest beside it under `scenes`. */
   async function saveDrawing() {
     if (busy || !((model ?? edited) || structure)) return; // a layout under way is not yet a drawing to save
+    // What is typed is not what would be saved: say so, and save nothing.
+    if (typedNote) return void (error = `${DRAFT_REFUSED} (${typedNote}). Fix them, then save.`);
     keepScene(true);
     const engine = await checker, shown = lookNow();
     const unread: string[] = [];
@@ -834,7 +849,8 @@
   const PNG_SCALE = 3;
 
   /** Export what the canvas shows (without selection marks), whole and at a size where the labels show. */
-  function exportImage(format: "svg" | "png") {
+  function exportImage(format: "svg" | "png", whole = false) {
+    if (whole) return exportGrid(format);
     if (!drawing || !coloring) return;
     const look = { coloring, style, settings, cutout: transparent }, colors = theme();
     const file = `${name || "untitled"}.${format}`;
@@ -852,6 +868,26 @@
       pen.fillRect(0, 0, w, h);
     }
     sheet.toBlob((blob) => blob && download(file, blob), "image/png");
+  }
+
+  let gallery = $state<ReturnType<typeof Gallery>>();
+  /** Export the grid on screen as one image: its scenes in order, each with its name under it. */
+  function exportGrid(format: "svg" | "png") {
+    const { tiles, columns } = gallery?.grid() ?? { tiles: [], columns: 1 };
+    if (!tiles.length) return;
+    const colors = theme(), file = `${session || name || "untitled"}-grid.${format}`;
+    const svg = new Blob([gridSvg(tiles.map((tile) => ({ ...tile, look: { ...tile.look, cutout: transparent } })), columns, colors, transparent ? null : colors.canvas)], { type: "image/svg+xml" });
+    if (format === "svg") return download(file, svg);
+    const picture = new Image(), url = URL.createObjectURL(svg);
+    picture.onload = () => {
+      const sheet = document.createElement("canvas");
+      sheet.width = picture.width * PNG_SCALE;
+      sheet.height = picture.height * PNG_SCALE;
+      sheet.getContext("2d")!.drawImage(picture, 0, 0, sheet.width, sheet.height);
+      URL.revokeObjectURL(url);
+      sheet.toBlob((blob) => blob && download(file, blob), "image/png");
+    };
+    picture.src = url;
   }
 
   function setOption<T>(current: T, next: T, apply: (value: T) => void, joined = false) {
@@ -917,8 +953,18 @@
     view = held({ scale, ox: width / 2 - ((minX + maxX) / 2) * scale, oy: height / 2 - ((minY + maxY) / 2) * scale });
   }
 
+  /** Select the nucleotide with this number, as the drawing numbers them, and center on it. */
+  function goTo(number: number) {
+    const at = number - (model?.annotations.view.number_start ?? 1);
+    if (!model || !Number.isInteger(at) || at < 0 || at >= model.structure.length) return void (error = `No nucleotide is numbered ${number}`);
+    error = "";
+    edit((m) => m.selectResidue(at));
+    zoomTo([at]);
+  }
+
   function zoomAt(factor: number, sx = width / 2, sy = height / 2) {
-    const scale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.scale * factor));
+    // A drawing that fits only below the smallest zoom is not made larger by zooming out.
+    const scale = Math.min(ZOOM_MAX, Math.max(Math.min(ZOOM_MIN, view.scale), view.scale * factor));
     const k = scale / view.scale;
     fitted = false;
     view = held({ scale, ox: sx - (sx - view.ox) * k, oy: sy - (sy - view.oy) * k });
@@ -1318,21 +1364,29 @@
   });
 
   /** What the data file's loader said: a refusal, or notes on a file it took. */
-  let dataFile = $state<{ error?: string; note?: string }>({});
+  let dataFile = $state<{ error?: string; note?: string; unsure?: { content: string; name: string } }>({});
   let dataInput = $state<HTMLInputElement>();
 
   /** Load a reactivity table (any common column layout) onto the drawing; a refused file changes nothing. */
-  async function openData(file: File | undefined): Promise<boolean> {
+  async function openData(file: File | undefined, quiet = false): Promise<boolean> {
     if (!file) return false;
     if (!edited) return ((error = `${file.name}: open a structure first, then its data`), false);
-    const content = await file.text();
+    return readData(await file.text(), file.name, {}, quiet);
+  }
+
+  /** Read a data file's text onto the drawing. `quiet` leaves the panel as it is when the text is refused: the file was tried as data only in case it was. */
+  function readData(content: string, name: string, columns: ColumnSpec = {}, quiet = false): boolean {
+    if (!edited) return false;
     try {
-      dataFile = { note: edited.loadReactivity(content, file.name) };
+      dataFile = { note: edited.loadReactivity(content, name, columns) };
       valuesText = "";
       [colorMode, tool] = ["data", "select"]; // the Style panel shows what was read
     } catch (err) {
+      if (quiet) return false;
       tool = "select";
-      dataFile = { error: err instanceof Error ? err.message : String(err) };
+      const why = err instanceof Error ? err.message : String(err);
+      // Positions that fit counted from 0 and from 1: the panel asks which, and reads the file again.
+      dataFile = /base=0 or base=1/.test(why) ? { error: "The positions in this file fit the structure counted from 0 and counted from 1. Which is it?", unsure: { content, name } } : { error: why };
     }
     revision++;
     return !dataFile.error;
@@ -1549,7 +1603,7 @@
         event.currentTarget.value = "";
       }}
     />
-    <button class="ghost" disabled={!model} onclick={saveDrawing} title={scenes.length > 1 ? `Save the session: all ${scenes.length.toLocaleString()} scenes in one .rnadoc.json file, to open again as they are (⌘S)` : "Save the drawing as a .rnadoc.json file, to open again as it is (⌘S)"}>Save</button>
+    <button class="ghost" disabled={!model || !!typedNote} onclick={saveDrawing} title={typedNote ? `${DRAFT_REFUSED}: ${typedNote}` : scenes.length > 1 ? `Save the session: all ${scenes.length.toLocaleString()} scenes in one .rnadoc.json file, to open again as they are (⌘S)` : "Save the drawing as a .rnadoc.json file, to open again as it is (⌘S)"}>Save</button>
   {#if scenes.length > 1}
     {@const { here, start, end } = scenePage}
     <div class="pager" role="group" aria-label="Scenes">
@@ -1593,12 +1647,21 @@
       <button class="primary" disabled={!drawing} aria-expanded={popover === "export"} onclick={() => (popover = "export")} title="Write the drawing as an SVG or PNG file">Export</button>
       {#if popover === "export"}
         <div class="pop end" role="dialog" aria-label="Export">
+          {#if scenes.length > 1}<p class="hint">This scene: <b>{name || "untitled"}</b></p>{/if}
           <div class="row first">
             <button onclick={() => exportImage("svg")}>Export SVG</button>
             <button onclick={() => exportImage("png")}>Export PNG</button>
           </div>
+          {#if gridShown && found.length}
+            {@const shown = scenePage.end - scenePage.start}
+            <p class="hint">The grid on screen: {shown.toLocaleString()} scene{shown > 1 ? "s" : ""}, in order, each with its name</p>
+            <div class="row first">
+              <button onclick={() => exportImage("svg", true)}>Grid as SVG</button>
+              <button onclick={() => exportImage("png", true)}>Grid as PNG</button>
+            </div>
+          {/if}
           <label class="ctl"><input type="checkbox" bind:checked={transparent} />Transparent background</label>
-          <p class="hint">The whole drawing as shown, in the current theme, without selection marks.</p>
+          <p class="hint">{scenes.length > 1 ? "One scene, whole" : "The whole drawing"} as shown, in the current theme, without selection marks.</p>
         </div>
       {/if}
     </div>
@@ -1783,8 +1846,17 @@
       ></div>
     {/if}
 
+    {#if !found.length && scenes.length > 1}
+      <div class="landing nomatch">
+        <div class="card">
+          <p role="status">No scenes match{sceneQuery.trim() ? ` “${sceneQuery.trim()}”` : " the filter"}. All {scenes.length.toLocaleString()} are still here.</p>
+          <button class="primary" onclick={() => ([sceneQuery, filter] = ["", { ...NO_FILTER }])}>Clear search</button>
+        </div>
+      </div>
+    {/if}
     {#if gridShown && reader}
       <Gallery
+        bind:this={gallery}
         tiles={found.slice(scenePage.start, scenePage.end).map((at) => at === sceneAt && drawing && coloring
           ? { at, entry: entryOf(at), drawn: { drawing: exportDrawing(drawing), coloring } }
           : { at, entry: entryOf(at), look: lookOf(at), document: scenes[at].kept?.document })}
@@ -1828,7 +1900,7 @@
           {#if scopes.length}
             <div class="seg" role="group" aria-label="Selection scope">
               {#each scopes as scope}
-                <button class:on={scope.active} class:selection={scope.active} onclick={() => edit((m) => m.selectScope(scope.key as ScopeKey))}>
+                <button class:on={scope.active} aria-pressed={scope.active} class:selection={scope.active} onclick={() => edit((m) => m.selectScope(scope.key as ScopeKey))}>
                   {scope.active ? selectionText.name : scope.label}
                 </button>
               {/each}
@@ -1992,9 +2064,13 @@
         </div>
       {/if}
       <div class="zoom" role="group" aria-label="Zoom">
-        <button onclick={() => zoomAt(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <button disabled={view.scale <= ZOOM_MIN} onclick={() => zoomAt(0.8)} aria-label="Zoom out" title="Zoom out (−)">−</button>
         <button class="fit" onclick={fit} aria-label="Fit" title="Fit to window (F)">{Math.round(view.scale * 100)}%</button>
         <button onclick={() => zoomAt(1.25)} aria-label="Zoom in" title="Zoom in (+)">+</button>
+        {#if model && !gridShown}
+          <input class="goto" type="number" step="1" placeholder="Go to" aria-label="Go to nucleotide" title="Type a nucleotide's number and press Enter: it is selected and centered"
+            onkeydown={(event) => event.key === "Enter" && goTo(event.currentTarget.valueAsNumber)} />
+        {/if}
       </div>
       {#if viewer}
         <button onclick={() => window.open(`#${new URLSearchParams({ ...(sequence && { sequence }), structure: withStrands(structure, strandEnds), name })}`)} title="Open this drawing in the rna_draw editor, in a new tab">Edit</button>
@@ -2014,7 +2090,7 @@
       {/if}
       <div class="seg shape" role="group" aria-label="Shape">
         {#each STYLES as option}
-          <button class:on={style === option} title={STYLE_TIPS[option]} onclick={() => setStyle(option)}>{STYLE_NAMES[option]}</button>
+          <button class:on={style === option} aria-pressed={style === option} title={STYLE_TIPS[option]} onclick={() => setStyle(option)}>{STYLE_NAMES[option]}</button>
         {/each}
       </div>
       {#if style === "letters" && drawing && !drawing.sequence}
@@ -2026,12 +2102,20 @@
       {#if dataSummary}
         <div class="fileline">
           <b>{dataSummary.source}</b>
-          <span>{dataSummary.covered} of {dataSummary.total} nt · {+dataSummary.min.toPrecision(3)} to {+dataSummary.max.toPrecision(3)}</span>
+          <span>{dataSummary.covered} of {dataSummary.total} residues have values · {+dataSummary.min.toPrecision(3)} to {+dataSummary.max.toPrecision(3)}</span>
           <button class="link" onclick={removeData}>Remove</button>
         </div>
         {#if dataFile.note}<p class="hint warn">{dataFile.note}</p>{/if}
       {/if}
       {#if dataFile.error}<p class="error" role="alert">{dataFile.error}</p>{/if}
+      {#if dataFile.unsure}
+        {@const { content, name: source } = dataFile.unsure}
+        <div class="row first" role="group" aria-label="Where positions start">
+          <button onclick={() => readData(content, source, { base: 0 })} title="Position 0 is the first nucleotide, so position 1 is the second">Positions start at 0</button>
+          <button onclick={() => readData(content, source, { base: 1 })} title="Position 1 is the first nucleotide">Positions start at 1</button>
+        </div>
+        <p class="hint">Counted from 0, position 1 colors the 2nd nucleotide; counted from 1, the 1st.</p>
+      {/if}
       <div class="row first">
         <button disabled={!result} onclick={() => dataInput?.click()}
           title="A table with a value per nucleotide: columns are found from the header, and a sequence column is checked against the structure. Missing values stay grey, never zero."
@@ -2063,8 +2147,8 @@
           <summary><input type="checkbox" aria-label="Show letters" checked={settings.show_letters} onchange={(e) => setView("show_letters", e.currentTarget.checked)} />Letters<span>{settings.letter_font === "mono" ? "Mono" : "Sans"} · {settings.letter_pct}%</span></summary>
           <div class="ctl"><span>Font</span>
             <div class="seg" role="group" aria-label="Letter font">
-              <button class:on={settings.letter_font === "sans"} onclick={() => setView("letter_font", "sans")}>Sans</button>
-              <button class:on={settings.letter_font === "mono"} onclick={() => setView("letter_font", "mono")}>Mono</button>
+              <button class:on={settings.letter_font === "sans"} aria-pressed={settings.letter_font === "sans"} onclick={() => setView("letter_font", "sans")}>Sans</button>
+              <button class:on={settings.letter_font === "mono"} aria-pressed={settings.letter_font === "mono"} onclick={() => setView("letter_font", "mono")}>Mono</button>
             </div>
           </div>
           <label class="ctl"><span>Bold</span><input type="checkbox" checked={settings.letter_bold} onchange={(e) => setView("letter_bold", e.currentTarget.checked)} /></label>
@@ -2083,7 +2167,7 @@
           <summary><input type="checkbox" aria-label="Show pair marks" checked={settings.show_pairs} onchange={(e) => setView("show_pairs", e.currentTarget.checked)} />Pairs<span>{settings.show_pairs ? (PAIR_MARKS.find(([key]) => key === settings.pair_style)?.[1] ?? "Custom") : "off"}</span></summary>
           <div class="seg" role="group" aria-label="Pair mark" title="Auto draws a rung between circles and GC ═, AU ─, GU ○ between letters">
             {#each PAIR_MARKS as [key, label]}
-              <button class:on={settings.pair_style === key} onclick={() => setView("pair_style", key)}>{label}</button>
+              <button class:on={settings.pair_style === key} aria-pressed={settings.pair_style === key} onclick={() => setView("pair_style", key)}>{label}</button>
             {/each}
           </div>
           {@render slider("Width", "pair_pct", 25, 500)}
@@ -2092,7 +2176,7 @@
           <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => setLook(() => (numberEvery = e.currentTarget.checked ? undefined : 0))} />Numbers<span>{numberEvery === undefined ? "auto" : numberEvery ? `every ${numberEvery}` : "off"}</span></summary>
           <div class="seg" role="group" aria-label="Number every">
             {#each [[undefined, "Auto"], [5, "5"], [10, "10"], [20, "20"]] as const as [every, label]}
-              <button class:on={numberEvery === every} onclick={() => setLook(() => (numberEvery = every))}>{label}</button>
+              <button class:on={numberEvery === every} aria-pressed={numberEvery === every} onclick={() => setLook(() => (numberEvery = every))}>{label}</button>
             {/each}
           </div>
           <label class="ctl"><span>First number</span>
@@ -2420,6 +2504,7 @@
   @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
   .landing { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .landing.nomatch { z-index: 4; background: var(--canvas); }
   .landing .card {
     width: min(480px, 100%);
     border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, var(--line));
@@ -2468,6 +2553,7 @@
   .zoom { display: flex; border-radius: 8px; }
   .zoom button { border: 0; background: none; min-width: 30px; height: 30px; padding: 0 6px; color: var(--muted); }
   .zoom .fit { min-width: 50px; font-family: var(--mono); font-size: 12px; }
+  .zoom .goto { width: 64px; border: 0; border-left: 1px solid var(--line); background: none; padding: 0 6px; color: inherit; font-size: 12px; }
   .corner > .icon { border-radius: 8px; font-weight: 600; }
 
   .app.viewer { grid-template: "stage" 1fr / 1fr; }

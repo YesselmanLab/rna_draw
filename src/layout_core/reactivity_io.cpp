@@ -956,8 +956,13 @@ Alignment align_to_structure(const ReactivityData& data, int length, const std::
     throw std::invalid_argument("all reactivity values are missing (-999/NA); nothing to color");
   }
   if (static_cast<long long>(covered) < length) {
-    alignment.warnings.push_back("reactivity covers " + std::to_string(covered) + "/" +
-                                 std::to_string(length) + " residues; the rest are uncoloured");
+    // Rows that hold no measurement are told apart from residues the file leaves out.
+    const std::string rows = missing > 0 ? " (" + std::to_string(covered) + " rows supplied, " +
+                                               std::to_string(missing) + " missing)"
+                                         : "";
+    alignment.warnings.push_back(std::to_string(covered - missing) + " of " +
+                                 std::to_string(length) + " residues have values" + rows +
+                                 "; the rest are uncoloured");
   }
   const bool is_mostly_missing =
       covered > 0 &&

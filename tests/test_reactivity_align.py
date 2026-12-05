@@ -84,7 +84,7 @@ class TestExplicitIndexAlignment:
         aligned = align_to_structure(data, 43)
         assert aligned.values[26] == 0.27  # residue 27 (1-based) -> index 26
         assert aligned.values[42] == 0.43
-        assert any("covers 5/43" in w for w in aligned.warnings)
+        assert any("5 of 43 residues have values" in w for w in aligned.warnings)
 
     def test_too_long_raises_naming_the_structure_length(self) -> None:
         data = _load("too_long.shape")

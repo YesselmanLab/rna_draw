@@ -7,6 +7,21 @@ change a user would notice.
 
 ### Editor
 
+- Data read from a file stays with its scene: stepping to another scene and back, saving and
+  opening again all keep the values, the missing positions and the range.
+- Undo and redo still work after a visit to another scene.
+- With the grid on screen, **Export** offers the grid as one SVG or PNG, each scene with its name;
+  the menu says which scene the single export writes.
+- **Save** is off, and says why, while the sequence and structure typed are not what is drawn.
+- A data file's summary counts measured values in one way: "3 of 9 residues have values (5 rows
+  supplied, 2 missing)".
+- When a data file's positions fit counted from 0 and from 1, the Data panel asks which.
+- A structure file that cannot be read shows one message and leaves the drawing and its data alone.
+- A search with no match says so in the drawing area, with **Clear search**.
+- Zoom out no longer enlarges a drawing that fits below the smallest zoom.
+- **Go to** beside the zoom buttons selects a nucleotide by number and centers on it.
+- The shape, font, pair and numbering choices tell screen readers which is on.
+
 - A session holds many scenes: a table row, a record of a multi-record file, or a copy made with
   **+ Scene**. Each scene keeps its own style, coloring and layers; **Apply this look to all scenes**
   copies one look to every scene. The grid draws each scene as it was left, hand moves and painted

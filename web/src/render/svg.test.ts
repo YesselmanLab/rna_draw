@@ -3,7 +3,7 @@ import { createEngine, type Diagram, type Engine } from "../engine/core";
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
 import { colorize } from "./color";
 import { toDrawing, type Drawing, type Style, type Theme } from "./paint";
-import { exportFrame, toSvg } from "./svg";
+import { exportFrame, gridSvg, toSvg } from "./svg";
 
 const THEME: Theme = { dark: false, canvas: "#fbfcfc", ink: "#101418", faint: "#7a8580", red: "#d92d20", amber: "#b7791f", accent: "#0f9d8f" };
 let engine: Engine;
@@ -20,6 +20,27 @@ const svg = (d: Drawing, style: Style = "disks", background: string | null = THE
 const count = (text: string, piece: string) => text.split(piece).length - 1;
 /** Every x/y pair a path moves or draws a line to. */
 const points = (text: string) => [...text.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+describe("gridSvg", () => {
+  it("holds every drawing in order with its name, in cells of one size, with no mask name used twice", () => {
+    const tiles = [["((...))", "GGAAACC", "one"], [".....", "AAAAA", "two & <three>"], ["(((...)))", "GGGAAACCC", "four"]].map(([structure, sequence, label]) => {
+      const d = drawing(structure, sequence);
+      return { drawing: d, label, look: { style: "rings" as Style, cutout: true, coloring: colorize("base", { pairMap: d.pairMap, sequence: d.sequence }, false) } };
+    });
+    const text = gridSvg(tiles, 2, THEME, null);
+    expect(count(text, "<svg ")).toBe(4);
+    expect(text.indexOf(">one<")).toBeLessThan(text.indexOf(">two &amp; &lt;three&gt;<"));
+    expect(text.indexOf(">two &amp; &lt;three&gt;<")).toBeLessThan(text.indexOf(">four<"));
+    const frames = tiles.map((tile) => exportFrame(tile.drawing));
+    const cellW = Math.max(...frames.map((frame) => frame.width));
+    expect(text).toContain(`width="${cellW * 2}"`);
+    // The third drawing starts the second row, centered in the first cell.
+    expect(text).toContain(`<svg x="${(cellW - frames[2].width) / 2}"`);
+    const masks = [...text.matchAll(/<mask id="([^"]+)"/g)].map((m) => m[1]);
+    expect(masks.length).toBeGreaterThan(0);
+    expect(new Set(masks).size).toBe(masks.length);
+  });
+});
 
 describe("toSvg", () => {
   it("writes the whole drawing inside its frame, with letters, numbers and ends", () => {

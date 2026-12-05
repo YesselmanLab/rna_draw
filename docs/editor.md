@@ -7,7 +7,7 @@ A static web app (`web/`) that also runs as a desktop app (`electron/`).
 | **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. **MFE** shows the predicted fold of the sequence and its free energy in place of the target structure. Full undo and redo. |
 | **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change and shows a badge only when nucleotides touch. |
 | **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone width and color, and pair styles; light and dark themes. |
-| **Export** | SVG and PNG figures. With *Transparent background* the inside of rings and letters is see-through too, so the figure sits on a page of any color. Drawings save as `.rnadoc.json` and reopen exactly as left. |
+| **Export** | SVG and PNG figures. With *Transparent background* the inside of rings and letters is see-through too, so the figure sits on a page of any color. With the grid on screen, *Grid as SVG* and *Grid as PNG* write its scenes as one figure, in order, each with its name. Drawings save as `.rnadoc.json` and reopen exactly as left. |
 
 ## Tables of structures
 
@@ -77,7 +77,7 @@ one scene, the controls beside **Save** page through them, search them, delete t
 show many side by side; the name at the top left
 opens the session's name and the shown scene's name, and both can be changed. Scenes from a table take
 their names from its `name` column. Each scene keeps its own style: shape, color
-choice and layers. Rows of a table take the look on screen until you edit one, which is then kept as you left it.
+choice and layers. Rows of a table take the look on screen until you edit one or give it data, which is then kept as you left it: its values, and its undo steps while the editor stays open.
 **Apply this look to all scenes**, under Layers, gives every scene the style, coloring and layers of
 the one shown. The grid draws each scene as it was left: its own look, the nucleotides moved by hand
 and the colors painted on them. Data values opened or pasted for a scene are saved with it. Save writes

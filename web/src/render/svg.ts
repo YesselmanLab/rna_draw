@@ -21,6 +21,8 @@ class SvgContext {
   /** The holes cut last, and how many elements there were then: holes cut one after another share a mask. */
   private cut: { paths: string[]; id: number; size: number } | null = null;
   private cuts = 0;
+  /** `tag` keeps the mask names of one drawing apart from another's in the same file. */
+  constructor(private tag = "") {}
   private path = "";
   private dash: number[] = [];
   private saved: number[][] = [];
@@ -65,9 +67,9 @@ class SvgContext {
     if (this.cut?.size === this.elements.length) this.cut.paths.push(this.path);
     else {
       this.cut = { paths: [this.path], id: ++this.cuts, size: this.elements.length + 3 };
-      this.elements.splice(0, this.elements.length, "", `<g mask="url(#cut${this.cut.id})">`, ...this.elements, "</g>");
+      this.elements.splice(0, this.elements.length, "", `<g mask="url(#cut${this.tag}${this.cut.id})">`, ...this.elements, "</g>");
     }
-    this.elements[0] = `<mask id="cut${this.cut.id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><path d="${this.cut.paths.join("")}" fill="#000"/></mask>`;
+    this.elements[0] = `<mask id="cut${this.tag}${this.cut.id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><path d="${this.cut.paths.join("")}" fill="#000"/></mask>`;
   }
   fill() {
     if (this.path && this.globalCompositeOperation === "destination-out") return this.cutAway();
@@ -120,9 +122,9 @@ export function exportDrawing(d: Drawing): Drawing {
  *
  * @param background Fill behind the drawing, or null for a transparent image.
  */
-export function toSvg(d: Drawing, look: Look, theme: Theme, background: string | null): string {
+export function toSvg(d: Drawing, look: Look, theme: Theme, background: string | null, tag = ""): string {
   const { view, width, height } = exportFrame(d);
-  const context = new SvgContext();
+  const context = new SvgContext(tag);
   paint(context as unknown as CanvasRenderingContext2D, exportDrawing(d), view, theme, width, height, look);
   const backdrop = background ? [`<rect width="${width}" height="${height}" fill="${background}"/>`] : [];
   return [
@@ -132,4 +134,24 @@ export function toSvg(d: Drawing, look: Look, theme: Theme, background: string |
     "</svg>",
     "",
   ].join("\n");
+}
+
+/** Height of the name under each drawing of a grid, in pixels. */
+const GRID_LABEL = 22;
+
+/**
+ * Several drawings as one SVG file: a grid `columns` wide in the order given, every
+ * drawing at the same size per nucleotide and centered in its cell, its name under it.
+ */
+export function gridSvg(tiles: { drawing: Drawing; look: Look; label: string }[], columns: number, theme: Theme, background: string | null): string {
+  const frames = tiles.map(({ drawing }) => exportFrame(drawing));
+  const cellW = Math.max(...frames.map((frame) => frame.width)), cellH = Math.max(...frames.map((frame) => frame.height)) + GRID_LABEL;
+  const width = cellW * Math.min(columns, tiles.length), height = cellH * Math.ceil(tiles.length / columns);
+  const cells = tiles.map(({ drawing, look, label }, k) => {
+    const x = (k % columns) * cellW, y = Math.floor(k / columns) * cellH, frame = frames[k];
+    const inner = toSvg(drawing, look, theme, null, `t${k}-`).replace("<svg ", `<svg x="${x + (cellW - frame.width) / 2}" y="${y + (cellH - GRID_LABEL - frame.height) / 2}" `);
+    return `${inner}<text x="${x + cellW / 2}" y="${y + cellH - GRID_LABEL / 2}" fill="${theme.ink}" font-family="sans-serif" font-size="12" text-anchor="middle" dominant-baseline="central">${escape(label)}</text>`;
+  });
+  const backdrop = background ? `<rect width="${width}" height="${height}" fill="${background}"/>\n` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">\n${backdrop}${cells.join("\n")}\n</svg>\n`;
 }

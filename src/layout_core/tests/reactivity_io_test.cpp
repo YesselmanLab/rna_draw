@@ -314,9 +314,10 @@ void test_fitting_warns_and_refuses() {
   const Alignment partial = aligned("1\tNA\n2\t0.5\n", {4, ""}, with_base(1));
   expect_true(same_values(partial.values, {missing, 0.5, missing, missing}), "the rest is missing");
   expect_true(
-      partial.warnings == std::vector<std::string>({"reactivity covers 2/4 residues; the rest are "
-                                                    "uncoloured",
-                                                    "1/2 covered residues are missing (-999/NA)"}),
+      partial.warnings ==
+          std::vector<std::string>(
+              {"1 of 4 residues have values (2 rows supplied, 1 missing); the rest are uncoloured",
+               "1/2 covered residues are missing (-999/NA)"}),
       "partial coverage and mostly-missing files are flagged");
   expect_true(aligned("1\t0.1\n2\t0.2\n", {2, ""}).warnings.empty(), "a full fit warns of nothing");
   expect_true(aligned("1\n2\n3\n", {3, ""}).warnings.size() == 1,

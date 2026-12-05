@@ -74,7 +74,19 @@
    */
   function drawAll() {
     const theme = themeOf(root!, dark);
-    const ready = tiles.map(({ entry, look, document, drawn }) => {
+    const ready = prepare();
+    paintAll(ready, theme);
+  }
+
+  /** The tiles on screen as drawings, in order, and how many the grid puts in a row: what an export of the grid shows. */
+  export function grid() {
+    const drawings = prepare().flatMap((tile, k) => (typeof tile === "string" ? [] : [{ drawing: tile.drawing, look: { coloring: tile.coloring, style: tile.look.style, settings: tile.look.settings }, label: tiles[k].entry.label }]));
+    return { tiles: drawings, columns };
+  }
+
+  /** Each tile as a drawing with its look and colors, or why it cannot be drawn. */
+  function prepare() {
+    return tiles.map(({ entry, look, document, drawn }) => {
       try {
         if (drawn) return { ...drawn, look: look ?? { colorMode, style, settings } };
         const stored = (document?.derived as { layout?: unknown } | undefined)?.layout && (look?.options?.diagram ?? "standard") === "standard";
@@ -96,6 +108,9 @@
         return err instanceof Error ? err.message : String(err);
       }
     });
+  }
+
+  function paintAll(ready: ReturnType<typeof prepare>, theme: ReturnType<typeof themeOf>) {
     const ratio = window.devicePixelRatio || 1;
     const fits = ready.map((tile, k) => (typeof tile === "string" ? null : fitView(tile.drawing, canvases[k].clientWidth, canvases[k].clientHeight, TILE_MARGIN, true)));
     ready.forEach((tile, k) => {
