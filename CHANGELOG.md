@@ -20,6 +20,27 @@ change a user would notice.
   grid export too).
 - Sequence and Structure line up letter over bracket, with their labels in one column.
 
+- Values typed or pasted belong to the drawing they were pasted on: they move with their
+  nucleotides when one is inserted or deleted, come back with undo and redo, and are dropped when
+  another structure is opened. The Data panel names them **Pasted values**, with their own coverage
+  and range; they take the place of a data file.
+- A pasted entry that is not a number is refused by position and text (`Value 3 ("oops")`), not
+  drawn as missing. `NA` stays the way to write a missing value.
+- Saved while **MFE** is shown, a drawing keeps the structure as given: after opening it again,
+  **Target** puts that structure back.
+- Export has **Include measurement legend**: the color ramp, the values at its ends and the color
+  of a missing value, under the drawing, in SVG and PNG.
+- A highlight on a single nucleotide shows on the canvas and in PNG.
+- A `.ct` file whose strands end (a row with no next row) opens as separate strands. A `.ct` or
+  `.bpseq` file whose pairs do not agree (row 1 names 9, row 9 names nothing) is refused, naming
+  both rows.
+- A table row that cannot be drawn says why in its grid tile and opens with its own text in the
+  Sequence and Structure fields; putting it right there draws it, and the scene keeps the
+  correction.
+- An open menu (Export, Help) takes the keyboard: Tab moves through it, Escape closes it and hands
+  the focus back, and Delete or a letter no longer edits the drawing behind it.
+- Deleting a nucleotide no longer shows a stray `undefined` label while the new layout is made.
+
 - Data read from a file stays with its scene: stepping to another scene and back, saving and
   opening again all keep the values, the missing positions and the range.
 - Undo and redo still work after a visit to another scene.

@@ -574,7 +574,11 @@ describe("annotations", () => {
         expect(tube.alpha).toBeLessThan(1);
         expect(tube.width).toBeGreaterThan(2 * d.nodeR * view.scale);
       }
-      expect(at(...tubes[1].path.lines[0])).toBe(at(d.x[5] * view.scale + view.ox, d.y[5] * view.scale + view.oy));
+      // The dot is a line with some length, however little: one with none is not drawn.
+      const [[mx, my]] = tubes[1].path.moves, [[lx, ly]] = tubes[1].path.lines;
+      expect(at(mx, my)).toBe(at(d.x[5] * view.scale + view.ox, d.y[5] * view.scale + view.oy));
+      expect(Math.hypot(lx - mx, ly - my)).toBeGreaterThan(0);
+      expect(Math.hypot(lx - mx, ly - my)).toBeLessThan(0.1);
     }
   });
 

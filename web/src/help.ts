@@ -23,7 +23,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
   ["Look (Style tool)", [
     ["Color", [], "By base, pairing, element, position, strand or your own data; Plain leaves only the colors you gave."],
     ["Shape", [], "Disks, rings, letters alone, or a trace of the backbone for large molecules."],
-    ["Data", [], "Open a file with a value per nucleotide (SHAPE, DMS) or paste the values. Missing values stay grey."],
+    ["Data", [], "Open a file with a value per nucleotide (SHAPE, DMS) or paste the values, NA for a missing one. Missing values stay grey. Export can add the legend."],
     ["Customize appearance", [], "Size and show the circles, letters, backbone, pair marks and numbers."],
     ["Layout (Move or Rotate tool)", [], "Standard drawing, circle plot or arc plot; the exterior loop as a line, arc or circle; mirror, tighten or loosen; widen helices to make room for pair symbols; draw pseudoknots as helices."],
   ]],

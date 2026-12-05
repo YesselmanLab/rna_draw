@@ -111,6 +111,18 @@ void test_tables_read() {
   const StructureInput bpseq = parse_bpseq(bpseq_text);
   expect_true(bpseq.name.empty() && bpseq.sequence == "GAU-C" && bpseq.structure == "(...)",
               ".bpseq rows, other lines skipped");
+  const StructureInput duplex = parse_ct(
+      "6 duplex\n1 G 0 2 6 1\n2 G 1 3 5 2\n3 G 2 0 4 3\n4 C 0 5 3 4\n5 C 4 6 2 5\n"
+      "6 C 5 0 1 6\n");
+  expect_true(duplex.structure == "((()))" && duplex.strand_ends == std::vector<int>{2},
+              "a strand ends where a row names no next row");
+  expect_true(ct.strand_ends.empty() && bpseq.strand_ends.empty(), "one strand has no strand ends");
+  expect_true(mentions(error_of([] { (void)parse_bpseq("1 G 3\n2 A 0\n3 C 0\n"); }),
+                       "row 1 pairs with 3, but row 3 is unpaired"),
+              "a partner named from the 5' row only is rejected");
+  expect_true(mentions(error_of([] { (void)parse_bpseq("1 G 0\n2 A 0\n3 C 1\n"); }),
+                       "row 3 pairs with 1, but row 1 is unpaired"),
+              "a partner named from the 3' row only is rejected");
   expect_true(mentions(error_of([] { (void)parse_ct("no header"); }), "no length"),
               "a table without a length is rejected");
   expect_true(mentions(error_of([] { (void)parse_ct("5 name\n"); }), "no rows"),

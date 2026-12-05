@@ -10,9 +10,9 @@
   import { FILE_GUIDE, REFERENCE, TOUR } from "./help";
   import Gallery from "./Gallery.svelte";
   import { filterTest, matches, NO_FILTER, partners, readFrame, readTable, sharedEnds, tableEntries, trimmed, type Entry } from "./io/table";
-  import { parseValues } from "./io/parse";
+  import { parseValues, writeValues } from "./io/parse";
   import { SCHEMA, openDocument, toDocument } from "./model/document";
-  import { exportDrawing, exportFrame, gridSvg, toSvg } from "./render/svg";
+  import { exportDrawing, exportFrame, gridSvg, paintExport, toSvg } from "./render/svg";
   import { DEFAULT_VIEW, type View as DisplaySettings } from "./model/annotations";
   import { EditorModel, type Result, type ScopeKey } from "./model/model";
   import { PAIR_SYMBOLS } from "./model/pairs";
@@ -187,13 +187,16 @@
       const changes = !!map || JSON.stringify(made) !== JSON.stringify(edited.layout.made) || edited.x.some((at, i) => at !== x[i]) || edited.y.some((at, i) => at !== y[i]);
       if (!joinsUndo && changes) edited.pushUndo();
       joinsUndo = false;
-      if (map) edited.restructure(structure, reply.result, map);
-      else edited.keepingSelection(() => edited!.adopt(reply.result));
+      if (map) {
+        edited.restructure(structure, reply.result, map);
+        showValues(); // the values moved with their nucleotides
+      } else edited.keepingSelection(() => edited!.adopt(reply.result));
     } else {
       // Another molecule: the layers on screen stay, so every scene and table row is drawn alike.
       const view = rowView ?? model?.annotations.view;
       model = edited = new EditorModel(engine, structure, reply.result);
       if (view) model.annotations.view = { ...view };
+      adoptValues();
     }
     result = reply.result;
     edit((m) => {
@@ -292,7 +295,8 @@
     }
     typedNote = "";
     if (error.startsWith(DRAFT_REFUSED)) error = "";
-    if (!model) load(typedText, "");
+    // A table row put right in the strip is a drawing of its own from then on, kept with its scene.
+    if (!model) void load(typedText, name).then((ok) => ok && scenes[sceneAt].entry && changeScene(sceneAt, { entry: undefined }));
     else if (input.structure !== structure) reshape((molecule) => retyped(molecule, input));
     else if (input.sequence !== sequence || String(input.strandEnds) !== String(strandEnds)) {
       commit((m) => {
@@ -395,7 +399,7 @@
   }
 
   /** Draw the structure in the text box. An unnamed, different structure does not keep the last one's name. */
-  async function draw(label = "") {
+  async function draw(label = "", values?: string) {
     let input;
     try {
       const engine = await checker;
@@ -403,11 +407,18 @@
       engine.pairMap(input.structure); // unmatched brackets are refused here, before anything on screen changes
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
-      // A table row that cannot be read shows nothing, not the row before it.
-      if (label && scenes[sceneAt].entry && !scenes[sceneAt].kept) [model, edited, result, name] = [null, null, null, label];
-      return;
+      // A table row that cannot be read shows nothing of the row before it: its own text stands in the strip, to be put right.
+      if (label && scenes[sceneAt].entry && !scenes[sceneAt].kept) {
+        const row = scenes[sceneAt].entry!;
+        [model, edited, result, name, structure, sequence, strandEnds] = [null, null, null, label, "", undefined, []];
+        await tick();
+        [typedSequence, typedStructure] = [row.sequence ?? "", row.structure];
+      }
+      return false;
     }
     name = input.name ?? (label || (input.structure === structure ? name : ""));
+    // Measurements belong to the molecule they were made on: another one starts without them.
+    if (values !== undefined || input.structure.length !== structure.length || input.sequence !== sequence) [valuesText, valuesError, dataFile] = [values ?? "", "", {}];
     ({ sequence, structure, strandEnds } = input);
     edited = null; // Draw starts a fresh drawing
     showsMfe = false;
@@ -416,6 +427,7 @@
     opened = {};
     loadNote = "";
     relayout();
+    return true;
   }
 
   /** What the text box reads as, shown as it is typed. */
@@ -440,16 +452,17 @@
     worker.postMessage(request);
   }
 
-  function load(content: string, label: string) {
+  /** Draw `content`; `values` are the ones it comes with, none for a file's structure. */
+  function load(content: string, label: string, values?: string) {
     text = content;
-    return draw(label);
+    return draw(label, values);
   }
 
-  function loadExample(example: Entry) {
+  function loadExample(example: Entry, values?: string) {
     const lines = [`>${example.label}`];
     if (example.sequence) lines.push(example.sequence);
     lines.push(example.structure);
-    return load(lines.join("\n"), example.label);
+    return load(lines.join("\n"), example.label, values);
   }
 
   /**
@@ -561,8 +574,7 @@
       nextView = rowLook.view;
     }
     diagram = "standard";
-    loadExample(row);
-    valuesText = row.values?.join(" ") ?? "";
+    loadExample(row, row.values?.join(" ") ?? "");
   }
 
   /** How many drawings the grid shows at once; 0 shows the one in the editor. */
@@ -640,7 +652,7 @@
       }
       [scenes, sceneAt, session, sceneQuery, filter] = [[{ kept: null }], 0, label, "", { ...NO_FILTER }];
       if (parsed) await openScenes(parsed, label);
-      else load(written(input!), input!.name ?? label);
+      else load(written(input!), input!.name ?? label, "");
     } catch (err) {
       error = `${file.name}: ${err instanceof Error ? err.message : String(err)}`;
     }
@@ -668,7 +680,7 @@
     [diagram, exterior, orientation] = ["standard", "auto", "auto"];
     if (loaded.annotations.view.render_style === "letters") style = "letters";
     else if (style === "letters") style = "disks";
-    dataFile = {};
+    [dataFile, valuesText, valuesError] = [{}, "", ""];
     model = edited = loaded;
     result = loaded.layout;
     revision++;
@@ -687,7 +699,7 @@
   type Kept = {
     name: string;
     document: Record<string, unknown> | null;
-    look?: Look & { valuesText: string; diagram: Diagram };
+    look?: Look & { valuesText: string; diagram: Diagram; /** The structure as given, when the predicted fold is the one drawn. */ target?: string | null };
     /** The steps to undo and redo, while the editor stays open: a saved file does not hold them. */
     history?: unknown;
   };
@@ -732,7 +744,7 @@
         : structure ? { schema: SCHEMA, source: { structure: { ss: structure, seq: sequence ?? "", strand_ends: [...strandEnds] } } }
         : null,
       // Values read from a data file are kept as written values: they come back with the scene and are saved with it.
-      look: { ...lookNow(), valuesText: valuesText.trim() ? valuesText : Array.from(source?.reactivity?.values ?? [], (value) => (Number.isNaN(value) ? "NA" : value)).join(" "), diagram },
+      look: { ...lookNow(), valuesText: valuesText.trim() ? valuesText : writeValues(source?.reactivity?.values ?? []), diagram, target: showsMfe ? target : null },
       history: source?.history,
     };
   }
@@ -747,6 +759,9 @@
     if (!kept.look) return;
     wear(kept.look);
     valuesText = kept.look.valuesText;
+    adoptValues();
+    // Saved while the predicted fold was shown: the structure as given comes back with it.
+    if (kept.look.target?.length === structure.length && foldable) [target, showsMfe] = [kept.look.target, true];
     // A circle or arc plot is not saved as a drawing: lay it out again.
     if (kept.document && kept.look.diagram !== "standard") setOption(diagram, kept.look.diagram, (next) => (diagram = next));
   }
@@ -756,7 +771,7 @@
   function keepScene(always = false) {
     if (busy || !((model ?? edited) || structure)) return; // a circle or arc plot drawn fresh is kept as its molecule
     const { entry } = scenes[sceneAt];
-    const ownData = !!edited?.reactivity || valuesText.trim() !== (entry?.values?.join(" ") ?? "");
+    const ownData = (!!edited?.reactivity && edited.reactivity.source !== PASTED) || valuesText.trim() !== (entry?.values?.join(" ") ?? "");
     if (always || !entry || model?.canUndo || name !== entry.label || ownData) changeScene(sceneAt, { kept: snapshot() });
   }
 
@@ -791,8 +806,8 @@
   const typeOver = (field: HTMLInputElement | HTMLTextAreaElement) => (field.focus(), field.select());
 
   /** A scene's choices as a saved file holds them, and read back; a file without them keeps the choices on screen. */
-  const savedLook = ({ colorMode, style, valuesText, numberEvery, diagram, exterior, orientation, dockPseudoknots, helixWidth }: NonNullable<Kept["look"]>) =>
-    ({ color_by: colorMode, shape: style, values: valuesText, number_every: numberEvery ?? null, diagram, exterior, orientation, dock_pseudoknots: dockPseudoknots, helix_width: helixWidth });
+  const savedLook = ({ colorMode, style, valuesText, numberEvery, diagram, exterior, orientation, dockPseudoknots, helixWidth, target }: NonNullable<Kept["look"]>) =>
+    ({ color_by: colorMode, shape: style, values: valuesText, number_every: numberEvery ?? null, diagram, exterior, orientation, dock_pseudoknots: dockPseudoknots, helix_width: helixWidth, ...(target && { target }) });
   function readLook(scene: Record<string, unknown> | undefined): Kept["look"] {
     if (!scene || !((scene.color_by as string) in COLOR_NAMES) || !STYLES.includes(scene.shape as Style)) return undefined;
     return {
@@ -805,6 +820,7 @@
       orientation: ORIENTATIONS.includes(scene.orientation as Orientation) ? (scene.orientation as Orientation) : "auto",
       dockPseudoknots: scene.dock_pseudoknots === true,
       helixWidth: typeof scene.helix_width === "number" ? scene.helix_width : 1,
+      target: typeof scene.target === "string" ? scene.target : null,
     };
   }
 
@@ -853,6 +869,8 @@
   }
 
   let transparent = $state(false);
+  /** Whether an export of measurements carries their scale: the color ramp, the values at its ends and the color of a missing value. */
+  let withLegend = $state(true);
   /** Pixels per unit of an exported PNG: sharp at print sizes. */
   const PNG_SCALE = 3;
 
@@ -862,14 +880,14 @@
     if (!drawing || !coloring) return;
     const look = { coloring, style, settings, cutout: transparent }, colors = theme();
     const file = `${name || "untitled"}.${format}`;
-    if (format === "svg") return download(file, new Blob([toSvg(drawing, look, colors, transparent ? null : colors.canvas)], { type: "image/svg+xml" }));
-    const { view: frame, width: w, height: h } = exportFrame(drawing);
+    if (format === "svg") return download(file, new Blob([toSvg(drawing, look, colors, transparent ? null : colors.canvas, "", withLegend)], { type: "image/svg+xml" }));
+    const { width: w, height: h } = exportFrame(drawing, withLegend ? coloring.legend : undefined);
     const sheet = document.createElement("canvas");
     sheet.width = w * PNG_SCALE;
     sheet.height = h * PNG_SCALE;
     const pen = sheet.getContext("2d")!;
     pen.scale(PNG_SCALE, PNG_SCALE);
-    paint(pen, exportDrawing(drawing), frame, colors, w, h, look);
+    paintExport(pen, drawing, look, colors, withLegend);
     if (!transparent) {
       pen.globalCompositeOperation = "destination-over";
       pen.fillStyle = colors.canvas;
@@ -884,7 +902,7 @@
     const { tiles, columns } = gallery?.grid() ?? { tiles: [], columns: 1 };
     if (!tiles.length) return;
     const colors = theme(), file = `${session || name || "untitled"}-grid.${format}`;
-    const svg = new Blob([gridSvg(tiles.map((tile) => ({ ...tile, look: { ...tile.look, cutout: transparent } })), columns, colors, transparent ? null : colors.canvas)], { type: "image/svg+xml" });
+    const svg = new Blob([gridSvg(tiles.map((tile) => ({ ...tile, look: { ...tile.look, cutout: transparent } })), columns, colors, transparent ? null : colors.canvas, withLegend)], { type: "image/svg+xml" });
     if (format === "svg") return download(file, svg);
     const picture = new Image(), url = URL.createObjectURL(svg);
     picture.onload = () => {
@@ -1147,6 +1165,7 @@
       ({ style, colorMode, numberEvery } = m.look as { style: Style; colorMode: ColorMode; numberEvery: number | undefined });
     });
     sync();
+    showValues();
     // A step back onto the predicted fold shows it as the fold again.
     if (target !== structure && folded?.sequence === foldable && folded.structure === structure) showsMfe = true;
     const to = model?.layout;
@@ -1186,6 +1205,17 @@
     } else if (!structure) void loadExample(examples[0]); // never an empty editor: it opens on tRNA-Phe
   }
 
+  // A menu takes the focus when it opens, so Tab goes on through it, and gives it back when it closes.
+  $effect(() => {
+    if (!popover) return;
+    const opener = document.activeElement;
+    void tick().then(() => document.querySelector<HTMLElement>('.pop[role="dialog"] :is(button, input, select, textarea, a[href]):not([disabled])')?.focus());
+    return () => {
+      const left = document.activeElement;
+      if (opener instanceof HTMLElement && opener.isConnected && (!left || left === document.body)) opener.focus();
+    };
+  });
+
   /** Keys that step through the scenes; the arrows do when they are not nudging a selection. */
   const SCENE_STEPS: Record<string, number> = { PageDown: 1, PageUp: -1, ArrowRight: 1, ArrowLeft: -1 };
   function onKey(event: KeyboardEvent) {
@@ -1197,11 +1227,12 @@
     if (command && event.key === "Enter") drawFresh(draw);
     else if (command && window.rnaDrawHost) return; // the shell's menu runs these
     else if (command && event.key.toLowerCase() === "s") saveDrawing();
+    else if (event.key === "Escape" && popover) popover = null; // from a field of the menu too
     else if (typing) return;
+    else if (popover) return; // an open menu keeps the keys from the drawing behind it
     else if (command && event.key.toLowerCase() === "z") event.shiftKey ? redo() : undo();
     else if (command && event.key.toLowerCase() === "y") redo();
     else if (command) return;
-    else if (event.key === "Escape" && popover) popover = null;
     else if (event.key === "Escape" && tourAt >= 0) endTour();
     else if (event.key in NUDGES && model?.selected.size && (tool === "move" || tool === "rotate")) {
       const [dx, dy] = NUDGES[event.key];
@@ -1230,6 +1261,8 @@
     event.preventDefault();
   }
 
+  /** The molecule drawn: while an edit is laid out the editor already holds the next one, the drawing still the last, with its own letters. */
+  const drawn = $derived.by(() => (void revision, model ? { sequence: model.annotations.sequence?.trim() || undefined, structure: model.structure } : { sequence, structure }));
   /** What the painter draws: the model's current coordinates, or the diagram as laid out. */
   const drawing = $derived.by(() => {
     void revision;
@@ -1237,7 +1270,7 @@
     if (!model) return toDrawing(result, result.x, result.y, { sequence, strandEnds, overlapping: [] });
     // The model's own layout: undo can step back to an earlier one than the last result.
     return toDrawing(model.layout, model.x, model.y, {
-      sequence, strandEnds: model.annotations.strandEnds, overlapping: overlapWarnings ? model.overlaps : [], selected: model.selected, differing, pivot: model.pivot,
+      sequence: drawn.sequence, strandEnds: model.annotations.strandEnds, overlapping: overlapWarnings ? model.overlaps : [], selected: model.selected, differing, pivot: model.pivot,
       highlights: model.annotations.highlights, pairs: model.drawnPairs(), numberStart: model.annotations.view.number_start, numberEvery,
     });
   });
@@ -1403,8 +1436,37 @@
 
   function removeData() {
     if (edited) edited.reactivity = null;
-    dataFile = {};
+    [dataFile, valuesText, valuesError] = [{}, "", ""];
     revision++;
+  }
+
+  /** What the values typed or pasted are called in the Data panel. */
+  const PASTED = "Pasted values";
+  /** Why the list in the values box is not the one drawn. */
+  let valuesError = $state("");
+  /**
+   * Put the list in the values box onto the drawing, in place of any data file: the drawing holds one set of
+   * values, which then follow their nucleotides through edits and undo. A list that cannot be read changes nothing.
+   */
+  function adoptValues() {
+    valuesError = "";
+    if (!edited) return;
+    if (!valuesText.trim()) return void (edited.reactivity?.source === PASTED && removeData());
+    try {
+      edited.reactivity = { values: parseValues(valuesText, edited.structure.length), source: PASTED };
+      dataFile = {};
+    } catch (err) {
+      valuesError = err instanceof Error ? err.message : String(err);
+    }
+    revision++;
+  }
+  function pasteValues(list: string) {
+    valuesText = list;
+    adoptValues();
+  }
+  /** Show the drawing's own values in the box, after an edit, undo or redo moved them with their nucleotides. */
+  function showValues() {
+    [valuesText, valuesError] = [edited?.reactivity?.source === PASTED ? writeValues(edited.reactivity.values) : "", ""];
   }
 
   /** The loaded data file, for the panel: its name, coverage and range. */
@@ -1413,7 +1475,8 @@
   const data = $derived.by(() => {
     void revision;
     if (!result) return {};
-    if (!valuesText.trim()) return { values: edited?.reactivity?.values };
+    if (edited || !valuesText.trim()) return { values: edited?.reactivity?.values, error: valuesError };
+    // A circle or arc plot drawn fresh has no drawing to hold the values: they are read as written.
     try {
       return { values: parseValues(valuesText, result.x.length) };
     } catch (err) {
@@ -1423,8 +1486,8 @@
   /** The mode the drawing is in: base colors need letters, so without a sequence they stand in as pairing. */
   const shownMode = $derived<ColorMode>(colorMode === "base" && !sequence ? "paired" : colorMode);
   /** Every pair of the drawing, a pseudoknot's too: the layout's own map holds only the pairs drawn as rungs. */
-  const allPairs = $derived(result && (reader && structure.length === result.x.length ? reader.pairMap(structure) : result.pairMap));
-  const modeColoring = $derived(result && colorize(colorMode, { pairMap: result.pairMap, allPairs: allPairs ?? undefined, sequence, values: data.values, strandEnds }, dark));
+  const allPairs = $derived(result && (reader && drawn.structure.length === result.x.length ? reader.pairMap(drawn.structure) : result.pairMap));
+  const modeColoring = $derived(result && colorize(colorMode, { pairMap: result.pairMap, allPairs: allPairs ?? undefined, sequence: drawn.sequence, values: data.values, strandEnds }, dark));
   const coloring = $derived.by(() => (void revision, modeColoring && model ? withFills(modeColoring, model.annotations.colors) : modeColoring));
   /** How many pairs lie inside the selection: those are the ones a pair symbol goes on. */
   const selectedPairs = $derived.by(() => (void revision, model?.pairsInSelection().length ?? 0));
@@ -1479,7 +1542,7 @@
   /** Stand-in values for trying the data coloring: unpaired nucleotides read higher. */
   function fillDemoValues() {
     if (!drawing) return;
-    valuesText = demoValues(Array.from(drawing.pairMap, (partner) => partner >= 0)).join(" ");
+    pasteValues(demoValues(Array.from(drawing.pairMap, (partner) => partner >= 0)).join(" "));
   }
 
   /** The tour step shown, or -1 when the tour is off. */
@@ -1671,6 +1734,9 @@
             </div>
           {/if}
           <label class="ctl"><input type="checkbox" bind:checked={transparent} />Transparent background</label>
+          {#if coloring?.legend.kind === "ramp"}
+            <label class="ctl" title="The color ramp, the values at its two ends and the color of a missing value, under the drawing"><input type="checkbox" bind:checked={withLegend} />Include measurement legend</label>
+          {/if}
           <p class="hint">{scenes.length > 1 ? "One scene, whole" : "The whole drawing"} as shown, in the current theme, without selection marks.</p>
         </div>
       {/if}
@@ -2130,7 +2196,7 @@
       {#if dataSummary}
         <div class="fileline">
           <b>{dataSummary.source}</b>
-          <span>{dataSummary.covered} of {dataSummary.total} residues have values · {+dataSummary.min.toPrecision(3)} to {+dataSummary.max.toPrecision(3)}</span>
+          <span>{dataSummary.covered} of {dataSummary.total} residues have values{dataSummary.covered ? ` · ${+dataSummary.min.toPrecision(3)} to ${+dataSummary.max.toPrecision(3)}` : ""}</span>
           <button class="link" onclick={removeData}>Remove</button>
         </div>
         {#if dataFile.note}<p class="hint warn">{dataFile.note}</p>{/if}
@@ -2154,7 +2220,8 @@
       {#if colorMode === "data"}
         <textarea
           class="values"
-          bind:value={valuesText}
+          value={valuesText}
+          oninput={(event) => pasteValues(event.currentTarget.value)}
           spellcheck="false"
           rows="3"
           aria-label="Values, one per nucleotide"

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createEngine } from "../engine/core";
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
-import { parseValues } from "./parse";
+import { parseValues, writeValues } from "./parse";
 
 // The readers are the C++ engine's (`structure_io.hpp`); its own test covers each rule.
 const engine = createEngine(await createRnaLayout());
@@ -95,5 +95,7 @@ describe("parseValues", () => {
   });
   it("rejects a count that is not one per nucleotide", () => {
     expect(() => parseValues("1 2 3", 4)).toThrow("Expected 4 values");
+    expect(() => parseValues("0 1 oops 3", 4)).toThrow('Value 3 ("oops") is not a number');
+    expect(writeValues(parseValues("0 NA 0.25", 3))).toBe("0 NA 0.25");
   });
 });

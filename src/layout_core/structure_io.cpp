@@ -139,19 +139,49 @@ bool crosses(std::pair<int, int> a, std::pair<int, int> b) {
          (b.first < a.first && a.first < b.second && b.second < a.second);
 }
 
-/// One row of a table file: its letter and 1-based index and partner.
+/// One row of a table file: its letter and 1-based index and partner. A connectivity table also
+/// names the rows before and after along the strand, 0 where the strand ends.
 struct TableRow {
   std::string letter;
   long index = 0;
   long partner = 0;
+  long before = -1;
+  long after = -1;
 };
 
-/// A table's rows as a structure; each pair is taken from its 5' row.
+std::string partner_text(const TableRow& row) {
+  return "row " + std::to_string(row.index) +
+         (row.partner > 0 ? " pairs with " + std::to_string(row.partner) : " is unpaired");
+}
+
+/// Refuses a table where one row names a partner that does not name it back.
+void require_reciprocal(const std::vector<TableRow>& rows) {
+  const long length = static_cast<long>(rows.size());
+  for (const TableRow& row : rows) {
+    if (row.partner < 1 || row.partner > length) {
+      continue;
+    }
+    const TableRow& other = rows[static_cast<std::size_t>(row.partner - 1)];
+    if (other.index == row.partner && other.partner != row.index) {
+      throw std::invalid_argument("The pairs do not agree: " + partner_text(row) + ", but " +
+                                  partner_text(other));
+    }
+  }
+}
+
+/// A table's rows as a structure; each pair is taken from its 5' row. A strand ends where a row
+/// has no row after it, or the next has none before it.
 StructureInput from_table(const std::vector<TableRow>& rows, std::string name) {
+  require_reciprocal(rows);
   StructureInput input;
   input.name = std::move(name);
   std::vector<std::pair<int, int>> pairs;
   const long length = static_cast<long>(rows.size());
+  for (std::size_t at = 0; at + 1 < rows.size(); ++at) {
+    if (rows[at].after == 0 || rows[at + 1].before == 0) {
+      input.strand_ends.push_back(static_cast<int>(at));
+    }
+  }
   for (const TableRow& row : rows) {
     input.sequence += row.letter;
     // Bounded here so the narrowing below is safe; a partner past the end is dropped either way.
@@ -292,9 +322,8 @@ StructureInput parse_structure_text(const std::string& text) {
     // structure side by side is read whole; otherwise only its first word
     // counts, as with RNAfold's "(((...))) (-3.20)".
     Row words = words_of(line);
-    const bool in_groups =
-        std::all_of(words.begin(), words.end(), is_sequence) ||
-        std::all_of(words.begin(), words.end(), is_structure);
+    const bool in_groups = std::all_of(words.begin(), words.end(), is_sequence) ||
+                           std::all_of(words.begin(), words.end(), is_structure);
     const bool side_by_side = words.size() == 2 && is_sequence(words[0]) &&
                               is_structure(words[1]) && words[0].size() == words[1].size();
     if (!in_groups && !side_by_side) {
@@ -337,7 +366,8 @@ StructureInput parse_ct(const std::string& text) {
     const std::optional<long> index = row.size() < 6 ? std::nullopt : integer_of(row[0]);
     const std::optional<long> partner = row.size() < 6 ? std::nullopt : integer_of(row[4]);
     if (index && partner) {
-      table.push_back({row[1], *index, *partner});
+      table.push_back({row[1], *index, *partner, integer_of(row[2]).value_or(-1),
+                       integer_of(row[3]).value_or(-1)});
     }
   }
   if (table.empty()) {

@@ -7,7 +7,7 @@ A static web app (`web/`) that also runs as a desktop app (`electron/`).
 | **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. **MFE** shows the predicted fold of the sequence and its free energy in place of the target structure. Full undo and redo. |
 | **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change and shows a badge only when nucleotides touch. |
 | **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone width and color, and pair styles; light and dark themes. |
-| **Export** | SVG and PNG figures. With *Transparent background* the inside of rings and letters is see-through too, so the figure sits on a page of any color. With the grid on screen, *Grid as SVG* and *Grid as PNG* write its scenes as one figure, in order, each with its name. Drawings save as `.rnadoc.json` and reopen exactly as left. |
+| **Export** | SVG and PNG figures. With *Transparent background* the inside of rings and letters is see-through too, so the figure sits on a page of any color. When the drawing is colored by data, *Include measurement legend* adds the color ramp, the values at its ends and the color of a missing value under it. With the grid on screen, *Grid as SVG* and *Grid as PNG* write its scenes as one figure, in order, each with its name. Drawings save as `.rnadoc.json` and reopen exactly as left. |
 
 ## Tables of structures
 
@@ -80,7 +80,7 @@ their names from its `name` column. Each scene keeps its own style: shape, color
 choice and layers. Rows of a table take the look on screen until you edit one or give it data, which is then kept as you left it: its values, and its undo steps while the editor stays open.
 **Apply this look to all scenes**, under Customize appearance, gives every scene the style, coloring and layers of
 the one shown. The grid draws each scene as it was left: its own look, the nucleotides moved by hand
-and the colors painted on them. Data values opened or pasted for a scene are saved with it. Save writes
+and the colors painted on them. Data values opened or pasted for a scene are saved with it, and so is the structure as given when the predicted fold is the one shown. Save writes
 every scene to the one `.rnadoc.json` file, named after the session, and Open brings them all back; the Python package reads the first scene and keeps the
 rest when it saves. Undo steps back within a scene, not across a switch of scenes.
 

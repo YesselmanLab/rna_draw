@@ -133,6 +133,19 @@ describe("toSvg", () => {
     expect(odd).toMatch(/font-family="ui-sans-serif, system-ui, sans-serif" font-size="[\d.]+" font-weight="600" text-anchor="middle"/);
   });
 
+  it("draws the scale of the measurements under the drawing when asked, in a taller frame", () => {
+    const d = drawing("((...))", "GGAAACC");
+    const look = { style: "disks" as Style, coloring: colorize("data", { pairMap: d.pairMap, values: Float64Array.of(0, NaN, NaN, 0.2, NaN, NaN, 20) }, false) };
+    const plain = toSvg(d, look, THEME, null), keyed = toSvg(d, look, THEME, null, "", true);
+    expect(plain).not.toContain("no data");
+    for (const label of [">0<", ">20<", ">no data<"]) expect(keyed).toContain(label);
+    expect(exportFrame(d, look.coloring.legend).height).toBeGreaterThan(exportFrame(d).height);
+    expect(exportFrame(d, look.coloring.legend).width).toBeGreaterThanOrEqual(exportFrame(d).width);
+    // A scale from 0 to 100 is not the picture of one from 0 to 20.
+    const other = { ...look, coloring: colorize("data", { pairMap: d.pairMap, values: Float64Array.of(0, NaN, NaN, 1, NaN, NaN, 100) }, false) };
+    expect(toSvg(d, other, THEME, null, "", true)).not.toBe(keyed);
+  });
+
   it("handles an empty drawing", () => {
     const empty = svg(drawing(""));
     expect(empty).toMatch(/^<svg [^>]*viewBox="0 0 \d+ \d+"/);

@@ -99,9 +99,10 @@
           };
         }
         const { structure, sequence, strandEnds } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
+        const allPairs = engine.pairMap(structure); // unmatched brackets are refused here, before a layout is made of them
         const layout = layoutOf(structure, strandEnds, look?.options ?? options);
         const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
-        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), look: look ?? { colorMode, style, settings }, coloring: colorize(look?.colorMode ?? colorMode, { pairMap: layout.pairMap, allPairs: engine.pairMap(structure), sequence, values, strandEnds }, dark) };
+        return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), look: look ?? { colorMode, style, settings }, coloring: colorize(look?.colorMode ?? colorMode, { pairMap: layout.pairMap, allPairs, sequence, values, strandEnds }, dark) };
       } catch (err) {
         return err instanceof Error ? err.message : String(err);
       }
@@ -121,7 +122,14 @@
         canvas.title = String(tile);
         context.fillStyle = theme.red;
         context.font = "12px ui-sans-serif, system-ui, sans-serif";
-        context.fillText("cannot be drawn (hover for why)", 10, 20);
+        // Why, in the tile itself and wrapped to it: a row that cannot be read is not mistaken for one that can.
+        const lines = [""];
+        for (const word of `Cannot be drawn: ${tile}`.split(" ")) {
+          const longer = `${lines.at(-1)} ${word}`.trim();
+          if (context.measureText(longer).width > w - 20 && lines.at(-1)) lines.push(word);
+          else lines[lines.length - 1] = longer;
+        }
+        lines.forEach((line, row) => context.fillText(line, 10, 20 + 16 * row));
         return;
       }
       canvas.title = "";

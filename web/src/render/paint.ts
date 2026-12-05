@@ -429,7 +429,7 @@ export function paint(
       while (!ends(end) && marked.has(end + 1)) end++;
       // A smooth curve through every nucleotide of the run (Catmull-Rom), so the band bends like a tube instead of in straight pieces.
       c.moveTo(X(i), Y(i));
-      if (end === i) c.lineTo(X(i), Y(i)); // one nucleotide: a round dot
+      if (end === i) c.lineTo(X(i) + 0.01, Y(i)); // one nucleotide: a round dot (a line of no length is not drawn at all)
       for (let k = i; k < end; k++) {
         const before = Math.max(k - 1, i), after = Math.min(k + 2, end);
         c.bezierCurveTo(X(k) + (X(k + 1) - X(before)) / 6, Y(k) + (Y(k + 1) - Y(before)) / 6, X(k + 1) - (X(after) - X(k)) / 6, Y(k + 1) - (Y(after) - Y(k)) / 6, X(k + 1), Y(k + 1));
