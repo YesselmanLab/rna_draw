@@ -39,6 +39,25 @@ function backboneNormal({ x, y }: Chain, i: number): Point {
   return [-ty, tx];
 }
 
+/**
+ * The direction out of the closed loop nucleotide `i` lies in: away from the middle of the loop's
+ * nucleotides. Undefined on the exterior loop, which has no inside.
+ */
+function outOfLoop(chain: Chain, i: number): Point | undefined {
+  const { x, y, pairMap } = chain;
+  let opener = i - 1;
+  while (opener >= 0 && pairMap[opener] <= i) opener--;
+  if (opener < 0) return undefined;
+  const closer = pairMap[opener];
+  let sumX = x[opener] + x[closer], sumY = y[opener] + y[closer], count = 2;
+  for (let k = opener + 1; k < closer; k++) {
+    [sumX, sumY, count] = [sumX + x[k], sumY + y[k], count + 1];
+    // A helix leaving the loop adds its two nearest nucleotides and is stepped over.
+    if (pairMap[k] > k && pairMap[k] < closer) [sumX, sumY, count, k] = [sumX + x[pairMap[k]], sumY + y[pairMap[k]], count + 1, pairMap[k]];
+  }
+  return unit([sumX / count, sumY / count], [x[i], y[i]]);
+}
+
 /** The line beside nucleotides `first..last`, on the side `toward` points to from `anchor`, covering its end nucleotides whole. */
 function runLine(chain: Chain, first: number, last: number, anchor: number, toward: Point): Point[] {
   const { x, y, nodeR } = chain;
@@ -164,9 +183,31 @@ function clear(squares: Squares, a: Point, b: Point): boolean {
   return true;
 }
 
+/** How many backbone bonds and pairs the piece `a`–`b` crosses. */
+function crossed(squares: Squares, a: Point, b: Point): number {
+  const { x, y, nodeR, pairMap } = squares.chain;
+  const side = (px: number, py: number, qx: number, qy: number, rx: number, ry: number) => Math.sign((qx - px) * (ry - py) - (qy - py) * (rx - px));
+  const found = new Set<number>();
+  const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / nodeR);
+  for (let step = 0; step <= steps; step++) {
+    const along = step / (steps || 1);
+    for (const square of around(squares, squareOf(squares, [a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along]))) {
+      for (const i of squares.held[square]) {
+        // A line from a nucleotide's own center crosses none of its lines.
+        for (const j of [i + 1, i - 1, pairMap[i]]) {
+          if (j < 0 || j >= x.length) continue;
+          const apart = side(a[0], a[1], b[0], b[1], x[i], y[i]) * side(a[0], a[1], b[0], b[1], x[j], y[j]) < 0;
+          if (apart && side(x[i], y[i], x[j], y[j], a[0], a[1]) * side(x[i], y[i], x[j], y[j], b[0], b[1]) < 0) found.add(Math.min(i, j) * x.length + Math.max(i, j));
+        }
+      }
+    }
+  }
+  return found.size;
+}
+
 /**
  * A short way from `a` to `b` that stays out of the nucleotides. It steps between the free
- * square centers and, where two nucleotides touch, straight across the middle of their bond;
+ * square centers and, only when there is no way around, across a backbone bond or a pair;
  * the steps are then pulled into as few straight pieces as stay clear. Empty when there is none.
  */
 function detour(squares: Squares, a: Point, b: Point): Point[] {
@@ -181,13 +222,15 @@ function detour(squares: Squares, a: Point, b: Point): Point[] {
   }
   for (let i = 0; i + 1 < x.length; i++) {
     const [tx, ty] = unit([x[i], y[i]], [x[i + 1], y[i + 1]]), middle: Point = [(x[i] + x[i + 1]) / 2, (y[i] + y[i + 1]) / 2];
-    add(middle);
+    // Where two nucleotides touch, the only way between them is straight across the middle of their bond.
     for (const side of [-nodeR, nodeR]) {
       const beside: Point = [middle[0] - ty * side, middle[1] + tx * side];
       if (free(beside)) add(beside);
     }
   }
   const span = (k: number, m: number) => Math.hypot(stops[k][0] - stops[m][0], stops[k][1] - stops[m][1]);
+  // Crossing a bond or a pair costs more than the longest way around, so a line crosses one only when it must.
+  const toll = stops.length * (REACH + 1) * 2 * nodeR;
   const cost = new Float64Array(stops.length).fill(Infinity), from = new Int32Array(stops.length);
   // The stops to go on from, nearest the end first: a heap of [cost so far + straight line to the end, stop].
   const open: [number, number][] = [[0, 0]];
@@ -210,8 +253,10 @@ function detour(squares: Squares, a: Point, b: Point): Point[] {
       for (const next of at[square]) {
         const through = cost[stop] + span(stop, next);
         if (through >= cost[next] || !clear(squares, stops[stop], stops[next])) continue;
-        [cost[next], from[next]] = [through, stop];
-        open.push([through + span(next, 1), next]);
+        const tolled = through + toll * crossed(squares, stops[stop], stops[next]);
+        if (tolled >= cost[next]) continue;
+        [cost[next], from[next]] = [tolled, stop];
+        open.push([tolled + span(next, 1), next]);
         for (let k = open.length - 1, parent; k > 0 && open[(parent = (k - 1) >> 1)][0] > open[k][0]; k = parent) swap(k, parent);
       }
     }
@@ -221,7 +266,7 @@ function detour(squares: Squares, a: Point, b: Point): Point[] {
   for (let k = 1; k !== 0; k = from[k]) steps.unshift(stops[k]);
   const way = [a];
   for (let k = -1, m; k < steps.length - 1; k = m) {
-    for (m = k + 1; m + 1 < steps.length && clear(squares, way[way.length - 1], steps[m + 1]); m++);
+    for (m = k + 1; m + 1 < steps.length && clear(squares, way[way.length - 1], steps[m + 1]) && !crossed(squares, way[way.length - 1], steps[m + 1]); m++);
     way.push(steps[m]);
   }
   return way;
@@ -259,14 +304,24 @@ export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, n
     const path = middle.path.slice();
     if (end - start > 1) {
       const leaves = unit(path[0], path[1]), arrives = unit(path[path.length - 1], path[path.length - 2]);
-      marks.runs.push(runLine(chain, links[start].five, links[end - 1].five, middle.five, leaves));
-      marks.runs.push(runLine(chain, links[end - 1].three, links[start].three, middle.three, arrives));
+      // A run in a closed loop is marked on the outside of the loop, so its line need not cross the loop.
+      marks.runs.push(runLine(chain, links[start].five, links[end - 1].five, middle.five, outOfLoop(chain, middle.five) ?? leaves));
+      marks.runs.push(runLine(chain, links[end - 1].three, links[start].three, middle.three, outOfLoop(chain, middle.three) ?? arrives));
       // The joining line runs from the middle of one run line to the middle of the other.
       const from = midpoint(marks.runs[marks.runs.length - 2]), to = midpoint(marks.runs[marks.runs.length - 1]);
       attach(path, path.length - 1, path.length - 2, to, outward(chain, links[end - 1].three, links[start].three, to), nodeR * RUN_LINE_RADII);
       attach(path, 0, 1, from, outward(chain, links[start].five, links[end - 1].five, from), nodeR * RUN_LINE_RADII);
     }
-    marks.links.push(aroundNucleotides((squares ??= squaresOf(chain)), path));
+    squares ??= squaresOf(chain);
+    if (path.length === 2 && end - start === 1 && !clear(squares, path[0], path[1])) {
+      // A lone pair that cannot go straight leaves each loop outwards first.
+      const out = (i: number): Point[] => {
+        const [ox, oy] = outOfLoop(chain, i) ?? [0, 0];
+        return ox || oy ? [[x[i] + ox * nodeR * RUN_LINE_RADII, y[i] + oy * nodeR * RUN_LINE_RADII]] : [];
+      };
+      path.splice(1, 0, ...out(middle.five), ...out(middle.three));
+    }
+    marks.links.push(aroundNucleotides(squares, path));
   }
   return marks;
 }

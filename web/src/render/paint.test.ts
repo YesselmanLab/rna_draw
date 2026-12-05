@@ -454,6 +454,16 @@ describe("toDrawing", () => {
 });
 
 describe("pseudoknot lines", () => {
+  it("mark a run in a closed loop on the outside of the loop", () => {
+    const { result } = drawnLayout(engine, "((((..[[......))))...]]...");
+    const { x, y } = result, loop = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+    const center = [loop.reduce((sum, i) => sum + x[i], 0) / loop.length, loop.reduce((sum, i) => sum + y[i], 0) / loop.length];
+    const far = (px: number, py: number) => Math.hypot(px - center[0], py - center[1]);
+    const [run] = crossingMarks(result, result.crossingPairs, result.routedLines).runs;
+    for (const [px, py] of run) expect(far(px, py)).toBeGreaterThan(far(x[6], y[6]));
+  });
+
+
   it("go between the nucleotides, never through one", () => {
     // Pairs the engine could not route: out of a hairpin loop, along a helix, across a kissing pair.
     const knots = ["(((((([....))))))]....", "((((..[[......))))...]]...", "(([...))......]....", "((((.[....))))..((((.]....))))", "((.....[[[[[.....)).....((.....]]]]].....))", "((((......(((....))).....((..[[[..))((((....)))).))))..]]]"];

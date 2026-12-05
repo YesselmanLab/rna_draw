@@ -105,9 +105,9 @@ With the Edit tool, drag from one unpaired nucleotide to another. A pair that cr
 there becomes a pseudoknot and is written with `[ ]` (then `{ }`, `< >`) in the Structure line.
 Its nucleotides are colored as paired, and Unpair removes it like any other pair.
 
-A pseudoknot is drawn as a line beside each strand, joined by a dashed line that goes around the
-nucleotides. Where it has to leave a closed loop it crosses the backbone between two nucleotides,
-never through one.
+A pseudoknot is drawn as a line beside each strand, on the outside of a loop, joined by a dashed line.
+The dashed line goes around the drawing: never through a nucleotide, and across a backbone or a pair
+only when there is no way around.
 
 ## Helix width and pair symbols
 

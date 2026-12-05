@@ -547,6 +547,42 @@ Vec2 backbone_normal(const Scene& scene, std::size_t i) {
 }
 
 /**
+ * The direction out of the closed loop residue @p i lies in: away from the
+ * middle of the loop's residues. Zero on the exterior loop, which has no inside.
+ */
+Vec2 out_of_loop(const Scene& scene, std::size_t i) {
+  const std::vector<int>& pair_map = scene.layout->pair_map;
+  const int at = static_cast<int>(i);
+  int opener = at - 1;
+  while (opener >= 0 && pair_map[static_cast<std::size_t>(opener)] <= at) {
+    --opener;
+  }
+  if (opener < 0) {
+    return {};
+  }
+  const int closer = pair_map[static_cast<std::size_t>(opener)];
+  Vec2 sum{};
+  int count = 0;
+  const auto add = [&](int k) {
+    sum.x += scene.x[static_cast<std::size_t>(k)];
+    sum.y += scene.y[static_cast<std::size_t>(k)];
+    ++count;
+  };
+  add(opener);
+  add(closer);
+  for (int k = opener + 1; k < closer; ++k) {
+    add(k);
+    // A helix leaving the loop adds its two nearest residues and is stepped over.
+    const int partner = pair_map[static_cast<std::size_t>(k)];
+    if (partner > k && partner < closer) {
+      add(partner);
+      k = partner;
+    }
+  }
+  return unit({sum.x / count, sum.y / count}, {scene.x[i], scene.y[i]});
+}
+
+/**
  * The line beside the residues @p first .. @p last of a pseudoknot run, on
  * the side @p toward points to from the residue @p anchor.
  */
@@ -746,12 +782,47 @@ struct Squares {
     }
     return true;
   }
+
+  /// How many backbone bonds and pairs the piece @p a - @p b crosses.
+  [[nodiscard]] int crossed(const Vec2& a, const Vec2& b) const {
+    const auto side = [](const Vec2& p, const Vec2& q, const Vec2& r) {
+      const double turn = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+      return turn > 0.0 ? 1 : turn < 0.0 ? -1 : 0;
+    };
+    const std::vector<int>& pair_map = scene->layout->pair_map;
+    const int count = static_cast<int>(scene->size());
+    std::set<std::pair<int, int>> found;
+    const int steps = static_cast<int>(std::ceil(std::hypot(b.x - a.x, b.y - a.y) / radius_px));
+    for (int step = 0; step <= steps; ++step) {
+      const double along = steps > 0 ? static_cast<double>(step) / steps : 0.0;
+      const Vec2 at{a.x + (b.x - a.x) * along, a.y + (b.y - a.y) * along};
+      for (const std::size_t square : around(square_of(at))) {
+        for (const std::size_t held_i : held[square]) {
+          const int i = static_cast<int>(held_i);
+          const Vec2 here{scene->x[held_i], scene->y[held_i]};
+          // A line from a nucleotide's own center crosses none of its lines.
+          for (const int j : {i + 1, i - 1, pair_map[held_i]}) {
+            if (j < 0 || j >= count) {
+              continue;
+            }
+            const auto other_at = static_cast<std::size_t>(j);
+            const Vec2 other{scene->x[other_at], scene->y[other_at]};
+            if (side(a, b, here) * side(a, b, other) < 0 &&
+                side(here, other, a) * side(here, other, b) < 0) {
+              found.insert({std::min(i, j), std::max(i, j)});
+            }
+          }
+        }
+      }
+    }
+    return static_cast<int>(found.size());
+  }
 };
 
 /**
  * A short way from @p a to @p b that stays out of the nucleotides. It steps
- * between the free square centers and, where two nucleotides touch, straight
- * across the middle of their bond; the steps are then pulled into as few
+ * between the free square centers and, only when there is no way around,
+ * across a backbone bond or a pair; the steps are then pulled into as few
  * straight pieces as stay clear. Empty when there is none.
  */
 Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
@@ -774,7 +845,8 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
   for (std::size_t i = 0; i + 1 < scene.size(); ++i) {
     const Vec2 tangent = unit({scene.x[i], scene.y[i]}, {scene.x[i + 1], scene.y[i + 1]});
     const Vec2 middle{(scene.x[i] + scene.x[i + 1]) / 2, (scene.y[i] + scene.y[i + 1]) / 2};
-    add(middle);
+    // Where two nucleotides touch, the only way between them is straight across the middle of
+    // their bond.
     for (const double side : {-radius_px, radius_px}) {
       const Vec2 beside{middle.x - tangent.y * side, middle.y + tangent.x * side};
       if (squares.free(beside)) {
@@ -785,6 +857,9 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
   const auto span = [&](std::size_t k, std::size_t m) {
     return std::hypot(stops[k].x - stops[m].x, stops[k].y - stops[m].y);
   };
+  // Crossing a bond or a pair costs more than the longest way around, so a line crosses one only
+  // when it must.
+  const double toll = static_cast<double>(stops.size()) * (reach + 1) * 2 * radius_px;
   const double unreached = std::numeric_limits<double>::infinity();
   std::vector<double> cost(stops.size(), unreached);
   std::vector<std::size_t> from(stops.size(), 0);
@@ -808,9 +883,13 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
         if (through >= cost[next] || !squares.clear(stops[stop], stops[next])) {
           continue;
         }
-        cost[next] = through;
+        const double tolled = through + toll * squares.crossed(stops[stop], stops[next]);
+        if (tolled >= cost[next]) {
+          continue;
+        }
+        cost[next] = tolled;
         from[next] = stop;
-        open.emplace(through + span(next, 1), next);
+        open.emplace(tolled + span(next, 1), next);
       }
     }
   }
@@ -824,7 +903,8 @@ Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
   Polyline way{a};
   for (std::size_t k = 0; k < steps.size();) {
     std::size_t m = k;
-    while (m + 1 < steps.size() && squares.clear(way.back(), steps[m + 1])) {
+    while (m + 1 < steps.size() && squares.clear(way.back(), steps[m + 1]) &&
+           squares.crossed(way.back(), steps[m + 1]) == 0) {
       ++m;
     }
     way.push_back(steps[m]);
@@ -878,16 +958,35 @@ CrossingMarks crossing_marks(const Scene& scene) {
     if (end - start > 1) {
       const Vec2 leaves = unit(path.front(), path[1]);
       const Vec2 arrives = unit(path.back(), path[path.size() - 2]);
-      marks.runs.push_back(
-          run_line(scene, links[start].five, links[end - 1].five, middle.five, leaves));
-      marks.runs.push_back(
-          run_line(scene, links[end - 1].three, links[start].three, middle.three, arrives));
+      // A run in a closed loop is marked on the outside of the loop, so its line need not cross
+      // the loop.
+      const auto side = [&](std::size_t residue, const Vec2& toward) {
+        const Vec2 out = out_of_loop(scene, residue);
+        return out.x != 0.0 || out.y != 0.0 ? out : toward;
+      };
+      marks.runs.push_back(run_line(scene, links[start].five, links[end - 1].five, middle.five,
+                                    side(middle.five, leaves)));
+      marks.runs.push_back(run_line(scene, links[end - 1].three, links[start].three, middle.three,
+                                    side(middle.three, arrives)));
       // The joining line runs from the middle of one run line to the middle of the other.
       const Vec2 from = midpoint(marks.runs[marks.runs.size() - 2]);
       const Vec2 to = midpoint(marks.runs.back());
       attach(path, path.size() - 1, path.size() - 2, to,
              outward(scene, links[end - 1].three, links[start].three, to));
       attach(path, 0, 1, from, outward(scene, links[start].five, links[end - 1].five, from));
+    }
+    if (path.size() == 2 && end - start == 1 && !squares.clear(path[0], path[1])) {
+      // A lone pair that cannot go straight leaves each loop outwards first.
+      Polyline stepped{path[0]};
+      for (const std::size_t residue : {middle.five, middle.three}) {
+        const Vec2 out = out_of_loop(scene, residue);
+        if (out.x != 0.0 || out.y != 0.0) {
+          stepped.push_back({scene.x[residue] + out.x * radius_px * run_line_radii,
+                             scene.y[residue] + out.y * radius_px * run_line_radii});
+        }
+      }
+      stepped.push_back(path[1]);
+      path = std::move(stepped);
     }
     marks.links.push_back(around_nucleotides(squares, path));
     start = end;
