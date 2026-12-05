@@ -540,7 +540,7 @@
     if (!molecule) return entry ? (trimsShared ? trimmed(entry, shared.head, shared.tail) : entry) : { label, structure };
     const values = kept!.look?.valuesText.trim();
     const ends = molecule.strand_ends ?? [];
-    return { label, structure: withStrands(molecule.ss, ends), sequence: molecule.seq ? withStrands(molecule.seq, ends) : undefined, values: values ? values.split(/[\s,;]+/) : undefined, detail: entry?.detail };
+    return { label, structure: withStrands(molecule.ss, ends), sequence: molecule.seq ? withStrands(molecule.seq, ends) : undefined, values: values ? values.split(/[\s,;]+/) : undefined, detail: entry?.detail ?? kept!.detail };
   }
   /** The look a scene is drawn with in the grid: a kept scene's own, a table row's from `rowLook`; the scene shown takes the look on screen. */
   function lookOf(at: number) {
@@ -739,6 +739,8 @@
     look?: Look & { valuesText: string; /** The data file the values were read from, if any. */ valuesSource?: string; diagram: Diagram; /** The structure as given, when the predicted fold is the one drawn. */ target?: string | null };
     /** The steps to undo and redo, while the editor stays open: a saved file does not hold them. */
     history?: unknown;
+    /** The other cells of the table row a reopened scene came from: what the search still finds it by. */
+    detail?: string;
   };
   /** The choices beside a drawing that are a scene's own: how it is drawn and what it was laid out with. */
   type Look = { colorMode: ColorMode; style: Style; numberEvery: number | undefined } & Made;
@@ -778,6 +780,7 @@
     const source = model ?? edited; // a circle or arc plot keeps the drawing under it
     return {
       name,
+      detail: scenes[sceneAt].kept?.detail,
       // A circle or arc plot drawn fresh has no drawing under it: the molecule alone is kept, to lay out again.
       document: source ? (JSON.parse(JSON.stringify(toDocument(source, opened))) as Record<string, unknown>)
         : structure ? { schema: SCHEMA, source: { structure: { ss: structure, seq: sequence ?? "", strand_ends: [...strandEnds] } } }
@@ -883,7 +886,7 @@
     const documents = [first, ...(Array.isArray(rest) ? rest : [])] as Record<string, unknown>[];
     scenes = documents.map(({ scene, ...document }, k) => {
       const saved = scene as Record<string, unknown> | undefined;
-      return { kept: { name: typeof saved?.name === "string" ? saved.name : documents.length > 1 ? `Scene ${k + 1}` : label, document, look: readLook(saved) } };
+      return { kept: { name: typeof saved?.name === "string" ? saved.name : documents.length > 1 ? `Scene ${k + 1}` : label, document, look: readLook(saved), detail: typeof saved?.detail === "string" ? saved.detail : undefined } };
     });
     sceneAt = typeof at === "number" && scenes[at] ? at : 0;
     await restore(scenes[sceneAt].kept!);
@@ -911,7 +914,7 @@
       const document = input ? { schema: SCHEMA, source: { structure: { ss: input.structure, seq: input.sequence ?? "", strand_ends: [...input.strandEnds] }, ...(rows.view && { style_preset: { name: "default", view: rows.view } }) } } : scene.kept!.document;
       // Every scene is saved with its own look: a kept one's, or the one the table's rows are drawn with.
       const own = row ? { ...rows.look, valuesText: row.values?.join(" ") ?? "", diagram: "standard" as Diagram } : { valuesText: "", diagram: "standard" as Diagram, ...shown, ...scene.kept!.look };
-      return { ...document, scene: { name: nameOf(at), ...savedLook(own) } };
+      return { ...document, scene: { name: nameOf(at), detail: scene.entry?.detail ?? scene.kept?.detail, ...savedLook(own) } };
     });
     if (unread.length) return void (error = `Not saved: ${unread.length} scene${unread.length > 1 ? "s" : ""} cannot be read (${unread.slice(0, 3).join(", ")}${unread.length > 3 ? ", …" : ""}). Delete or fix them first.`);
     const body = JSON.stringify(rest.length ? { ...first, scenes: rest, scene_at: sceneAt, session } : first, null, 1);
@@ -1034,7 +1037,8 @@
   /** Select the nucleotide with this number, as the drawing numbers them, and center on it. */
   function goTo(number: number) {
     const at = number - (model?.annotations.view.number_start ?? 1);
-    if (!model || !Number.isInteger(at) || at < 0 || at >= model.structure.length) return void (error = `No nucleotide is numbered ${number}`);
+    const first = model?.annotations.view.number_start ?? 1;
+    if (!model || !Number.isInteger(at) || at < 0 || at >= model.structure.length) return void (error = `No nucleotide is numbered ${Number.isNaN(number) ? "that" : number}: this drawing runs ${first}–${first + (model?.structure.length ?? 1) - 1}`);
     error = "";
     edit((m) => m.selectResidue(at));
     zoomTo([at]);
@@ -1361,7 +1365,12 @@
     const contiguous = last - first + 1 === indices.length;
     const what = { residue: "Nucleotide", pair: "Pair", helix: "Helix", motif: "Motif", loop: "Loop", all: "All", range: "Selection" }[model.kind!];
     const where = indices.length === 1 ? String(first) : model.kind === "all" ? "" : contiguous ? `${first}–${last}` : `${first}…${last}`;
-    return { name: `${what} ${where}`.trim(), detail: `${indices.length.toLocaleString()} nt` };
+    /** A nucleotide as the drawing shows it: its letter, when it has one, and its number. */
+    const called = (i: number) => `${model!.annotations.sequence?.[i]?.trim() ?? ""}${i + start}`;
+    const partner = model.pairMap[indices[0]];
+    // One nucleotide says which it is and what it pairs with: what an edit will change.
+    const detail = indices.length > 1 ? `${indices.length.toLocaleString()} nt` : `${called(indices[0])} · ${partner >= 0 ? `paired with ${called(partner)}` : "unpaired"}`;
+    return { name: `${what} ${where}`.trim(), detail, last: called(indices[indices.length - 1]) };
   });
 
   /** What the Edit tool can do with the selection: pair it when it is two unpaired nucleotides, unpair it when any is paired. */
@@ -1745,7 +1754,7 @@
     <div class="pager" role="group" aria-label="Scenes">
       <button class="icon" disabled={start === 0} onclick={() => page(-1)} aria-label="Previous scene" title="Previous (Page Up)">‹</button>
       <button class="icon" disabled={end === found.length} onclick={() => page(1)} aria-label="Next scene" title="Next (Page Down)">›</button>
-      <output title={scenes[sceneAt].entry?.detail}>{here < 0 ? "–" : gridShown ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {found.length.toLocaleString()}{sceneQuery.trim() || filtered ? " matching" : ""}</output>
+      <output title={scenes[sceneAt].entry?.detail ?? scenes[sceneAt].kept?.detail}>{here < 0 ? "–" : gridShown ? `${(start + 1).toLocaleString()}–${end.toLocaleString()}` : (here + 1).toLocaleString()} of {found.length.toLocaleString()}{sceneQuery.trim() || filtered ? " matching" : ""}</output>
       <input
         type="text"
         aria-label="Search scenes"
@@ -1788,6 +1797,10 @@
             <button onclick={() => exportImage("svg")}>Export SVG</button>
             <button onclick={() => exportImage("png")}>Export PNG</button>
           </div>
+          {#if drawing && coloring}
+            {@const frame = exportFrame(drawing, withLegend ? coloring.legend : undefined)}
+            <p class="hint">PNG: {(frame.width * PNG_SCALE).toLocaleString()} × {(frame.height * PNG_SCALE).toLocaleString()} px ({PNG_SCALE}× the SVG's {frame.width.toLocaleString()} × {frame.height.toLocaleString()})</p>
+          {/if}
           {#if gridShown && found.length}
             {@const shown = scenePage.end - scenePage.start}
             <p class="hint">The grid on screen: {shown.toLocaleString()} scene{shown > 1 ? "s" : ""}, in order, each with its name</p>
@@ -1949,6 +1962,18 @@
       {/each}
       <button class="link" onclick={clear}>Clear</button>
     </div>
+  {/snippet}
+
+  <!-- A layer of the drawing as a small picture, like the ones of the drawing styles. -->
+  {#snippet layerIcon(layer: "circles" | "letters" | "backbone" | "pairs" | "numbers")}
+    <svg class="layer" viewBox="0 0 20 20" aria-hidden="true">
+      {#if layer === "circles"}<circle class="solid" cx="10" cy="10" r="6" />
+      {:else if layer === "letters"}<text x="10" y="10.5">A</text>
+      {:else if layer === "backbone"}<path d="M2.5 13C6 3 10 17 13.5 9S17 7 17.5 8" />
+      {:else if layer === "pairs"}<path d="M7 10H13" /><circle class="solid" cx="4.5" cy="10" r="2.5" /><circle class="solid" cx="15.5" cy="10" r="2.5" />
+      {:else}<text class="small" x="10" y="10.5">10</text>
+      {/if}
+    </svg>
   {/snippet}
 
   {#snippet choice(id: string, label: string, tip: string, value: string, options: string[][], pick: (value: string) => void, disabled = false)}
@@ -2120,7 +2145,8 @@
             <input class="piece" type="text" spellcheck="false" autocomplete="off" aria-label="Piece to insert" placeholder="N" bind:value={piece}
               title="What Insert adds: letters (GAAA), dot-bracket ((((....)))) or both separated by a space. Empty adds one nucleotide."
               onkeydown={(event) => event.key === "Enter" && insertPiece()} />
-            <button onclick={insertPiece} title="Add the piece, or one nucleotide, after the selection">Insert</button>
+            <button onclick={insertPiece} title={`Add the piece, or one nucleotide, after ${selectionText.last}`}>Insert</button>
+            <span class="count">after {selectionText.last}</span>
             <button onclick={deleteSelection} title="Delete the selected nucleotides (Delete)">Delete</button>
           </div>
         {:else if swatchRow === "Color"}
@@ -2184,11 +2210,11 @@
       <div class="corner">
         <!-- A clean drawing says nothing: the chip appears when there is something to look at. -->
         {#if overlapWarnings && result.diagram === "standard" && !clean}
-        <span class="chip verdict {verdict.overlapping ? 'bad' : 'warn'}" title={`${ENGINE_NAMES[result.engine]} · exterior ${result.exteriorUsed}`}>
+        <span class="chip verdict {verdict.overlapping ? 'bad' : 'warn'}" title={`${verdict.overlapping || verdict.staleLines ? "" : "Nothing overlaps, but this drawing was not made the usual way: a pseudoknot is drawn as a line beside the strands, or a fallback layout was used. Look it over before using it. "}${ENGINE_NAMES[result.engine]} · exterior ${result.exteriorUsed}`}>
           <i></i>
           {#if verdict.overlapping > 0}Overlaps at {verdict.overlapping} nucleotide{verdict.overlapping === 1 ? "" : "s"}
           {:else if verdict.staleLines > 0}{verdict.staleLines} pseudoknot line{verdict.staleLines === 1 ? "" : "s"} cross the drawing
-          {:else}No overlaps · flagged for review{/if}
+          {:else}No overlaps · look over the {result.engine === "pseudoknot" ? "pseudoknot lines" : "layout"}{/if}
         </span>
         {/if}
         <div class="chip legend" aria-label="Color legend">
@@ -2298,11 +2324,11 @@
       <section class="layers">
         <h2>Customize appearance</h2>
         <details title="Show the circles and set their size">
-          <summary><input type="checkbox" aria-label="Show circles" checked={settings.show_spheres} onchange={(e) => setView("show_spheres", e.currentTarget.checked)} />Circles<span>{settings.show_spheres ? `${settings.sphere_pct}% size` : "hidden"}</span></summary>
+          <summary><input type="checkbox" aria-label="Show circles" checked={settings.show_spheres} onchange={(e) => setView("show_spheres", e.currentTarget.checked)} />{@render layerIcon("circles")}Circles<span>{settings.show_spheres ? `${settings.sphere_pct}% size` : "hidden"}</span></summary>
           {@render slider("Size", "sphere_pct", 40, 160)}
         </details>
         <details title="The font, weight and size of the letters">
-          <summary><input type="checkbox" aria-label="Show letters" checked={settings.show_letters} onchange={(e) => setView("show_letters", e.currentTarget.checked)} />Letters<span>{settings.show_letters ? `${settings.letter_font === "mono" ? "mono" : "sans"}, ${settings.letter_pct}% size` : "hidden"}</span></summary>
+          <summary><input type="checkbox" aria-label="Show letters" checked={settings.show_letters} onchange={(e) => setView("show_letters", e.currentTarget.checked)} />{@render layerIcon("letters")}Letters<span>{settings.show_letters ? `${settings.letter_font === "mono" ? "mono" : "sans"}, ${settings.letter_pct}% size` : "hidden"}</span></summary>
           <div class="ctl"><span>Font</span>
             <div class="seg" role="group" aria-label="Letter font">
               <button class:on={settings.letter_font === "sans"} aria-pressed={settings.letter_font === "sans"} onclick={() => setView("letter_font", "sans")}>Sans</button>
@@ -2313,7 +2339,8 @@
           {@render slider("Size", "letter_pct", 50, 160)}
         </details>
         <details title="Show the backbone line and set its width and color">
-          <summary><input type="checkbox" aria-label="Show backbone" checked={settings.show_backbone} onchange={(e) => setView("show_backbone", e.currentTarget.checked)} />Backbone<span>{settings.show_backbone ? `${settings.backbone_pct}% width` : "hidden"}</span></summary>
+          <summary><input type="checkbox" aria-label="Show backbone" checked={settings.show_backbone || style === "trace"} disabled={style === "trace"} onchange={(e) => setView("show_backbone", e.currentTarget.checked)} />{@render layerIcon("backbone")}Backbone<span>{style === "trace" ? "is the trace" : settings.show_backbone ? `${settings.backbone_pct}% width` : "hidden"}</span></summary>
+          {#if style === "trace"}<p class="hint">Trace draws the molecule as its backbone, each stretch in its nucleotide's color, so it cannot be hidden here. Pick another drawing style to hide it.</p>{/if}
           {@render slider("Width", "backbone_pct", 25, 300)}
           <label class="ctl"><span>Color</span>
             <input type="color" aria-label="Backbone color" value={settings.backbone_color} oninput={(e) => setView("backbone_color", e.currentTarget.value, true)} onchange={() => (sliding = false)} />
@@ -2322,7 +2349,7 @@
           {#if backboneCovered}<p class="hint">The circles touch along the strand and cover the backbone. Make Circles smaller, or pick Letters, to see it.</p>{/if}
         </details>
         <details title="The mark drawn between paired nucleotides and its width">
-          <summary><input type="checkbox" aria-label="Show pair marks" checked={settings.show_pairs} onchange={(e) => setView("show_pairs", e.currentTarget.checked)} />Pairs<span>{settings.show_pairs ? (PAIR_MARKS.find(([key]) => key === settings.pair_style)?.[1] ?? "Custom").toLowerCase().replace("auto", "automatic") : "hidden"}</span></summary>
+          <summary><input type="checkbox" aria-label="Show pair marks" checked={settings.show_pairs} onchange={(e) => setView("show_pairs", e.currentTarget.checked)} />{@render layerIcon("pairs")}Pairs<span>{settings.show_pairs ? (PAIR_MARKS.find(([key]) => key === settings.pair_style)?.[1] ?? "Custom").toLowerCase().replace("auto", "automatic") : "hidden"}</span></summary>
           <div class="seg" role="group" aria-label="Pair mark" title="Auto draws a rung between circles and GC ═, AU ─, GU ○ between letters">
             {#each PAIR_MARKS as [key, label]}
               <button class:on={settings.pair_style === key} aria-pressed={settings.pair_style === key} onclick={() => setView("pair_style", key)}>{label}</button>
@@ -2331,7 +2358,7 @@
           {@render slider("Width", "pair_pct", 25, 500)}
         </details>
         <details title="Which nucleotides carry a number, and the number of the first one">
-          <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => setLook(() => (numberEvery = e.currentTarget.checked ? undefined : 0))} />Numbers<span>{numberEvery === undefined ? "placed automatically" : numberEvery ? `every ${numberEvery} nt` : "hidden"}</span></summary>
+          <summary><input type="checkbox" aria-label="Show numbers" checked={numberEvery !== 0} onchange={(e) => setLook(() => (numberEvery = e.currentTarget.checked ? undefined : 0))} />{@render layerIcon("numbers")}Numbers<span>{numberEvery === undefined ? "placed automatically" : numberEvery ? `every ${numberEvery} nt` : "hidden"}</span></summary>
           <div class="seg" role="group" aria-label="Number every">
             {#each [[undefined, "Auto"], [5, "5"], [10, "10"], [20, "20"]] as const as [every, label]}
               <button class:on={numberEvery === every} aria-pressed={numberEvery === every} onclick={() => setLook(() => (numberEvery = every))}>{label}</button>
@@ -2373,8 +2400,8 @@
       {@render choice("layout-drawing", "Drawing", "The standard drawing, the sequence on a circle with pairs as chords, or on a line with pairs as arcs", diagram, [["standard", "Standard"], ["circle_plot", "Circle plot"], ["arc_plot", "Arc plot"]], (v) => setOption(diagram, v as Diagram, (next) => (diagram = next)))}
       {@render choice("layout-exterior", "Exterior loop", "How the unpaired outer strand is drawn: on a line, an arc or a circle", exterior, [["auto", "Auto"], ["line", "Line"], ["arc", "Arc"], ["circle", "Circle"]], (v) => setOption(exterior, v as Exterior, (next) => (exterior = next)), diagram !== "standard")}
       {@render choice("layout-orientation", "Orientation", "Turn the drawing so it is wider than tall, or taller than wide", orientation, [["auto", "Auto"], ["wide", "Wide"], ["tall", "Tall"]], (v) => setOption(orientation, v as Orientation, (next) => (orientation = next)))}
-      <label class="ctl" title="Move each pseudoknot strand next to its partner and draw the pairs as a helix; the linkers either side stretch"><input type="checkbox" checked={dockPseudoknots} onchange={(e) => setOption(dockPseudoknots, e.currentTarget.checked, (next) => (dockPseudoknots = next))} />Pseudoknots as helices</label
-      ><label class="ctl" title="Distance between the two strands of every helix; wider leaves room for pair symbols"><span>Helix width</span>
+      {@render choice("layout-pseudoknots", "Pseudoknots", "As lines beside the drawing, or with each pseudoknot strand moved next to its partner and the pairs drawn as a helix; the linkers either side stretch", dockPseudoknots ? "helices" : "lines", [["lines", "As lines"], ["helices", "As helices"]], (v) => setOption(dockPseudoknots, v === "helices", (next) => (dockPseudoknots = next)))}
+      <label class="ctl" title="Distance between the two strands of every helix; wider leaves room for pair symbols"><span>Helix width</span>
         <input type="range" min="100" max={HELIX_WIDEST * 100} step="10" value={helixWidth * 100} disabled={diagram !== "standard"} onchange={(e) => setOption(helixWidth, e.currentTarget.valueAsNumber / 100, (next) => (helixWidth = next))} />
         <output>{Math.round(helixWidth * 100)}%</output>
       </label>
@@ -2607,6 +2634,10 @@
   .layers details { border: 1px solid var(--line); border-radius: 9px; padding: 0 10px; margin-top: 6px; }
   .layers details[open] { padding-bottom: 10px; }
   .layers summary { display: flex; align-items: center; gap: 8px; padding: 7px 0; cursor: pointer; font-weight: 600; list-style: none; }
+  .layers summary svg { flex: none; width: 20px; height: 20px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+  .layers summary svg :is(.solid, text) { fill: currentColor; stroke: none; }
+  .layers summary svg text { font: 700 13px sans-serif; text-anchor: middle; dominant-baseline: central; }
+  .layers summary svg text.small { font-size: 9.5px; }
   .layers summary span { margin-left: auto; color: var(--faint); font-weight: 400; font-size: 12px; }
   .ctl { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
   .ctl > span { flex: none; width: 84px; }

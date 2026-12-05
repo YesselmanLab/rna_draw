@@ -726,7 +726,7 @@ async function undoing(page) {
   await check("the exterior loop", () => page.locator("#layout-exterior").selectOption("circle"));
   await check("the orientation", () => page.locator("#layout-orientation").selectOption("tall"));
   await check("the helix width", () => page.locator('label.ctl:has-text("Helix width") input').fill("180"));
-  await check("pseudoknots as helices", () => page.getByLabel("Pseudoknots as helices").check());
+  await check("pseudoknots as helices", () => page.locator("#layout-pseudoknots").selectOption("helices"));
   await setTool(page, "Rotate");
   await clickNt(paired);
   await clickNt(paired);
@@ -1296,6 +1296,35 @@ async function paging(page) {
   await page.locator("input.structure-file").setInputFiles({ name: "set.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(frame)) });
   now = await shown();
   expect(now.name === "one" && now.count === "1 of 3" && now.values === values.map(Number).slice(4, -4).join(" ") && now.bad === 0, `a JSON table opens on its first row with its data, trimmed as before (${now.name}, ${now.count})`);
+
+  // What a row is found by stays with its scene through a save: the other cells of its row.
+  await page.locator("input.structure-file").setInputFiles({ name: "batches.csv", mimeType: "text/csv", buffer: Buffer.from("name,sequence,structure,batch\nleft,AAA,...,sample17\nright,CCC,...,sample42\n") });
+  await shown();
+  const [download] = await Promise.all([page.waitForEvent("download"), click(page, "Save")]);
+  await page.locator("input.structure-file").setInputFiles({ name: "batches.rnadoc.json", mimeType: "application/json", buffer: await readFile(await download.path()) });
+  await shown();
+  await page.getByLabel("Search scenes").fill("sample42");
+  now = await shown();
+  expect(now.name === "right" && now.count === "1 of 1 matching", `a reopened scene is still found by its row's other cells (${now.name}, ${now.count})`);
+  await page.getByLabel("Search scenes").fill("");
+
+  // A strand break is not a nucleotide: three molecules of six count six each.
+  await page.locator("input.structure-file").setInputFiles({ name: "six.csv", mimeType: "text/csv", buffer: Buffer.from("name,sequence,structure\none,GAACCU,......\ntwo,AAA+CCC,...+...\nthree,CA+GG+CG,..+..+..\n") });
+  await shown();
+  await page.evaluate(() => document.activeElement.blur()); // the search field held the keys
+  await page.keyboard.press("g");
+  await page.waitForFunction(() => document.querySelectorAll(".gallery canvas").length === 3);
+  const sizes = await page.locator(".gallery small").allTextContents();
+  expect(sizes.join() === "6 nt,6 nt,6 nt", `tiles count nucleotides, not strand breaks (${sizes.join()})`);
+  await page.keyboard.press("g");
+
+  // The trace is the backbone: its switch is held on and says why, not offered to no effect.
+  await shown();
+  await click(page, "Trace");
+  const held = page.getByLabel("Show backbone");
+  expect((await held.isDisabled()) && (await held.isChecked()) && (await page.locator(".layers", { hasText: "is the trace" }).count()) === 1, "in the trace style the backbone cannot be switched off, and the panel says so");
+  await click(page, "Disks");
+  expect(await held.isEnabled(), "another style gives the backbone its switch back");
 }
 
 /** Ctrl-wheel on the middle nucleotide until labels show (level of detail 2). */

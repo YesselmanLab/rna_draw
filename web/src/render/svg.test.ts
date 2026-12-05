@@ -92,6 +92,61 @@ describe("toSvg", () => {
     expect([count(svgOf([0]), ">5′<"), count(svgOf([0]), ">3′<")]).toEqual([1, 1]);
   });
 
+  /** A molecule as typed, drawn with settings of its own. */
+  const typed = (text: string, style: Style, settings = {}, background: string | null = THEME.canvas) => {
+    const { structure, sequence, strandEnds } = engine.parseStructure(text);
+    const result = engine.layout(structure, { exterior: "auto", strandEnds });
+    const d = toDrawing(result, result.x, result.y, { sequence, strandEnds, overlapping: [] });
+    return { d, text: toSvg(d, { style, settings, cutout: !background, coloring: colorize("base", { pairMap: d.pairMap, sequence }, false) }, THEME, background) };
+  };
+  /** Where a label is written, in the frame of the export. */
+  const labelAt = (text: string, label: string) => text.match(new RegExp(`<text x="(-?[\\d.]+)" y="(-?[\\d.]+)"[^>]*>${label}</text>`))!.slice(1).map(Number);
+
+  it("keeps every letter in an export, however small the circles", () => {
+    for (const sphere_pct of [40, 45, 50, 60, 100]) {
+      for (const background of [THEME.canvas, null]) {
+        const { text } = typed("ACGUAC\n......", "letters", { sphere_pct }, background);
+        expect("ACGU".split("").map((letter) => count(text, `>${letter}</text>`)), `${sphere_pct}% ${background}`).toEqual([2, 2, 1, 1]);
+      }
+    }
+  });
+
+  it("draws a strand of one nucleotide in the trace as a point", () => {
+    const dots = (text: string) => count(text, "A4.5 4.5 0 1 1") / 2;
+    expect(dots(typed("U\n.", "trace").text)).toBe(1);
+    expect(dots(typed("AA+U+CC\n..+.+..", "trace").text)).toBe(1);
+    expect(dots(typed("AAA\n...", "trace").text)).toBe(0);
+  });
+
+  it("writes each end label nearest its own nucleotide where two strands meet", () => {
+    const { d, text } = typed("AAA+CCC\n...+...", "disks");
+    const { view } = exportFrame(d);
+    const nearest = (label: string, nth: number) => {
+      const marks = [...text.matchAll(new RegExp(`<text x="(-?[\\d.]+)" y="(-?[\\d.]+)"[^>]*>${label}</text>`, "g"))].map((m) => [Number(m[1]), Number(m[2])]);
+      const [x, y] = marks[nth], far = (i: number) => Math.hypot(d.x[i] * view.scale + view.ox - x, d.y[i] * view.scale + view.oy - y);
+      return [0, 1, 2, 3, 4, 5].reduce((best, i) => (far(i) < far(best) ? i : best));
+    };
+    expect([nearest("5′", 0), nearest("3′", 0), nearest("5′", 1), nearest("3′", 1)]).toEqual([0, 2, 3, 5]);
+  });
+
+  it("leaves a piece of backbone between letters at their default size, and none when it is hidden", () => {
+    const masked = (settings = {}) => {
+      const { d, text } = typed("ACGUAC\n......", "letters", settings, null);
+      const hole = Number(text.match(/A([\d.]+) [\d.]+ 0 1 1/)?.[1] ?? 0);
+      return { hole, gap: Math.hypot(d.x[1] - d.x[0], d.y[1] - d.y[0]) * exportFrame(d).view.scale, text };
+    };
+    const shown = masked();
+    expect(shown.hole).toBeGreaterThan(0);
+    expect(shown.gap - 2 * shown.hole).toBeGreaterThan(3); // more than a fleck of line in every gap
+    expect(masked({ show_backbone: false }).text).not.toContain('fill="none" stroke=');
+  });
+
+  it("writes a see-through color as a color and an opacity, which every reader of SVG takes", () => {
+    const { text } = typed("((...))\nGGAAACC", "disks");
+    expect(text).not.toContain("rgba(");
+    expect(text).toMatch(/stroke="#000000" stroke-opacity="0?\.22"/);
+  });
+
   it("fills the background unless it is transparent, and leaves out the selection", () => {
     const d = drawing("(((....)))", "GGGAAAACCC", "standard", { selected: [0, 1], pivot: [0, 0] });
     expect(count(svg(d), `<rect width=`)).toBe(1);

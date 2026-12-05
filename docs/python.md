@@ -48,7 +48,7 @@ rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
 | `numbers` | `False` for no position numbers, or the interval between them. |
 | `dark`, `background` | Colors for a dark page, and a fill behind the drawing. With no `background` the figure is transparent, the inside of rings and letters included. |
 | `exterior`, `diagram`, `orientation` | Layout options, as in the options table below. |
-| `dock_pseudoknots` | `True` moves one strand of each pseudoknot stem next to its partner and draws the stem as a helix, stretching the linkers either side. A stem that cannot be moved cleanly keeps its line. The editor has the same switch, *Pseudoknots as helices*, under Layout. |
+| `dock_pseudoknots` | `True` moves one strand of each pseudoknot stem next to its partner and draws the stem as a helix, stretching the linkers either side. A stem that cannot be moved cleanly keeps its line. The editor has the same choice, *Pseudoknots: As helices*, under Layout. |
 
 ```python
 drawn = rd.figure(structure, sequence, data=reactivity, style="rings")

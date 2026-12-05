@@ -5,6 +5,21 @@ change a user would notice.
 
 ## Unreleased
 
+- Exported images keep their letters at any circle size: a PNG or SVG no longer shows dots where the
+  screen shows letters.
+- In the trace style a strand of one nucleotide is drawn as a point, and the Backbone switch says
+  that the trace is the backbone instead of offering to hide it.
+- Where two strands meet, each 5′ and 3′ label sits by its own nucleotide.
+- The Letters style leaves a visible piece of backbone between letters.
+- SVG files write see-through colors as a color and an opacity, which Inkscape reads.
+- A scene opened from a table is still found by its row's other columns after a save and reopen.
+- Grid tiles count nucleotides, not strand breaks, and show the start of the sequence when two
+  scenes share a name.
+- The editor names the nucleotide an edit acts on and what it pairs with; Export shows the size of
+  the PNG; Go to says which numbers the drawing holds; position numbers are easier to read.
+- Layout: *Pseudoknots* is a choice (as lines, as helices) like the others. The layers under
+  *Customize appearance* carry small pictures.
+
 ## 0.2.0
 
 ### Editor

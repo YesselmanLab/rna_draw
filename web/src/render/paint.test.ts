@@ -184,8 +184,8 @@ function paintAndCheck(d: Drawing, v: View, look: Look, theme: Theme, hover = -1
   } else if (style === "disks") {
     expect(shapes(rec.fills, R)).toEqual(expected);
   } else {
-    // Rings and letters: a canvas-colored mask under each nucleotide.
-    const masks = rec.fills.filter((f) => f.style === theme.canvas).flatMap((f) => f.path.arcs.filter((a) => close(a.r, R - ring / 2)));
+    // Rings and letters: a canvas-colored mask under each nucleotide, for a letter no wider than the letter needs.
+    const masks = rec.fills.filter((f) => f.style === theme.canvas).flatMap((f) => f.path.arcs.filter((a) => (style === "letters" ? a.r <= R : close(a.r, R - ring / 2))));
     expect(masks.map((a) => at(a.x, a.y)).sort()).toEqual(visible.map((i) => at(X(i), Y(i))).sort());
     if (style === "rings") expect(shapes(rec.strokes, R - ring / 2)).toEqual(expected);
     else expect(rec.strokes.filter((p) => colors.has(p.style))).toEqual([]);

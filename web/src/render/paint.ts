@@ -18,6 +18,8 @@ export interface Look {
   settings?: Partial<Settings>;
   /** Cut holes where the canvas color would mask the lines beneath: for an image with no background. */
   cutout?: boolean;
+  /** An exported image: the whole drawing at one fixed size, which keeps its letters however small. */
+  whole?: boolean;
 }
 
 /** The saved display settings the painter honors. */
@@ -184,11 +186,12 @@ function besideOf(d: Drawing): Beside {
     if (d.pairMap[i] > i) lines.push([d.x[i], d.y[i], d.x[d.pairMap[i]], d.y[d.pairMap[i]]]);
   }
   const ends: Beside["ends"] = [];
-  // An end label points away from its strand unless a nucleotide, a line or another end label is in the way.
+  // An end label points away from its strand unless a nucleotide, a line or another end label is in the way,
+  // and stays nearest its own nucleotide: where two strands meet, each end is told from the other's.
   const field = { x: d.x, y: d.y, nodeR: R, labels: ends, lines };
   const end = (i: number, toward: number, text: string) => {
     const dx = d.x[i] - d.x[toward], dy = d.y[i] - d.y[toward], length = Math.hypot(dx, dy) || 1;
-    const { x, y } = clearestSpot(field, i, text.length, dx / length, dy / length);
+    const { x, y } = clearestSpot(field, i, text.length, dx / length, dy / length, true);
     ends.push({ x, y, text });
   };
   // A strand of one nucleotide has no direction to label.
@@ -231,6 +234,12 @@ function roundedLine(c: CanvasRenderingContext2D, line: readonly Point[], radius
   c.lineTo(...(points[points.length - 1] as [number, number]));
 }
 
+/** The smallest font, in pixels, at which letters are drawn on screen. */
+const SMALLEST_LETTER = 5.2;
+/** How much of the ink a position number is drawn in. */
+const NUMBER_INK = 0.7;
+/** The radius a letter standing alone keeps clear of lines, in font sizes: half its diagonal. */
+const LETTER_ROOM = 0.42;
 /** Half the size of a pair marker when there is room, and the width of its outline, in node radii. */
 const MARKER_RADII = 0.36, MARKER_LINE = 0.13;
 /** How far from the middle of the pair each of two markers is centered, and how far a marker reaches along the pair (the triangle's tip), in marker sizes. */
@@ -295,10 +304,13 @@ export function paint(
     return px > -R && px < width + R && py > -R && py < height + R;
   };
 
-  // Letters need to be switched on, a sequence and room; without any of them they fall back to disks.
-  const lettered = set.show_letters && d.sequence !== undefined && lod > 1 && R > 4.5;
   // With the circles off, the letters stand alone (or only the backbone is left).
   const wanted: Style = set.show_spheres || look.style === "trace" ? look.style : "letters";
+  // The letters' font size in radii: on their own they are the nucleotide, so they are larger.
+  const letterSize = ((wanted === "letters" ? 1.75 : wanted === "rings" ? 1.05 : 1.15) * set.letter_pct) / 100;
+  // Letters need to be switched on, a sequence and, on screen, a size that reads; without any of them they fall
+  // back to disks. An exported image is not a zoom level: it keeps its letters at any size.
+  const lettered = set.show_letters && d.sequence !== undefined && lod > 1 && (look.whole || R * letterSize > SMALLEST_LETTER);
   const style: Style = wanted === "letters" && !lettered ? "disks" : wanted;
   const { index, inks } = look.coloring;
   // Without a disk behind it, a color has to show against the canvas itself.
@@ -480,6 +492,13 @@ export function paint(
     c.stroke();
   }
 
+  const circles = (list: number[], radius: number) => {
+    c.beginPath();
+    for (const i of list) {
+      c.moveTo(X(i) + radius, Y(i));
+      c.arc(X(i), Y(i), radius, 0, TAU);
+    }
+  };
   // Each nucleotide's stretch of backbone (midpoint to midpoint) in its color.
   if (trace) {
     c.lineWidth = lod === 0 ? Math.max(1, 2.2 * s) : Math.max(1.5, 0.9 * R);
@@ -494,6 +513,10 @@ export function paint(
         c.lineTo((X(i) + X(b)) / 2, (Y(i) + Y(b)) / 2);
       }
       c.stroke();
+      // A strand of one nucleotide has no stretch to draw: a dot as wide as the line stands for it.
+      c.fillStyle = palette[slot];
+      circles(list.filter((i) => starts(i) && ends(i)), c.lineWidth / 2);
+      c.fill();
     });
   }
   // The hovered nucleotide, ringed at every level of detail.
@@ -524,13 +547,6 @@ export function paint(
     return lod;
   }
 
-  const circles = (list: number[], radius: number) => {
-    c.beginPath();
-    for (const i of list) {
-      c.moveTo(X(i) + radius, Y(i));
-      c.arc(X(i), Y(i), radius, 0, TAU);
-    }
-  };
   if (style === "disks" && !set.show_spheres) {
     // nothing to draw: no circles, and no room or no sequence for letters
   } else if (style === "disks") {
@@ -547,13 +563,14 @@ export function paint(
       c.stroke();
     });
   } else if (style !== "trace") {
-    // Rings and letters sit on a canvas-colored disk that masks the lines beneath.
+    // Rings and letters sit on a canvas-colored disk that masks the lines beneath: a ring's own disk, or
+    // the room a letter takes, so the backbone still shows between two letters.
     const ring = style === "rings" ? Math.max(1, 0.24 * R) : 0;
     c.fillStyle = theme.canvas;
     c.lineWidth = ring;
     for (const list of slots) {
       if (!list.length) continue;
-      circles(list, R - ring / 2);
+      circles(list, style === "letters" ? Math.min(R, LETTER_ROOM * R * letterSize) : R - ring / 2);
       mask();
     }
     slots.forEach((list, slot) => {
@@ -569,7 +586,6 @@ export function paint(
   // Pair markers: filled for cis, open for trans; two sit either side of the middle, the first toward the 5′ nucleotide.
   // They take the room between the two nucleotides as drawn (disks or rings, else their letters), less two outline
   // widths of clearance at each end (half a glyph's width is about a third of the font size); with no room, none is drawn.
-  const letterSize = ((style === "letters" ? 1.75 : style === "rings" ? 1.05 : 1.15) * set.letter_pct) / 100;
   const shapeHalf = (style === "disks" || style === "rings") && set.show_spheres ? R : lettered && style !== "trace" ? 0.34 * R * letterSize : 0;
   const markerLine = Math.max(1, MARKER_LINE * R);
   c.strokeStyle = rung;
@@ -605,11 +621,14 @@ export function paint(
       });
     }
     // Position numbers, each beside its nucleotide on the side with the most room.
-    c.fillStyle = theme.faint;
+    // In the ink, lightened: quieter than the letters and still easy to read (over 4.5 to 1 on either canvas).
+    c.fillStyle = theme.ink;
+    c.globalAlpha = NUMBER_INK;
     c.font = `${Math.max(9, R * 0.95).toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
     for (const label of d.numberEvery === 0 ? [] : besideOf(d).numbers) {
       if (visible(label.index)) c.fillText(label.text, label.x * s + v.ox, label.y * s + v.oy);
     }
+    c.globalAlpha = 1;
     // 5′ / 3′ ends.
     if (n > 1) {
       c.fillStyle = theme.ink;

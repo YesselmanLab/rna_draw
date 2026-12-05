@@ -4,6 +4,16 @@ import { inkExtent, paint, type Drawing, type Look, type Theme, type View } from
 
 const TAU = 2 * Math.PI;
 const num = (value: number) => String(+value.toFixed(2));
+/**
+ * A paint as the attributes `name` and `name-opacity`: a canvas color with an alpha is written as a plain
+ * color and its opacity, which every SVG reader takes (Inkscape drops an `rgba()` stroke).
+ */
+function paintOf(name: "fill" | "stroke", color: string): string {
+  const [, r, g, b, alpha] = color.match(/^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/) ?? [];
+  if (alpha === undefined) return `${name}="${color}"`;
+  const hex = [r, g, b].map((part) => Number(part).toString(16).padStart(2, "0")).join("");
+  return `${name}="#${hex}" ${name}-opacity="${num(Number(alpha))}"`;
+}
 const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** The part of the 2D canvas context `paint` uses, writing SVG elements instead of pixels. */
@@ -74,20 +84,20 @@ class SvgContext {
   }
   fill() {
     if (this.path && this.globalCompositeOperation === "destination-out") return this.cutAway();
-    if (this.path) this.elements.push(`<path d="${this.path}" fill="${this.fillStyle}"${this.opacity()}/>`);
+    if (this.path) this.elements.push(`<path d="${this.path}" ${paintOf("fill", this.fillStyle)}${this.opacity()}/>`);
   }
   stroke() {
     if (!this.path) return;
     const dash = this.dash.length ? ` stroke-dasharray="${this.dash.map(num).join(" ")}"` : "";
     this.elements.push(
-      `<path d="${this.path}" fill="none" stroke="${this.strokeStyle}" stroke-width="${num(this.lineWidth)}" stroke-linecap="${this.lineCap}" stroke-linejoin="${this.lineJoin}"${dash}${this.opacity()}/>`,
+      `<path d="${this.path}" fill="none" ${paintOf("stroke", this.strokeStyle)} stroke-width="${num(this.lineWidth)}" stroke-linecap="${this.lineCap}" stroke-linejoin="${this.lineJoin}"${dash}${this.opacity()}/>`,
     );
   }
   fillText(text: string, x: number, y: number) {
     // The canvas font shorthand is "<weight> <size>px <family>", the weight optional.
     const [, weight = "400", size, family] = this.font.match(/^(?:(\d+) )?([\d.]+)px (.+)$/) ?? [];
     this.elements.push(
-      `<text x="${num(x)}" y="${num(y)}" fill="${this.fillStyle}" font-family="${escape(family ?? "sans-serif")}" font-size="${size ?? 10}" font-weight="${weight}" text-anchor="middle" dominant-baseline="central"${this.opacity()}>${escape(text)}</text>`,
+      `<text x="${num(x)}" y="${num(y)}" ${paintOf("fill", this.fillStyle)} font-family="${escape(family ?? "sans-serif")}" font-size="${size ?? 10}" font-weight="${weight}" text-anchor="middle" dominant-baseline="central"${this.opacity()}>${escape(text)}</text>`,
     );
   }
   setLineDash(dash: number[]) {
@@ -166,7 +176,7 @@ export function exportFrame(d: Drawing, legend?: Legend): { view: View; width: n
 export function paintExport(context: CanvasRenderingContext2D, d: Drawing, look: Look, theme: Theme, legend = false): { width: number; height: number } {
   const key = legend ? look.coloring.legend : undefined;
   const { view, width, height } = exportFrame(d, key);
-  paint(context, exportDrawing(d), view, theme, width, height, look);
+  paint(context, exportDrawing(d), view, theme, width, height, { ...look, whole: true });
   if (key) paintLegend(context, key, theme, width, height - LEGEND.row);
   return { width, height };
 }

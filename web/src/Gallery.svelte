@@ -74,6 +74,11 @@
     }
   }
 
+  /** How much of a sequence a tile shows to tell it from another of the same name, in letters. */
+  const PREVIEW = 12;
+  /** The names more than one tile carries. */
+  const sameName = $derived(new Set(tiles.map(({ entry }) => entry.label).filter((label, k, all) => all.indexOf(label) !== k)));
+
   const canvases = $state<HTMLCanvasElement[]>([]);
 
   /**
@@ -158,7 +163,7 @@
 <div class="gallery" bind:this={root} style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}>
   {#each tiles as { at, entry }, k (at)}
     <button class:on={at === current} aria-current={at === current} onclick={() => onpick(at)} title={entry.detail ?? "Open in the editor"}>
-      <span>{entry.label}<small>{entry.structure.length.toLocaleString()} nt</small></span>
+      <span>{entry.label}<small>{sameName.has(entry.label) && entry.sequence ? `${entry.sequence.slice(0, PREVIEW)}${entry.sequence.length > PREVIEW ? "…" : ""} · ` : ""}{entry.structure.replace(/[&+\s]/g, "").length.toLocaleString()} nt</small></span>
       <canvas bind:this={canvases[k]}></canvas>
     </button>
   {/each}

@@ -49,8 +49,9 @@ function distanceTo([ax, ay, bx, by]: Segment, px: number, py: number): number {
  * lines. Only when something is in the way does it turn, a sixteenth of a circle at a time to either side,
  * or move out a gap: first among the directions on the side `(ox, oy)` points to, then among the rest.
  * `clear` is false when every spot touches something; the spot is then the one that touches least.
+ * With `own`, a spot nearer another nucleotide than `i` is passed over while any other is clear: the label reads as that one's.
  */
-export function clearestSpot(field: LabelField, i: number, characters: number, ox: number, oy: number): { x: number; y: number; clear: boolean } {
+export function clearestSpot(field: LabelField, i: number, characters: number, ox: number, oy: number, own = false): { x: number; y: number; clear: boolean } {
   const { x, y, nodeR } = field;
   const [halfWidth, halfHeight] = labelHalf(nodeR, characters);
   const reach = nodeR * (4 + GAPS[GAPS.length - 1]) + 2 * halfWidth;
@@ -73,6 +74,7 @@ export function clearestSpot(field: LabelField, i: number, characters: number, o
           const dx = Math.cos(angle), dy = Math.sin(angle);
           const out = nodeR * (1 + gap) + halfWidth * Math.abs(dx) + halfHeight * Math.abs(dy);
           const px = x[i] + dx * out, py = y[i] + dy * out;
+          if (own && near.some((j) => Math.hypot(px - x[j], py - y[j]) < Math.hypot(px - x[i], py - y[i]))) continue;
           let room = Infinity;
           for (const j of near) room = Math.min(room, fromBox(px, py, x[j], y[j]) - nodeR);
           for (const placed of taken) room = Math.min(room, fromBox(px, py, placed.x, placed.y) - nodeR);
@@ -84,7 +86,8 @@ export function clearestSpot(field: LabelField, i: number, characters: number, o
       }
     }
   }
-  return { ...fallback, clear: false };
+  // No clear spot of its own: a clear one nearer a neighbor is better than one on top of something.
+  return own ? clearestSpot(field, i, characters, ox, oy) : { ...fallback, clear: false };
 }
 
 /** The strands and pairs a number is placed beside. */
