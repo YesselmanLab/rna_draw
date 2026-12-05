@@ -126,6 +126,8 @@
   /** The line of a pairing drag in the Edit tool, in canvas pixels. */
   let link = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   /** Off for people who do not mind overlaps: no halos, no warning card, no verdict. */
+  /** On a small screen the panel under the drawing folds away, and the drawing takes its room. */
+  let panelShut = $state(false);
   let overlapWarnings = $state(localStorage.getItem(WARNINGS_KEY) !== "off");
   $effect(() => localStorage.setItem(WARNINGS_KEY, overlapWarnings ? "on" : "off"));
   /** The dot grid behind the drawing: off unless asked for, since the drawing carries the information. */
@@ -1696,7 +1698,7 @@
 <svelte:head><title>{name ? `${name} · rna_draw` : "rna_draw"}</title></svelte:head>
 <svelte:window onkeydown={onKey} />
 
-<div class="app" class:viewer data-t={dark ? "dark" : "light"}>
+<div class="app" class:viewer class:shut={panelShut} data-t={dark ? "dark" : "light"}>
   {#if popover}<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events --><div class="scrim" onclick={() => (popover = null)}></div>{/if}
   <header>
     <b class="brand">rna_draw</b>
@@ -2249,6 +2251,9 @@
   </div>
 
   <aside>
+    <button class="fold" aria-expanded={!panelShut} onclick={() => (panelShut = !panelShut)} title={panelShut ? "Show the panel" : "Hide the panel: more room for the drawing"}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d={panelShut ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4"} /></svg>{panelShut ? "Show" : "Hide"} {tool === "select" ? "style" : tool === "edit" ? "editing" : "layout"} options
+    </button>
     {#if tool === "select"}
     <section>
       <h2>Drawing style</h2>
@@ -2758,7 +2763,15 @@
   @media (max-width: 1100px) {
     .brand, .toolhint { display: none; }
   }
+  .fold { display: none; }
   @media (max-width: 760px) {
+    .fold { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% + 28px); margin-inline: -14px; height: 32px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--panel); color: var(--muted); font-size: 12px; }
+    .fold svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .app.shut:not(.viewer) { grid-template-rows: auto auto 1fr auto; }
+    .app.shut aside { padding-bottom: 0; overflow: hidden; }
+    .app.shut aside > :not(.fold) { display: none; }
+    /* The legend sits above the zoom buttons, not beside them: each has the width of the screen. */
+    .corner:not(.end) { bottom: 52px; max-width: calc(100% - 24px); }
     .app:not(.viewer) { grid-template: "head" auto "strip" auto "stage" 1fr "panel" minmax(0, 38%) / minmax(0, 1fr); }
     aside { border-left: 0; border-top: 1px solid var(--line); }
     header .ghost { padding-inline: 6px; }
@@ -2773,8 +2786,17 @@
   }
   /* A phone held upright: the name gets a line of its own above the buttons. */
   @media (max-width: 520px) {
-    header > .anchor:first-of-type { flex: 1 0 100%; }
+    /* The name shares its line with Help and the theme; the file and scene buttons take the next, Export at its end. */
+    header > .anchor:first-of-type { flex: 1 0 calc(100% - 84px); }
+    header > * { order: 2; }
+    header > :is(.anchor:first-of-type, .anchor:has([aria-label="Help"]), [aria-label="Switch theme"]) { order: 1; }
+    header > .anchor:has(.primary) { margin-left: auto; }
+    header > :is(.pager, .filterbar) { order: 3; }
     .docchip small { display: inline; }
+    /* The fields say what they are for themselves: the labels' column goes to the letters. */
+    .strip { grid-template-columns: 1fr; }
+    .strip label { display: none; }
+    .strip .okline { grid-column: 1; }
     /* The browser's own bars leave little height: the drawing gets more of it, and the tools fit beside it. */
     .app:not(.viewer) { grid-template-rows: auto auto 1fr minmax(0, 32%); }
     .rail button { width: 38px; height: 38px; }
@@ -2787,5 +2809,6 @@
     /* Smaller type makes a phone zoom the whole page in when a field is tapped. */
     .app :is(input[type="text"], input[type="number"], textarea, select) { font-size: 16px; }
     header .ghost { min-width: 36px; }
+    .zoom .goto { width: 78px; }
   }
 </style>

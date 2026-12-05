@@ -19,6 +19,8 @@ change a user would notice.
   the PNG; Go to says which numbers the drawing holds; position numbers are easier to read.
 - Layout: *Pseudoknots* is a choice (as lines, as helices) like the others. The layers under
   *Customize appearance* carry small pictures.
+- On a phone the header takes two lines, the legend sits above the zoom buttons, and the panel
+  under the drawing folds away to give the drawing the screen.
 
 ## 0.2.0
 

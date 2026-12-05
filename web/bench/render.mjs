@@ -1609,6 +1609,18 @@ async function phone() {
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".pop, .selbar, header button")].every((el) => { const box = el.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; }));
   expect(await fits(), "phone: the editor fits the screen");
   expect((await page.locator(".docchip .doc").evaluate((el) => el.scrollWidth <= el.clientWidth)), "phone: the drawing's name is shown whole");
+  const lines = await page.evaluate(() => new Set([...document.querySelectorAll("header > *")].filter((el) => el.getBoundingClientRect().height > 0).map((el) => { const box = el.getBoundingClientRect(); return Math.round((box.top + box.height / 2) / 30); })).size);
+  expect(lines === 2, `phone: the header takes two lines (${lines})`);
+  const tall = () => page.locator("canvas").evaluate((el) => el.clientHeight);
+  const open = await tall();
+  await page.getByRole("button", { name: /^Hide .* options$/ }).click();
+  await frames(page);
+  expect((await tall()) > open * 1.3 && (await page.locator("aside section").first().isHidden()), `phone: folding the panel away gives the drawing its room (${open} to ${await tall()} px)`);
+  await page.getByRole("button", { name: /^Show .* options$/ }).click();
+  await frames(page);
+  expect((await tall()) === open && (await fits()), "phone: the panel comes back as it was");
+  const [legend, zoom] = await Promise.all([".corner:not(.end)", ".corner.end"].map((part) => page.locator(part).boundingBox()));
+  expect(legend.y + legend.height <= zoom.y, "phone: the legend sits above the zoom buttons, not across them");
   for (const name of ["Export", "Help"]) {
     await click(page, name);
     await frames(page);
