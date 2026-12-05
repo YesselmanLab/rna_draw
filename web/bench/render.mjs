@@ -618,6 +618,11 @@ async function folding(page) {
   await page.locator("#typed-structure").fill("((((....))))");
   expect(await counted("The sequence folds into the target"), "fold: a target the sequence folds into has no differences");
   await marks.uncheck();
+  // A sequence that comes without a structure is drawn as its fold, typed or opened from a file.
+  await draw(page, "GGGGAAAACCCC", "Edit");
+  expect(await foldedTo("((((....))))") && (await lit()) === "true", "fold: a sequence drawn without a structure is folded");
+  await page.locator("input.structure-file").setInputFiles({ name: "hairpin.fasta", mimeType: "text/plain", buffer: Buffer.from(">hairpin\nGGGCCAAAA\nGGCCC\n") });
+  expect(await foldedTo("(((((....)))))") && (await page.locator(".error").count()) === 0, "fold: a FASTA file of one sequence opens as its fold");
   await draw(page, "GGGAAACCC&GGGAAACCC\n(((...)))&(((...)))", "Edit");
   expect(await mfe.isDisabled(), "fold: two strands cannot be folded");
   await draw(page, `${"A".repeat(500)}\n${".".repeat(500)}`, "Style");
@@ -1492,7 +1497,7 @@ async function interactions(page) {
   await colorBy(page, "Base");
 
   // Bad structures are refused with a reason and leave the drawing alone.
-  for (const [bad, reason] of [["((..)", "position"], ["GGGAAA\n(((...)))", "6 letters"], ["hello!", "Cannot read"], ["GGGAAACCC", "No dot-bracket"]]) {
+  for (const [bad, reason] of [["((..)", "position"], ["GGGAAA\n(((...)))", "6 letters"], ["hello!", "Cannot read"], ["A".repeat(500), "folded only under"]]) {
     await openSheet(page);
     await page.locator("textarea").first().fill(bad);
     // Unreadable text is named as it is typed and cannot be drawn; the engine refuses the rest on Draw.

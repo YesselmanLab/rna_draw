@@ -88,15 +88,16 @@ std::vector<int> anchors_of(const std::vector<int>& pair_map, int opener) {
   return anchors;
 }
 
-/// Counter-clockwise (+1) or clockwise (-1): the way the ring runs from its first anchor to its
-/// last.
-double winding(const Coords& coords, const std::vector<int>& anchors, Vec2 center) {
-  double turned = 0.0;
-  for (std::size_t k = 1; k < anchors.size(); ++k) {
-    turned += normalized(direction_from(center, at(coords, anchors[k])) -
-                         direction_from(center, at(coords, anchors[k - 1])));
+/// Counter-clockwise (+1) or clockwise (-1): the way the ring's anchors run round the loop.
+/// The sign of the area they enclose, which holds however wide the gap between two of them is.
+double winding(const Coords& coords, const std::vector<int>& anchors) {
+  double doubled_area = 0.0;
+  for (std::size_t k = 0; k < anchors.size(); ++k) {
+    const Vec2 here = at(coords, anchors[k]);
+    const Vec2 next = at(coords, anchors[(k + 1) % anchors.size()]);
+    doubled_area += here.x * next.y - next.x * here.y;
   }
-  return turned < 0.0 ? -1.0 : 1.0;
+  return doubled_area < 0.0 ? -1.0 : 1.0;
 }
 
 /// One loop's circle, as `respace_loop` draws on it.
@@ -298,18 +299,41 @@ Swing swing_limits(const Coords& coords, const std::vector<int>& pair_map, const
   require_opener(pair_map, hinge.start, "swing_limits: not the 5' end of a pair");
   Swing swing{direction_from(hinge.pivot, helix_base(coords, pair_map, hinge.start)), -max_swing,
               max_swing};
-  for (const int anchor : anchors_of(pair_map, parent_opener(pair_map, hinge.start))) {
-    if (anchor == hinge.start || anchor == pair_map[hinge.start]) {
-      continue;
+  const int opener = parent_opener(pair_map, hinge.start);
+  if (opener == exterior) {
+    // No circle to go round: each other stem end bounds the swing by its direction from the pivot.
+    for (const int anchor : anchors_of(pair_map, exterior)) {
+      const double deviation =
+          normalized(direction_from(hinge.pivot, at(coords, anchor)) - swing.reference);
+      if (anchor == hinge.start || anchor == pair_map[hinge.start]) {
+        continue;
+      }
+      if (deviation > 0.0) {
+        swing.highest = std::min(swing.highest, std::max(0.0, deviation - neighbor_margin));
+      } else if (deviation < 0.0) {
+        swing.lowest = std::max(swing.lowest, std::min(0.0, deviation + neighbor_margin));
+      }
     }
-    const double deviation =
-        normalized(direction_from(hinge.pivot, at(coords, anchor)) - swing.reference);
-    if (deviation > 0.0) {
-      swing.highest = std::min(swing.highest, std::max(0.0, deviation - neighbor_margin));
-    } else if (deviation < 0.0) {
-      swing.lowest = std::max(swing.lowest, std::min(0.0, deviation + neighbor_margin));
-    }
+    return swing;
   }
+  const std::vector<int> ring = loop_ring(pair_map, opener);
+  const double way = winding(coords, anchors_of(pair_map, opener));
+  const int position =
+      static_cast<int>(std::find(ring.begin(), ring.end(), hinge.start) - ring.begin());
+  // The helix turns toward the stem end each connector reaches until the arc between the two
+  // facing ends is down to the margin for each bond along it, so the ends never cross.
+  const auto room = [&](const Connector& run, int own, double side) {
+    const double arc = std::fmod(side * way *
+                                     (direction_from(hinge.pivot, at(coords, ring[run.far])) -
+                                      direction_from(hinge.pivot, at(coords, ring[own]))),
+                                 two_pi);
+    const double kept = neighbor_margin * static_cast<double>(run.last - run.first + 1);
+    return std::max(0.0, (arc < 0.0 ? arc + two_pi : arc) - kept);
+  };
+  const double back = room(connector_from(ring, pair_map, position, -1), position, -1.0);
+  const double ahead = room(connector_from(ring, pair_map, position + 1, +1), position + 1, +1.0);
+  swing.lowest = std::max(swing.lowest, way > 0.0 ? -back : -ahead);
+  swing.highest = std::min(swing.highest, way > 0.0 ? ahead : back);
   return swing;
 }
 
@@ -329,7 +353,7 @@ void respace_loop(Coords& coords, const std::vector<int>& pair_map, int opener, 
   }
   const std::vector<int> ring = loop_ring(pair_map, opener);
   const std::vector<int> anchors = anchors_of(pair_map, opener);
-  LoopCircle circle{center, 0.0, winding(coords, anchors, center)};
+  LoopCircle circle{center, 0.0, winding(coords, anchors)};
   for (const int anchor : anchors) {
     circle.radius += std::hypot(coords.x[anchor] - center.x, coords.y[anchor] - center.y);
   }

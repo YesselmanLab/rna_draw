@@ -333,14 +333,34 @@
 
   /** Predict the structure of the sequence (ViennaRNA's minimum free energy fold) and draw it. */
   function fold() {
-    if (!foldable) return;
-    if (!folder) {
-      folder = new FoldWorker();
-      folder.onmessage = ({ data }: MessageEvent<FoldReply>) => data.id === foldId && showFold(data);
-    }
+    if (foldable) predict(foldable, showFold);
+  }
+
+  /** Ask for the fold of `strand` and hand it to `then`, unless another fold is asked for first. */
+  function predict(strand: string, then: (reply: FoldReply) => void) {
+    folder ??= new FoldWorker();
     folding = true;
-    const request: FoldRequest = { id: ++foldId, sequence: foldable };
+    const request: FoldRequest = { id: ++foldId, sequence: strand };
+    folder.onmessage = ({ data }: MessageEvent<FoldReply>) => data.id === request.id && data.id === foldId && then(data);
     folder.postMessage(request);
+  }
+
+  /** The one strand of a text that holds a sequence and no structure, with its `>name` if it has one. */
+  function sequenceAlone(content: string) {
+    const [, label, letters] = content.trim().match(/^(?:>(.*)\n)?([A-Za-z\s]+)$/) ?? [];
+    return letters ? { name: label?.trim() || undefined, sequence: letters.replace(/\s/g, "") } : null;
+  }
+
+  /** Draw a sequence that came without a structure as its predicted fold. */
+  async function drawFolded(alone: { name?: string; sequence: string }, label: string, values?: string) {
+    if (alone.sequence.length >= FOLD_LIMIT) return void (error = `A sequence without a structure is folded to draw it, which is offered under ${FOLD_LIMIT} nt: add a structure line.`), false;
+    const reply = await new Promise<FoldReply>((resolve) => predict(alone.sequence, resolve));
+    folding = false;
+    if ("error" in reply) return void (error = reply.error), false;
+    folded = reply;
+    const drawn = await load(`${alone.name ? `>${alone.name}\n` : ""}${reply.sequence}\n${reply.structure}`, label, values);
+    showsMfe = drawn;
+    return drawn;
   }
 
   /** Draw a finished fold, unless the sequence has changed since it was asked for. */
@@ -405,7 +425,9 @@
   }
 
   /** Draw the structure in the text box. An unnamed, different structure does not keep the last one's name. */
-  async function draw(label = "", values?: string) {
+  async function draw(label = "", values?: string): Promise<boolean> {
+    const alone = sequenceAlone(text);
+    if (alone) return drawFolded(alone, label, values);
     let input;
     try {
       const engine = await checker;
@@ -442,6 +464,8 @@
   /** What the text box reads as, shown as it is typed. */
   const typed = $derived.by(() => {
     if (!text.trim() || !reader) return null;
+    const alone = sequenceAlone(text);
+    if (alone) return { ok: alone.sequence.length < FOLD_LIMIT, note: `${alone.sequence.length.toLocaleString()} nt · no structure: ${alone.sequence.length < FOLD_LIMIT ? "drawn as its predicted fold" : `folded only under ${FOLD_LIMIT} nt`}` };
     try {
       const input = reader.parseStructure(text);
       const strands = input.strandEnds.length ? ` · ${input.strandEnds.length + 1} strands` : "";
@@ -648,7 +672,8 @@
       const several = rows ?? (parsed ? null : records(content));
       if (several) return openRows(several, label);
       let input;
-      if (!parsed) {
+      const alone = parsed ? null : sequenceAlone(content);
+      if (!parsed && !alone) {
         try {
           input = (await checker).parseStructure(content, file.name);
         } catch (err) {
@@ -663,7 +688,7 @@
       const before = { scenes, sceneAt, session, sceneQuery, filter };
       [scenes, sceneAt, session, sceneQuery, filter] = [[{ kept: null }], 0, label, "", { ...NO_FILTER }];
       // A file that cannot be opened leaves the session as it was.
-      const opens = parsed ? openScenes(parsed, label).then(() => true) : load(written(input!), input!.name ?? label, "");
+      const opens = parsed ? openScenes(parsed, label).then(() => true) : load(input ? written(input) : content, (input ?? alone)!.name ?? label, "");
       if (!(await opens.catch((err) => (({ scenes, sceneAt, session, sceneQuery, filter } = before), Promise.reject(err))))) ({ scenes, sceneAt, session, sceneQuery, filter } = before);
     } catch (err) {
       error = `${file.name}: ${err instanceof Error ? err.message : String(err)}`;

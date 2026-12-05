@@ -66,8 +66,9 @@ struct Hinge {
 
 /**
  * The swing a helix has from where it is now: 120 degrees either way, or
- * less where another helix of the same loop (or the loop's closing pair) is
- * nearer than that, so a turn never carries it across a neighbour.
+ * less where the next stem end round its loop is nearer than that, so a turn
+ * never carries an end of the helix across its neighbour. On the exterior
+ * loop, which has no circle, the other stem ends bound it by direction.
  */
 [[nodiscard]] Swing swing_limits(const Coords& coords, const std::vector<int>& pair_map,
                                  const Hinge& hinge);

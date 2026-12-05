@@ -124,6 +124,30 @@ void test_turn_stops_at_its_limit_and_keeps_the_loop_round() {
       "a re-spaced run is evenly spaced around the circle");
 }
 
+void test_respacing_keeps_a_run_longer_than_half_the_loop_in_place() {
+  // The run of nine between the two hairpins covers more than half of the loop's circle.
+  const std::string wide =
+      "..(((.(((((.(((((((((.......))).)))))).........(((((((.....))))))).))))....)))).";
+  const std::vector<int> pair_map = rna_layout::make_pair_map(wide);
+  const Coords before = layout_of(wide);
+  const int opener = parent_opener(pair_map, 12);
+  const Hinge hinge{12, loop_center(before, pair_map, opener)};
+  const Swing swing = swing_limits(before, pair_map, hinge);
+  const auto step = [](const Coords& coords, int a, int b) {
+    return std::hypot(coords.x[a] - coords.x[b], coords.y[a] - coords.y[b]);
+  };
+  for (const double angle : {-0.2, 0.2, -10.0, 10.0}) {
+    Coords turned = before;
+    rotate_helix(turned, pair_map, hinge, swing, angle);
+    respace_loop(turned, pair_map, opener, hinge.pivot);
+    expect_true(step(turned, 11, 12) < step(turned, opener, 12) &&
+                    step(turned, opener, 11) < step(turned, opener, 12),
+                "a nucleotide stays between the two stem ends it joins");
+    expect_true(step(turned, 38, 39) < 2.0 * step(before, 38, 39),
+                "a long run is not wound the other way round the loop");
+  }
+}
+
 void test_move_carries_the_piece_and_its_connectors() {
   const std::vector<int> pair_map = rna_layout::make_pair_map(two_domains);
   const Coords before = layout_of(two_domains);
@@ -225,6 +249,7 @@ void test_whole_drawing_moves() {
 int main() {
   test_loop_queries_match_the_structure_tree();
   test_turn_stops_at_its_limit_and_keeps_the_loop_round();
+  test_respacing_keeps_a_run_longer_than_half_the_loop_in_place();
   test_move_carries_the_piece_and_its_connectors();
   test_move_snaps_to_one_step_from_a_neighbor();
   test_whole_drawing_moves();
