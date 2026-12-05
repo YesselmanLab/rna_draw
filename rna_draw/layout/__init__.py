@@ -45,6 +45,7 @@ def layout_guaranteed(
 
     Args:
         structure: Dot-bracket structure; `[]{}<>` brackets are pseudoknots.
+            A `+` or `&` separates strands and is not a nucleotide.
         exterior: `"auto"`, `"line"`, `"arc"` or `"circle"` -- how the
             exterior loop is drawn on the Standard diagram.
         diagram: `"standard"`, `"circle_plot"` or `"arc_plot"`.

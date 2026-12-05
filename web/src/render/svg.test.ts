@@ -80,6 +80,17 @@ describe("toSvg", () => {
     expect(d.selected).toEqual([0, 1]); // the drawing on screen keeps its selection
   });
 
+  it("cuts holes instead of painting the canvas color when there is no background", () => {
+    const d = drawing("(((....)))", "GGGAAAACCC");
+    for (const style of ["rings", "letters"] as const) {
+      const look = { style, coloring: colorize("base", { pairMap: d.pairMap, sequence: d.sequence }, false) };
+      expect(toSvg(d, look, THEME, null)).toContain(`fill="${THEME.canvas}"`);
+      const cut = toSvg(d, { ...look, cutout: true }, THEME, null);
+      expect(cut).not.toContain(`fill="${THEME.canvas}"`);
+      expect(count(cut, "<mask ")).toBe(1); // every nucleotide's hole shares one mask
+    }
+  });
+
   it("keeps the overlap rings: a flagged drawing is never exported as clean", () => {
     const d = drawing("(((....)))", undefined, "standard", { overlapping: [2, 3] });
     expect(count(svg(d), `stroke="${THEME.red}"`)).toBe(1);

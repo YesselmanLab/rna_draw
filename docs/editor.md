@@ -6,8 +6,8 @@ A static web app (`web/`) that also runs as a desktop app (`electron/`).
 |---|---|
 | **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. **MFE** shows the predicted fold of the sequence and its free energy in place of the target structure. Full undo and redo. |
 | **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change and shows a badge only when nucleotides touch. |
-| **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone and pair styles; light and dark themes. |
-| **Export** | SVG and PNG figures. Drawings save as `.rnadoc.json` and reopen exactly as left. |
+| **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone width and color, and pair styles; light and dark themes. |
+| **Export** | SVG and PNG figures. With *Transparent background* the inside of rings and letters is see-through too, so the figure sits on a page of any color. Drawings save as `.rnadoc.json` and reopen exactly as left. |
 
 ## Tables of structures
 
@@ -47,6 +47,9 @@ columns `sequence`, `name` and `data` (or `reactivity`, `dms`, `shape`) are used
 may be a list of rows or any orientation written by `pandas.DataFrame.to_json`.
 
 A structure file with several `>name` records opens with a scene for each, named by its record.
+In dot-bracket text a sequence or structure may run over several lines, and the two may stand side by
+side on one line. A structure with a bracket that has no partner is refused with a message, in a file
+and in the Structure line, rather than drawn with that nucleotide unpaired.
 The same guide is in the editor: **Files Open reads**, under the name at the top left.
 
 **Open** in the top bar reads all of them, and so does dropping a file on the drawing. A reactivity
@@ -74,7 +77,10 @@ one scene, the controls beside **Save** page through them, search them, delete t
 show many side by side; the name at the top left
 opens the session's name and the shown scene's name, and both can be changed. Scenes from a table take
 their names from its `name` column. Each scene keeps its own style: shape, color
-choice and layers. Rows of a table take the look on screen until you edit one, which is then kept as you left it. Save writes
+choice and layers. Rows of a table take the look on screen until you edit one, which is then kept as you left it.
+**Apply this look to all scenes**, under Layers, gives every scene the style, coloring and layers of
+the one shown. The grid draws each scene as it was left: its own look, the nucleotides moved by hand
+and the colors painted on them. Data values opened or pasted for a scene are saved with it. Save writes
 every scene to the one `.rnadoc.json` file, named after the session, and Open brings them all back; the Python package reads the first scene and keeps the
 rest when it saves. Undo steps back within a scene, not across a switch of scenes.
 
@@ -97,6 +103,11 @@ change it, in either view, so you can edit letters until the sequence folds into
 
 With the Edit tool, drag from one unpaired nucleotide to another. A pair that crosses pairs already
 there becomes a pseudoknot and is written with `[ ]` (then `{ }`, `< >`) in the Structure line.
+Its nucleotides are colored as paired, and Unpair removes it like any other pair.
+
+A pseudoknot is drawn as a line beside each strand, joined by a dashed line that goes around the
+nucleotides. Where it has to leave a closed loop it crosses the backbone between two nucleotides,
+never through one.
 
 ## Helix width and pair symbols
 

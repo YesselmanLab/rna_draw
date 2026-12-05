@@ -90,6 +90,7 @@ on Linux for every push. On `main` it also publishes the editor and the document
 and uploads the Linux wheels to the
 [`wheels` release](https://github.com/YesselmanLab/rna_draw/releases/tag/wheels). Publishing a GitHub release builds the package for Linux, macOS and Windows and
 sends it to PyPI (`.github/workflows/release.yml`).
+[CHANGELOG.md](https://github.com/YesselmanLab/rna_draw/blob/main/CHANGELOG.md) lists what each version changed.
 
 ## Credits
 

@@ -125,6 +125,7 @@ a slower visual audit, run by hand. `uvx mkdocs build --strict` checks the docum
   ViennaRNA's licence (`web/src/engine/fold/VIENNARNA_LICENSE.txt`).
 - **Generated files are not edited**: `web/src/engine/wasm/`, `web/src/engine/fold/rna_fold.*`,
   `web/dist/`, `build*/`.
+- A change a user would notice gets a line under **Unreleased** in `CHANGELOG.md`.
 - A feature of the editor gets a line in `web/src/help.ts`, a section in `docs/`, and a check in
   `web/bench/render.mjs`.
 - Run the tests for what you touched before reporting it done; C++ changes need both the native

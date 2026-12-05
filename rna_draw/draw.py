@@ -173,11 +173,11 @@ class RNADrawer(object):
         """
         self.__setup(draw_params)
 
-        if seq is None:
-            seq = " " * len(ss)
+        nucleotides = _without_separators(ss)
+        seq = " " * len(nucleotides) if seq is None else _without_separators(seq)
 
         final_color_rbgs = self.__colorer.get_rgb_colors(
-            seq, ss, color_str, data, render_type, default_color
+            seq, nucleotides, color_str, data, render_type, default_color
         )
 
         return self.__render(
@@ -196,7 +196,7 @@ class RNADrawer(object):
         _warn_if_flagged(result, params.NODE_R)
         if on_layout is not None:
             on_layout(result)
-        pairs = _drawn_pairs(result, ss)
+        pairs = _drawn_pairs(result, _without_separators(ss))
         # `set_coords` mutates result.x/y IN PLACE (shifts to a non-negative
         # bounding box); compute the same shift here first so any PK-A
         # `crossing_lines` points (computed in the ORIGINAL, unshifted
@@ -219,6 +219,11 @@ class RNADrawer(object):
         r.draw_routed_lines(lines, params.CELL_PADDING, params.CELL_PADDING, PK_LINE_COLOR)
         r.fig.savefig(filename + ".png")
         return r.fig
+
+
+def _without_separators(text: str) -> str:
+    """`text` without the `+` and `&` that separate strands: they are not nucleotides."""
+    return text.replace("+", "").replace("&", "")
 
 
 def _warn_if_flagged(result: LayoutResult, target_node_r: float) -> None:

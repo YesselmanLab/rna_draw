@@ -16,6 +16,8 @@ export interface Look {
   style: Style;
   /** The document's display settings; anything left out takes its default. */
   settings?: Partial<Settings>;
+  /** Cut holes where the canvas color would mask the lines beneath: for an image with no background. */
+  cutout?: boolean;
 }
 
 /** The saved display settings the painter honors. */
@@ -311,6 +313,13 @@ export function paint(
   const starts = (i: number) => i === 0 || strandEnds.has(i - 1);
   const ends = (i: number) => i === n - 1 || strandEnds.has(i);
 
+  /** Fill the path with the canvas color, hiding the lines beneath; in an image with no background, cut them away instead. */
+  const mask = () => {
+    if (look.cutout) c.globalCompositeOperation = "destination-out";
+    c.fill();
+    c.globalCompositeOperation = "source-over";
+  };
+
   c.clearRect(0, 0, width, height);
   c.lineCap = "round";
   c.lineJoin = "round";
@@ -542,12 +551,16 @@ export function paint(
     const ring = style === "rings" ? Math.max(1, 0.24 * R) : 0;
     c.fillStyle = theme.canvas;
     c.lineWidth = ring;
+    for (const list of slots) {
+      if (!list.length) continue;
+      circles(list, R - ring / 2);
+      mask();
+    }
     slots.forEach((list, slot) => {
-      if (!list.length) return;
+      if (!list.length || !ring) return;
       c.strokeStyle = palette[slot];
       circles(list, R - ring / 2);
-      c.fill();
-      if (ring) c.stroke();
+      c.stroke();
     });
   }
 
@@ -574,7 +587,7 @@ export function paint(
       if (size <= 0) continue;
       symbol.markers.forEach((shape, k) => marker(c, shape, mx + ux * (two ? (k ? 1 : -1) * MARKER_SHIFT * size : 0), my + uy * (two ? (k ? 1 : -1) * MARKER_SHIFT * size : 0), size, ux, uy));
     }
-    c.fill();
+    filled ? c.fill() : mask();
     c.stroke();
   }
 

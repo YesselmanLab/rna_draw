@@ -489,8 +489,11 @@
   function lookOf(at: number) {
     const { kept } = scenes[at];
     const view = ((kept?.document?.source as { style_preset?: { view?: Partial<typeof DEFAULT_VIEW> } } | undefined)?.style_preset)?.view;
-    if (!kept) return rowLook ? { colorMode: rowLook.look.colorMode, style: rowLook.look.style, settings: rowLook.view } : undefined;
-    return kept.look && { colorMode: kept.look.colorMode, style: kept.look.style, settings: { ...DEFAULT_VIEW, ...view } };
+    const own = kept ? kept.look : rowLook?.look;
+    if (!own) return undefined;
+    const { colorMode, style, numberEvery, exterior, orientation, dockPseudoknots, helixWidth } = own;
+    const options = { exterior, orientation, dockPseudoknots, helixWidth, diagram: kept?.look?.diagram ?? "standard" };
+    return { colorMode, style, numberEvery, options, settings: kept ? { ...DEFAULT_VIEW, ...view } : rowLook!.view };
   }
   /** The scenes that hold what is searched for; all of them when nothing is. */
   const found = $derived(scenes.flatMap((_, at) => {
@@ -833,7 +836,7 @@
   /** Export what the canvas shows (without selection marks), whole and at a size where the labels show. */
   function exportImage(format: "svg" | "png") {
     if (!drawing || !coloring) return;
-    const look = { coloring, style, settings }, colors = theme();
+    const look = { coloring, style, settings, cutout: transparent }, colors = theme();
     const file = `${name || "untitled"}.${format}`;
     if (format === "svg") return download(file, new Blob([toSvg(drawing, look, colors, transparent ? null : colors.canvas)], { type: "image/svg+xml" }));
     const { view: frame, width: w, height: h } = exportFrame(drawing);
@@ -1782,7 +1785,9 @@
 
     {#if gridShown && reader}
       <Gallery
-        tiles={found.slice(scenePage.start, scenePage.end).map((at) => ({ at, entry: entryOf(at), look: at === sceneAt ? undefined : lookOf(at) }))}
+        tiles={found.slice(scenePage.start, scenePage.end).map((at) => at === sceneAt && drawing && coloring
+          ? { at, entry: entryOf(at), drawn: { drawing: exportDrawing(drawing), coloring } }
+          : { at, entry: entryOf(at), look: lookOf(at), document: scenes[at].kept?.document })}
         engine={reader}
         options={{ exterior, diagram, orientation }}
         {colorMode}

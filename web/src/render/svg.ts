@@ -16,7 +16,11 @@ class SvgContext {
   lineJoin = "miter";
   textAlign = "start";
   textBaseline = "alphabetic";
+  globalCompositeOperation = "source-over";
   readonly elements: string[] = [];
+  /** The holes cut last, and how many elements there were then: holes cut one after another share a mask. */
+  private cut: { paths: string[]; id: number; size: number } | null = null;
+  private cuts = 0;
   private path = "";
   private dash: number[] = [];
   private saved: number[][] = [];
@@ -56,7 +60,17 @@ class SvgContext {
     const turned = (((ccw ? a0 - a1 : a1 - a0) % TAU) + TAU) % TAU;
     this.path += `A${num(r)} ${num(r)} 0 ${turned > Math.PI ? 1 : 0} ${sweep} ${at(a1)}`;
   }
+  /** "destination-out": everything drawn so far goes under a mask with the path as a hole. */
+  private cutAway() {
+    if (this.cut?.size === this.elements.length) this.cut.paths.push(this.path);
+    else {
+      this.cut = { paths: [this.path], id: ++this.cuts, size: this.elements.length + 3 };
+      this.elements.splice(0, this.elements.length, "", `<g mask="url(#cut${this.cut.id})">`, ...this.elements, "</g>");
+    }
+    this.elements[0] = `<mask id="cut${this.cut.id}" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="#fff"/><path d="${this.cut.paths.join("")}" fill="#000"/></mask>`;
+  }
   fill() {
+    if (this.path && this.globalCompositeOperation === "destination-out") return this.cutAway();
     if (this.path) this.elements.push(`<path d="${this.path}" fill="${this.fillStyle}"${this.opacity()}/>`);
   }
   stroke() {

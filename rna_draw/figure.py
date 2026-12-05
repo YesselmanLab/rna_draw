@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import re
 from collections.abc import Sequence
@@ -14,6 +15,7 @@ from rna_draw import _layout_core
 
 # `numbers=` values the engine reads: pick the interval from the length, or none.
 _BY_LENGTH = -1
+_FIGURE_IDS = itertools.count(1)
 _NO_NUMBERS = 0
 
 # Grid tiles: space around each drawing, the height of a name under it, and the name's size.
@@ -118,6 +120,9 @@ def figure(
         dock_pseudoknots=dock_pseudoknots,
         helix_width=helix_width,
     )
+    # Several figures can share one page (a notebook, a grid): each gets mask names of its own.
+    mask = f"cut{next(_FIGURE_IDS)}_"
+    svg = svg.replace('id="cut', f'id="{mask}').replace("url(#cut", f"url(#{mask}")
     return Figure(svg, flagged, engine_name, num_overlaps)
 
 

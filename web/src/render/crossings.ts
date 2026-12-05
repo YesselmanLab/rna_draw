@@ -111,6 +111,131 @@ function attach(path: Point[], end: number, next: number, target: Point, out: Po
   else if (stepsOut) path.push(target);
 }
 
+/** A drawing cut into squares one radius wide, with the nucleotides in each: what lies near a point is found without a search. */
+interface Squares {
+  chain: Chain;
+  left: number;
+  top: number;
+  columns: number;
+  rows: number;
+  held: number[][];
+}
+
+/** How many squares away two points can be and still be joined or touch: a line no longer than that is checked against these squares only. */
+const REACH = 2;
+
+function squaresOf(chain: Chain): Squares {
+  const { x, y, nodeR } = chain;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (let i = 0; i < x.length; i++) [left, top, right, bottom] = [Math.min(left, x[i]), Math.min(top, y[i]), Math.max(right, x[i]), Math.max(bottom, y[i])];
+  // Room around the drawing for a line to go around it.
+  const margin = 2 * REACH * nodeR;
+  const columns = Math.ceil((right - left + 2 * margin) / nodeR) + 1, rows = Math.ceil((bottom - top + 2 * margin) / nodeR) + 1;
+  const squares: Squares = { chain, left: left - margin, top: top - margin, columns, rows, held: Array.from({ length: columns * rows }, () => []) };
+  for (let i = 0; i < x.length; i++) squares.held[squareOf(squares, [x[i], y[i]])].push(i);
+  return squares;
+}
+
+const squareOf = ({ chain, left, top, columns, rows }: Squares, [px, py]: Point): number =>
+  Math.max(0, Math.min(rows - 1, Math.floor((py - top) / chain.nodeR))) * columns + Math.max(0, Math.min(columns - 1, Math.floor((px - left) / chain.nodeR)));
+
+/** The squares within `REACH` of `square`. */
+function* around({ columns, rows }: Squares, square: number): Generator<number> {
+  const column = square % columns, row = (square - column) / columns;
+  for (let r = Math.max(0, row - REACH); r <= Math.min(rows - 1, row + REACH); r++) {
+    for (let c = Math.max(0, column - REACH); c <= Math.min(columns - 1, column + REACH); c++) yield r * columns + c;
+  }
+}
+
+/** Whether the piece `a`–`b` stays out of every nucleotide: no deeper into one than its own ends already are. */
+function clear(squares: Squares, a: Point, b: Point): boolean {
+  const { x, y, nodeR } = squares.chain;
+  const dx = b[0] - a[0], dy = b[1] - a[1], length2 = dx * dx + dy * dy || 1;
+  const steps = Math.ceil(Math.hypot(dx, dy) / nodeR);
+  for (let step = 0; step <= steps; step++) {
+    for (const square of around(squares, squareOf(squares, [a[0] + (dx * step) / (steps || 1), a[1] + (dy * step) / (steps || 1)]))) {
+      for (const i of squares.held[square]) {
+        const t = Math.max(0, Math.min(1, ((x[i] - a[0]) * dx + (y[i] - a[1]) * dy) / length2));
+        const allowed = Math.min(nodeR, Math.hypot(x[i] - a[0], y[i] - a[1]), Math.hypot(x[i] - b[0], y[i] - b[1]));
+        if (Math.hypot(a[0] + t * dx - x[i], a[1] + t * dy - y[i]) < allowed * (1 - 1e-9)) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * A short way from `a` to `b` that stays out of the nucleotides. It steps between the free
+ * square centers and, where two nucleotides touch, straight across the middle of their bond;
+ * the steps are then pulled into as few straight pieces as stay clear. Empty when there is none.
+ */
+function detour(squares: Squares, a: Point, b: Point): Point[] {
+  const { x, y, nodeR } = squares.chain;
+  const stops: Point[] = [a, b], at: number[][] = squares.held.map(() => []);
+  const add = (stop: Point) => at[squareOf(squares, stop)].push(stops.push(stop) - 1);
+  const free = (stop: Point) => [...around(squares, squareOf(squares, stop))].every((square) => squares.held[square].every((i) => Math.hypot(x[i] - stop[0], y[i] - stop[1]) >= nodeR));
+  at[squareOf(squares, b)].push(1);
+  for (let square = 0; square < at.length; square++) {
+    const center: Point = [squares.left + ((square % squares.columns) + 0.5) * nodeR, squares.top + (Math.floor(square / squares.columns) + 0.5) * nodeR];
+    if (free(center)) add(center);
+  }
+  for (let i = 0; i + 1 < x.length; i++) {
+    const [tx, ty] = unit([x[i], y[i]], [x[i + 1], y[i + 1]]), middle: Point = [(x[i] + x[i + 1]) / 2, (y[i] + y[i + 1]) / 2];
+    add(middle);
+    for (const side of [-nodeR, nodeR]) {
+      const beside: Point = [middle[0] - ty * side, middle[1] + tx * side];
+      if (free(beside)) add(beside);
+    }
+  }
+  const span = (k: number, m: number) => Math.hypot(stops[k][0] - stops[m][0], stops[k][1] - stops[m][1]);
+  const cost = new Float64Array(stops.length).fill(Infinity), from = new Int32Array(stops.length);
+  // The stops to go on from, nearest the end first: a heap of [cost so far + straight line to the end, stop].
+  const open: [number, number][] = [[0, 0]];
+  const swap = (k: number, m: number) => ([open[k], open[m]] = [open[m], open[k]]);
+  cost[0] = 0;
+  while (open.length) {
+    const [reached, stop] = open[0];
+    const last = open.pop()!;
+    if (open.length) open[0] = last;
+    for (let k = 0; ; ) {
+      let child = 2 * k + 1;
+      if (child + 1 < open.length && open[child + 1][0] < open[child][0]) child++;
+      if (child >= open.length || open[child][0] >= open[k][0]) break;
+      swap(k, child);
+      k = child;
+    }
+    if (stop === 1) break;
+    if (reached > cost[stop] + span(stop, 1)) continue; // reached more cheaply since
+    for (const square of around(squares, squareOf(squares, stops[stop]))) {
+      for (const next of at[square]) {
+        const through = cost[stop] + span(stop, next);
+        if (through >= cost[next] || !clear(squares, stops[stop], stops[next])) continue;
+        [cost[next], from[next]] = [through, stop];
+        open.push([through + span(next, 1), next]);
+        for (let k = open.length - 1, parent; k > 0 && open[(parent = (k - 1) >> 1)][0] > open[k][0]; k = parent) swap(k, parent);
+      }
+    }
+  }
+  if (cost[1] === Infinity) return [];
+  const steps: Point[] = [];
+  for (let k = 1; k !== 0; k = from[k]) steps.unshift(stops[k]);
+  const way = [a];
+  for (let k = -1, m; k < steps.length - 1; k = m) {
+    for (m = k + 1; m + 1 < steps.length && clear(squares, way[way.length - 1], steps[m + 1]); m++);
+    way.push(steps[m]);
+  }
+  return way;
+}
+
+/** `path` with each piece that passes through a nucleotide taken around it; a piece with no way around stays straight. */
+function aroundNucleotides(squares: Squares, path: Point[]): Point[] {
+  return path.flatMap((to, k) => {
+    if (k === 0) return [to];
+    const way = clear(squares, path[k - 1], to) ? [] : detour(squares, path[k - 1], to);
+    return way.length ? way.slice(1) : [to];
+  });
+}
+
 /** The marks for a drawing's pseudoknot pairs; `lines` hold flat points in the drawing's coordinates. */
 export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, number])[], lines: readonly RoutedLine[]): CrossingMarks {
   const { x, y, nodeR } = chain;
@@ -127,6 +252,7 @@ export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, n
   }
   links.sort((a, b) => a.five - b.five);
   const marks: CrossingMarks = { runs: [], links: [] };
+  let squares: Squares | undefined;
   for (let start = 0, end = 1; start < links.length; start = end, end++) {
     while (end < links.length && links[end].five === links[end - 1].five + 1 && links[end].three + 1 === links[end - 1].three) end++;
     const middle = joiningLink(links, start, end);
@@ -140,7 +266,7 @@ export function crossingMarks(chain: Chain, pairs: readonly (readonly [number, n
       attach(path, path.length - 1, path.length - 2, to, outward(chain, links[end - 1].three, links[start].three, to), nodeR * RUN_LINE_RADII);
       attach(path, 0, 1, from, outward(chain, links[start].five, links[end - 1].five, from), nodeR * RUN_LINE_RADII);
     }
-    marks.links.push(path);
+    marks.links.push(aroundNucleotides((squares ??= squaresOf(chain)), path));
   }
   return marks;
 }

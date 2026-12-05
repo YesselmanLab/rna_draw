@@ -45,7 +45,7 @@ rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
 | `style` | `disks`, `rings`, `letters` or `trace`. |
 | `data` | One value per nucleotide, for example reactivity. `None` marks a missing value. |
 | `numbers` | `False` for no position numbers, or the interval between them. |
-| `dark`, `background` | Colors for a dark page, and a fill behind the drawing. |
+| `dark`, `background` | Colors for a dark page, and a fill behind the drawing. With no `background` the figure is transparent, the inside of rings and letters included. |
 | `exterior`, `diagram`, `orientation` | Layout options, as in the options table below. |
 | `dock_pseudoknots` | `True` moves one strand of each pseudoknot stem next to its partner and draws the stem as a helix, stretching the linkers either side. A stem that cannot be moved cleanly keeps its line. The editor has the same switch, *Pseudoknots as helices*, under Layout. |
 
@@ -55,7 +55,8 @@ drawn.flagged             # False: the layout passed the overlap check
 drawn.save("figure.svg")
 ```
 
-Nucleotides that overlap are drawn with a red ring, so a flagged figure shows where to look.
+Nucleotides that overlap are drawn with a red ring, so a flagged figure shows where to look. A
+structure with a bracket that has no partner raises `ValueError`.
 
 ### Several strands
 
@@ -111,6 +112,8 @@ import rna_draw as rd
 rd.rna_draw(ss="(((((....)))))", seq="GGGACUUCGGUCCC", render_type="res_type", out="hairpin")
 ```
 
+On the command line, input that cannot be drawn prints one line saying why and exits with an error.
+
 | `render_type="res_type"` | `render_type="paired"` | `data_str=...` |
 |:---:|:---:|:---:|
 | ![tRNA colored by base](images/python-base.png) | ![tRNA colored by pairing](images/python-paired.png) | ![tRNA colored by reactivity](images/python-data.png) |
@@ -119,7 +122,7 @@ rd.rna_draw(ss="(((((....)))))", seq="GGGACUUCGGUCCC", render_type="res_type", o
 
 | Option | Purpose |
 |---|---|
-| `ss`, `seq` | Dot-bracket structure and sequence. Pseudoknots use `[]`, `{}` and `<>`. |
+| `ss`, `seq` | Dot-bracket structure and sequence. Pseudoknots use `[]`, `{}` and `<>`; a `+` or `&` separates strands. |
 | `out` | Output file name, without the `.png` extension. |
 | `render_type` | Color scheme: `res_type`, `paired` or `none`. |
 | `color_str` | Explicit colors, which override the scheme. Ranges such as `1-5:r;6-13:b`, or one code per nucleotide such as `rrrrbbbbbgggg`. Accepts the codes `r g b y c m w e o` and any [xkcd color name](https://xkcd.com/color/rgb/). |

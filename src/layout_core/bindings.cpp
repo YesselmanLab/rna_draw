@@ -640,7 +640,12 @@ py::dict layout_guaranteed_binding(const std::string& structure, double node_r,
   rna_layout::LayoutResult result;
   {
     py::gil_scoped_release release_gil;
-    result = rna_layout::layout_guaranteed(structure, options);
+    if (structure.find_first_of("+&") == std::string::npos) {
+      result = rna_layout::layout_guaranteed(structure, options);
+    } else {
+      const rna_layout::io::Strands strands = rna_layout::io::split_strands(structure);
+      result = rna_layout::layout_strands(strands.structure, strands.strand_ends, options);
+    }
   }
   py::dict out;
   out["x"] = result.coords.x;

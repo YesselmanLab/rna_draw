@@ -3,13 +3,19 @@
   import type { Engine, LayoutOptions, LayoutResult } from "./engine/core";
   import type { Entry } from "./io/table";
   import { parseValues } from "./io/parse";
-  import { colorize, type ColorMode } from "./render/color";
-  import { fitView, paint, themeOf, toDrawing, type Settings, type Style } from "./render/paint";
+  import { openDocument } from "./model/document";
+  import type { EditorModel } from "./model/model";
+  import { colorize, withFills, type ColorMode, type Coloring } from "./render/color";
+  import { fitView, paint, themeOf, toDrawing, type Drawing, type Settings, type Style } from "./render/paint";
+
+  /** A scene's own look: how it is colored and drawn, and what a fresh layout of it is made with. */
+  type TileLook = { colorMode: ColorMode; style: Style; settings: Settings; numberEvery?: number; options?: LayoutOptions };
 
   interface Props {
     /** The structures to draw, each with its row in the table. */
     /** A tile with a `look` of its own is drawn with it, the rest with the look given for all. */
-    tiles: { at: number; entry: Entry; look?: { colorMode: ColorMode; style: Style; settings: Settings } }[];
+    /** `drawn` is a drawing ready to paint (the scene in the editor); `document` a saved one, shown with its own coordinates, colors and marks. */
+    tiles: { at: number; entry: Entry; look?: TileLook; document?: Record<string, unknown> | null; drawn?: { drawing: Drawing; coloring: Coloring } }[];
     engine: Engine;
     options: LayoutOptions;
     colorMode: ColorMode;
@@ -43,14 +49,21 @@
   });
 
   const layouts = new Map<string, LayoutResult>();
-  function layoutOf(structure: string, strandEnds: readonly number[]): LayoutResult {
-    const key = `${options.exterior}|${options.diagram}|${options.orientation}|${structure}|${strandEnds}`;
+  function layoutOf(structure: string, strandEnds: readonly number[], made: LayoutOptions): LayoutResult {
+    const key = `${made.exterior}|${made.diagram}|${made.orientation}|${made.dockPseudoknots}|${made.helixWidth}|${structure}|${strandEnds}`;
     let layout = layouts.get(key);
     if (!layout) {
       if (layouts.size >= KEPT_LAYOUTS) layouts.clear();
-      layouts.set(key, (layout = engine.layout(structure, { ...options, strandEnds })));
+      layouts.set(key, (layout = engine.layout(structure, { ...made, strandEnds })));
     }
     return layout;
+  }
+  /** Saved drawings opened once each: a scene's document is replaced, never changed, when the scene is kept again. */
+  const opened = new WeakMap<object, EditorModel>();
+  function modelOf(document: Record<string, unknown>): EditorModel {
+    let model = opened.get(document);
+    if (!model) opened.set(document, (model = openDocument(engine, document).model));
+    return model;
   }
 
   const canvases = $state<HTMLCanvasElement[]>([]);
@@ -61,10 +74,22 @@
    */
   function drawAll() {
     const theme = themeOf(root!, dark);
-    const ready = tiles.map(({ entry, look }) => {
+    const ready = tiles.map(({ entry, look, document, drawn }) => {
       try {
+        if (drawn) return { ...drawn, look: look ?? { colorMode, style, settings } };
+        const stored = (document?.derived as { layout?: unknown } | undefined)?.layout && (look?.options?.diagram ?? "standard") === "standard";
+        if (document && stored && look) {
+          // A saved drawing is shown as it was left: moved by hand, with the colors, marks and pair symbols it was given.
+          const model = modelOf(document), marks = model.annotations, sequence = marks.sequence?.trim() || undefined;
+          const values = entry.values?.length === model.structure.length ? parseValues(entry.values.join(" "), model.structure.length) : undefined;
+          const coloring = colorize(look.colorMode, { pairMap: model.layout.pairMap, allPairs: engine.pairMap(model.structure), sequence, values, strandEnds: marks.strandEnds }, dark);
+          return {
+            drawing: toDrawing(model.layout, model.x, model.y, { sequence, strandEnds: marks.strandEnds, overlapping: [], highlights: marks.highlights, pairs: model.drawnPairs(), numberStart: marks.view.number_start, numberEvery: look.numberEvery }),
+            look, coloring: withFills(coloring, marks.colors),
+          };
+        }
         const { structure, sequence, strandEnds } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
-        const layout = layoutOf(structure, strandEnds);
+        const layout = layoutOf(structure, strandEnds, look?.options ?? options);
         const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
         return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), look: look ?? { colorMode, style, settings }, coloring: colorize(look?.colorMode ?? colorMode, { pairMap: layout.pairMap, allPairs: engine.pairMap(structure), sequence, values, strandEnds }, dark) };
       } catch (err) {

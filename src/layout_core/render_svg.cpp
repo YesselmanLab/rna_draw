@@ -15,7 +15,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <functional>
 #include <limits>
+#include <queue>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -32,7 +34,8 @@ constexpr double radius_px = 10.0;
 /// Margin on every side of what is drawn.
 constexpr double margin_px = 1.5 * radius_px;
 constexpr int label_directions = 16;
-/// The most turns from the direction asked for that still point to its side: under a quarter circle.
+/// The most turns from the direction asked for that still point to its side: under a quarter
+/// circle.
 constexpr int label_outward_turns = label_directions / 4 - 1;
 /// Half the width of a label per character, and half its height, in radii.
 constexpr double label_half_character = 0.29;
@@ -335,16 +338,50 @@ class Svg {
   void text(double x, double y, const std::string& content, const std::string& font) {
     elements_ += "<text x=\"" + num(x) + "\" y=\"" + num(y) +
                  "\" text-anchor=\"middle\" dominant-baseline=\"central\" " + font + ">";
-    for (const char symbol : content) {  // a letter the file format reserves is written as its entity
-      elements_ += symbol == '&' ? "&amp;" : symbol == '<' ? "&lt;" : symbol == '>' ? "&gt;" : std::string(1, symbol);
+    for (const char symbol :
+         content) {  // a letter the file format reserves is written as its entity
+      elements_ += symbol == '&'   ? "&amp;"
+                   : symbol == '<' ? "&lt;"
+                   : symbol == '>' ? "&gt;"
+                                   : std::string(1, symbol);
     }
     elements_ += "</text>\n";
   }
 
-  [[nodiscard]] const std::string& elements() const { return elements_; }
+  /**
+   * Hide what is drawn so far inside a circle. With a @p cover color the circle is filled
+   * with it; with none (a picture with no background) the circle is cut out instead, so
+   * the page shows through. Holes cut one after another share a mask.
+   */
+  void hide(double x, double y, double r, const std::string& cover) {
+    if (!cover.empty()) {
+      circle(x, y, r, "fill=\"" + cover + "\"");
+      return;
+    }
+    if (elements_.size() != cut_size_) {
+      masks_.emplace_back();
+      elements_ =
+          "<g mask=\"url(#cut" + std::to_string(masks_.size()) + ")\">\n" + elements_ + "</g>\n";
+      cut_size_ = elements_.size();
+    }
+    masks_.back() += "<circle cx=\"" + num(x) + "\" cy=\"" + num(y) + "\" r=\"" + num(r) + "\"/>";
+  }
+
+  /// Everything drawn, with the masks its holes are cut by.
+  [[nodiscard]] std::string elements() const {
+    std::string out;
+    for (std::size_t k = 0; k < masks_.size(); ++k) {
+      out += "<mask id=\"cut" + std::to_string(k + 1) +
+             "\"><rect x=\"-1e6\" y=\"-1e6\" width=\"2e6\" height=\"2e6\" fill=\"#fff\"/>" +
+             masks_[k] + "</mask>\n";
+    }
+    return out + elements_;
+  }
 
  private:
   std::string elements_;
+  std::vector<std::string> masks_;            ///< The holes of each mask, as black circles.
+  std::size_t cut_size_ = std::string::npos;  ///< Length of `elements_` when the last hole was cut.
 };
 
 const char* const sans_family =
@@ -408,20 +445,30 @@ void draw_pair_rungs(Svg& svg, const Scene& scene) {
     }
   }
   svg.stroke(rungs, color, width);
-  for (std::size_t i = 0; by_composition && i < scene.size(); ++i) {
-    const int partner = pair_map[i];
-    if (partner <= static_cast<int>(i)) {
-      continue;
+  // An open marker hides the rung beneath it; all are hidden first, then every marker is drawn.
+  for (const bool hiding : {true, false}) {
+    for (std::size_t i = 0; by_composition && i < scene.size(); ++i) {
+      const int partner = pair_map[i];
+      if (partner <= static_cast<int>(i)) {
+        continue;
+      }
+      const auto j = static_cast<std::size_t>(partner);
+      const char bond = bond_of(scene, i, j);
+      if (bond == 'G' || bond == 'A') {
+        continue;
+      }
+      const double x = (scene.x[i] + scene.x[j]) / 2;
+      const double y = (scene.y[i] + scene.y[j]) / 2;
+      if (hiding) {
+        if (bond == 'W') {
+          svg.hide(x, y, marker_r, scene.options->background);
+        }
+        continue;
+      }
+      svg.circle(x, y, marker_r,
+                 "fill=\"" + (bond == 'W' ? std::string("none") : color) + "\" stroke=\"" + color +
+                     "\" stroke-width=\"" + num(std::max(1.0, 0.13 * radius_px)) + "\"");
     }
-    const auto j = static_cast<std::size_t>(partner);
-    const char bond = bond_of(scene, i, j);
-    if (bond == 'G' || bond == 'A') {
-      continue;
-    }
-    const std::string fill = bond == 'W' ? themed(canvas_color, dark) : color;
-    svg.circle((scene.x[i] + scene.x[j]) / 2, (scene.y[i] + scene.y[j]) / 2, marker_r,
-               "fill=\"" + fill + "\" stroke=\"" + color + "\" stroke-width=\"" +
-                   num(std::max(1.0, 0.13 * radius_px)) + "\"");
   }
 }
 
@@ -612,6 +659,196 @@ void attach(Polyline& path, std::size_t end, std::size_t next, const Vec2& targe
   }
 }
 
+/// How many squares away two points can be and still be joined or touch: a line no longer than
+/// that is checked against these squares only.
+constexpr int reach = 2;
+
+/// A drawing cut into squares one radius wide, with the nucleotides in each: what lies near a
+/// point is found without a search.
+struct Squares {
+  const Scene* scene;
+  double left = 0.0;
+  double top = 0.0;
+  int columns = 0;
+  int rows = 0;
+  std::vector<std::vector<std::size_t>> held;
+
+  explicit Squares(const Scene& drawn) : scene(&drawn) {
+    const auto [min_x, max_x] = std::minmax_element(drawn.x.begin(), drawn.x.end());
+    const auto [min_y, max_y] = std::minmax_element(drawn.y.begin(), drawn.y.end());
+    // Room around the drawing for a line to go around it.
+    const double margin = 2 * reach * radius_px;
+    left = *min_x - margin;
+    top = *min_y - margin;
+    columns = static_cast<int>(std::ceil((*max_x - *min_x + 2 * margin) / radius_px)) + 1;
+    rows = static_cast<int>(std::ceil((*max_y - *min_y + 2 * margin) / radius_px)) + 1;
+    held.resize(static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows));
+    for (std::size_t i = 0; i < drawn.size(); ++i) {
+      held[square_of({drawn.x[i], drawn.y[i]})].push_back(i);
+    }
+  }
+
+  [[nodiscard]] std::size_t square_of(const Vec2& at) const {
+    const int row = std::clamp(static_cast<int>(std::floor((at.y - top) / radius_px)), 0, rows - 1);
+    const int column =
+        std::clamp(static_cast<int>(std::floor((at.x - left) / radius_px)), 0, columns - 1);
+    return static_cast<std::size_t>(row) * static_cast<std::size_t>(columns) +
+           static_cast<std::size_t>(column);
+  }
+
+  /// The squares within `reach` of @p square.
+  [[nodiscard]] std::vector<std::size_t> around(std::size_t square) const {
+    const int column = static_cast<int>(square % static_cast<std::size_t>(columns));
+    const int row = static_cast<int>(square / static_cast<std::size_t>(columns));
+    std::vector<std::size_t> near;
+    for (int r = std::max(0, row - reach); r <= std::min(rows - 1, row + reach); ++r) {
+      for (int c = std::max(0, column - reach); c <= std::min(columns - 1, column + reach); ++c) {
+        near.push_back(static_cast<std::size_t>(r) * static_cast<std::size_t>(columns) +
+                       static_cast<std::size_t>(c));
+      }
+    }
+    return near;
+  }
+
+  /// Whether @p at is outside every nucleotide.
+  [[nodiscard]] bool free(const Vec2& at) const {
+    for (const std::size_t square : around(square_of(at))) {
+      for (const std::size_t i : held[square]) {
+        if (std::hypot(scene->x[i] - at.x, scene->y[i] - at.y) < radius_px) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /// Whether the piece @p a - @p b stays out of every nucleotide: no deeper into one than its own
+  /// ends already are.
+  [[nodiscard]] bool clear(const Vec2& a, const Vec2& b) const {
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    const double length2 = dx * dx + dy * dy > 0.0 ? dx * dx + dy * dy : 1.0;
+    const int steps = static_cast<int>(std::ceil(std::hypot(dx, dy) / radius_px));
+    for (int step = 0; step <= steps; ++step) {
+      const double along = steps > 0 ? static_cast<double>(step) / steps : 0.0;
+      for (const std::size_t square : around(square_of({a.x + dx * along, a.y + dy * along}))) {
+        for (const std::size_t i : held[square]) {
+          const double cx = scene->x[i];
+          const double cy = scene->y[i];
+          const double t = std::clamp(((cx - a.x) * dx + (cy - a.y) * dy) / length2, 0.0, 1.0);
+          const double allowed =
+              std::min({radius_px, std::hypot(cx - a.x, cy - a.y), std::hypot(cx - b.x, cy - b.y)});
+          if (std::hypot(a.x + t * dx - cx, a.y + t * dy - cy) < allowed * (1 - 1e-9)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+};
+
+/**
+ * A short way from @p a to @p b that stays out of the nucleotides. It steps
+ * between the free square centers and, where two nucleotides touch, straight
+ * across the middle of their bond; the steps are then pulled into as few
+ * straight pieces as stay clear. Empty when there is none.
+ */
+Polyline detour(const Squares& squares, const Vec2& a, const Vec2& b) {
+  const Scene& scene = *squares.scene;
+  Polyline stops{a, b};
+  std::vector<std::vector<std::size_t>> at(squares.held.size());
+  const auto add = [&](const Vec2& stop) {
+    at[squares.square_of(stop)].push_back(stops.size());
+    stops.push_back(stop);
+  };
+  at[squares.square_of(b)].push_back(1);
+  const auto columns = static_cast<std::size_t>(squares.columns);
+  for (std::size_t square = 0; square < at.size(); ++square) {
+    const Vec2 center{squares.left + (static_cast<double>(square % columns) + 0.5) * radius_px,
+                      squares.top + (static_cast<double>(square / columns) + 0.5) * radius_px};
+    if (squares.free(center)) {
+      add(center);
+    }
+  }
+  for (std::size_t i = 0; i + 1 < scene.size(); ++i) {
+    const Vec2 tangent = unit({scene.x[i], scene.y[i]}, {scene.x[i + 1], scene.y[i + 1]});
+    const Vec2 middle{(scene.x[i] + scene.x[i + 1]) / 2, (scene.y[i] + scene.y[i + 1]) / 2};
+    add(middle);
+    for (const double side : {-radius_px, radius_px}) {
+      const Vec2 beside{middle.x - tangent.y * side, middle.y + tangent.x * side};
+      if (squares.free(beside)) {
+        add(beside);
+      }
+    }
+  }
+  const auto span = [&](std::size_t k, std::size_t m) {
+    return std::hypot(stops[k].x - stops[m].x, stops[k].y - stops[m].y);
+  };
+  const double unreached = std::numeric_limits<double>::infinity();
+  std::vector<double> cost(stops.size(), unreached);
+  std::vector<std::size_t> from(stops.size(), 0);
+  // The stops to go on from, nearest the end first: cost so far + straight line to the end.
+  using Open = std::pair<double, std::size_t>;
+  std::priority_queue<Open, std::vector<Open>, std::greater<>> open;
+  cost[0] = 0.0;
+  open.emplace(0.0, 0);
+  while (!open.empty()) {
+    const auto [reached, stop] = open.top();
+    open.pop();
+    if (stop == 1) {
+      break;
+    }
+    if (reached > cost[stop] + span(stop, 1)) {
+      continue;  // Reached more cheaply since.
+    }
+    for (const std::size_t square : squares.around(squares.square_of(stops[stop]))) {
+      for (const std::size_t next : at[square]) {
+        const double through = cost[stop] + span(stop, next);
+        if (through >= cost[next] || !squares.clear(stops[stop], stops[next])) {
+          continue;
+        }
+        cost[next] = through;
+        from[next] = stop;
+        open.emplace(through + span(next, 1), next);
+      }
+    }
+  }
+  if (cost[1] == unreached) {
+    return {};
+  }
+  Polyline steps;
+  for (std::size_t k = 1; k != 0; k = from[k]) {
+    steps.insert(steps.begin(), stops[k]);
+  }
+  Polyline way{a};
+  for (std::size_t k = 0; k < steps.size();) {
+    std::size_t m = k;
+    while (m + 1 < steps.size() && squares.clear(way.back(), steps[m + 1])) {
+      ++m;
+    }
+    way.push_back(steps[m]);
+    k = m + 1;
+  }
+  return way;
+}
+
+/// @p path with each piece that passes through a nucleotide taken around it; a piece with no way
+/// around stays straight.
+Polyline around_nucleotides(const Squares& squares, const Polyline& path) {
+  Polyline out{path.front()};
+  for (std::size_t k = 1; k < path.size(); ++k) {
+    const Polyline way =
+        squares.clear(path[k - 1], path[k]) ? Polyline{} : detour(squares, path[k - 1], path[k]);
+    if (way.empty()) {
+      out.push_back(path[k]);
+    } else {
+      out.insert(out.end(), way.begin() + 1, way.end());
+    }
+  }
+  return out;
+}
+
 /// What is drawn for the pseudoknot pairs: solid lines beside runs, dashed lines between.
 struct CrossingMarks {
   std::vector<Polyline> runs;
@@ -626,6 +863,10 @@ struct CrossingMarks {
 CrossingMarks crossing_marks(const Scene& scene) {
   const std::vector<CrossingLink> links = crossing_links(scene);
   CrossingMarks marks;
+  if (links.empty()) {
+    return marks;
+  }
+  const Squares squares(scene);
   for (std::size_t start = 0; start < links.size();) {
     std::size_t end = start + 1;
     while (end < links.size() && links[end].five == links[end - 1].five + 1 &&
@@ -648,7 +889,7 @@ CrossingMarks crossing_marks(const Scene& scene) {
              outward(scene, links[end - 1].three, links[start].three, to));
       attach(path, 0, 1, from, outward(scene, links[start].five, links[end - 1].five, from));
     }
-    marks.links.push_back(std::move(path));
+    marks.links.push_back(around_nucleotides(squares, path));
     start = end;
   }
   return marks;
@@ -741,8 +982,12 @@ void draw_overlap_rings(Svg& svg, const Scene& scene) {
 void draw_nucleotides(Svg& svg, const Scene& scene, const std::vector<std::string>& fills) {
   const bool dark = scene.options->dark;
   const NucleotideStyle style = drawn_style(scene);
-  // Rings and letters sit on a canvas-colored disk that masks the lines beneath.
+  // Rings and letters hide the lines beneath them: behind each, the background, or a hole
+  // where the picture has none.
   const double ring = style == NucleotideStyle::rings ? std::max(1.0, 0.24 * radius_px) : 0.0;
+  for (std::size_t i = 0; style != NucleotideStyle::disks && i < scene.size(); ++i) {
+    svg.hide(scene.x[i], scene.y[i], radius_px - ring / 2, scene.options->background);
+  }
   for (std::size_t i = 0; i < scene.size(); ++i) {
     if (style == NucleotideStyle::disks) {
       // The rim lies wholly on the disk: half of it on the page reads as a blur around the disk.
@@ -751,11 +996,9 @@ void draw_nucleotides(Svg& svg, const Scene& scene, const std::vector<std::strin
                  "fill=\"" + fills[i] + "\" stroke=\"" +
                      mixed(channels_of(fills[i]), 0, disk_edge_shade[dark ? 0 : 1]) +
                      "\" stroke-width=\"" + num(rim) + "\"");
-    } else {
-      svg.circle(
-          scene.x[i], scene.y[i], radius_px - ring / 2,
-          "fill=\"" + themed(canvas_color, dark) + "\"" +
-              (ring > 0 ? " stroke=\"" + fills[i] + "\" stroke-width=\"" + num(ring) + "\"" : ""));
+    } else if (ring > 0) {
+      svg.circle(scene.x[i], scene.y[i], radius_px - ring / 2,
+                 "fill=\"none\" stroke=\"" + fills[i] + "\" stroke-width=\"" + num(ring) + "\"");
     }
   }
 }
@@ -887,22 +1130,22 @@ LabelSpot clearest_spot(const LabelField& field, std::size_t i, std::size_t char
           const double angle = preferred + (side == 0 ? 1 : -1) * turn * 2 * pi / label_directions;
           const double dx = std::cos(angle);
           const double dy = std::sin(angle);
-          const double out =
-              r * (1 + gap) + half_width * std::abs(dx) + half_height * std::abs(dy);
+          const double out = r * (1 + gap) + half_width * std::abs(dx) + half_height * std::abs(dy);
           const Vec2 at{cx + dx * out, cy + dy * out};
           double room = std::numeric_limits<double>::infinity();
           for (const Vec2& disk : disks) {
-            room = std::min(room,
-                            std::hypot(std::max(std::abs(disk.x - at.x) - half_width, 0.0),
-                                       std::max(std::abs(disk.y - at.y) - half_height, 0.0)) -
-                                r);
+            room = std::min(room, std::hypot(std::max(std::abs(disk.x - at.x) - half_width, 0.0),
+                                             std::max(std::abs(disk.y - at.y) - half_height, 0.0)) -
+                                      r);
           }
           for (const Line* line : lines) {
             // Along the label's midline, no further apart than the label is tall: a line cannot
             // cross between two of them unseen.
             const int samples = static_cast<int>(std::ceil(2 * half_width / half_height));
             for (int k = 0; k <= samples; ++k) {
-              room = std::min(room, distance_to(*line, at.x - half_width + 2 * half_width * k / samples, at.y) - half_height - r * label_line_half);
+              room = std::min(
+                  room, distance_to(*line, at.x - half_width + 2 * half_width * k / samples, at.y) -
+                            half_height - r * label_line_half);
             }
           }
           if (room >= r * label_clear) {
@@ -1098,7 +1341,9 @@ Vec2 outside(const Coords& coords, double node_r, const Numbering& numbering, st
   const int partner = i < numbering.pair_map.size() ? numbering.pair_map[i] : -1;
   const auto j = static_cast<std::size_t>(std::max(partner, 0));
   // A partner along the strand itself (an arc plot's line) has no side to be away from.
-  const bool across = partner >= 0 && (!runs || std::abs(along.x * (y[j] - y[i]) - along.y * (x[j] - x[i])) > 1e-3 * node_r);
+  const bool across =
+      partner >= 0 &&
+      (!runs || std::abs(along.x * (y[j] - y[i]) - along.y * (x[j] - x[i])) > 1e-3 * node_r);
   if (across) {
     if (direction(x[i] - x[j], y[i] - y[j], out)) {
       return out;

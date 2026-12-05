@@ -565,7 +565,8 @@ async function filing(page, { paired, loose, clickNt, press }) {
   const pink = await page.evaluate(() => window.rnaDraw.legible("#cc79a7"));
   expect(!svg.body.toString().includes(accent) && ["#cc79a7", pink].some((color) => svg.body.toString().includes(color)) && svg.body.toString().includes("#f0e442"), "the SVG has the colors and highlight but not the selection ring");
   await page.getByLabel("Transparent background").check();
-  expect(!(await saved("Export SVG")).body.toString().includes("<rect"), "a transparent SVG has no background");
+  // The holes of rings and letters are cut with a mask, whose own rectangle is not a background.
+  expect(!(await saved("Export SVG")).body.toString().replace(/<mask[\s\S]*?<\/mask>/g, "").includes("<rect"), "a transparent SVG has no background");
   const png = await saved("Export PNG");
   const shot = await page.evaluate(async (base64) => {
     const image = new Image();

@@ -18,6 +18,16 @@ class Unittest(unittest.TestCase):
 
         rd.rna_draw(ss="(....)", seq="CUUCGG", out=path + "test_renders/test_4", default_color="g")
 
+    def test_strands(self):
+        """A `+` or `&` separates strands: it is not drawn as a nucleotide."""
+        fig = rd.rna_draw(
+            ss="((((....+....))))",
+            seq="GGGGAAAA&AAAACCCC",
+            out=path + "test_renders/test_strands",
+            render_type="res_type",
+        )
+        self.assertEqual(len(fig.axes[0].texts), 16)
+
     def test_w_data(self):
         ss = ".(((.....)))."
         seq = "AUGAAAAAAUCAA"

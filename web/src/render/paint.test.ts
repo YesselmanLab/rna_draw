@@ -2,7 +2,7 @@
 // coloring × style × theme × zoom, what was drawn must be exactly what the
 // drawing says — each visible nucleotide once, in its color, nothing else.
 import { beforeAll, describe, expect, it } from "vitest";
-import { createEngine, DIAGRAMS, EXTERIORS, type Diagram, type Engine, type Exterior } from "../engine/core";
+import { createEngine, drawnLayout, DIAGRAMS, EXTERIORS, type Diagram, type Engine, type Exterior } from "../engine/core";
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
 import examples from "../examples.json";
 import { COLOR_MODES, colorize, legible, type Coloring } from "./color";
@@ -449,6 +449,28 @@ describe("toDrawing", () => {
       const [ex, ey] = toEngine(view, drawing.x[i] * view.scale + view.ox, drawing.y[i] * view.scale + view.oy);
       expect(ex).toBeCloseTo(result.x[i], 9);
       expect(ey).toBeCloseTo(result.y[i], 9);
+    }
+  });
+});
+
+describe("pseudoknot lines", () => {
+  it("go between the nucleotides, never through one", () => {
+    // Pairs the engine could not route: out of a hairpin loop, along a helix, across a kissing pair.
+    const knots = ["(((((([....))))))]....", "((((..[[......))))...]]...", "(([...))......]....", "((((.[....))))..((((.]....))))", "((.....[[[[[.....)).....((.....]]]]].....))", "((((......(((....))).....((..[[[..))((((....)))).))))..]]]"];
+    for (const structure of knots) {
+      const { result } = drawnLayout(engine, structure);
+      const { x, y, nodeR } = result;
+      for (const line of crossingMarks(result, result.crossingPairs, result.routedLines).links) {
+        const ends = [line[0], line[line.length - 1]];
+        line.slice(1).forEach(([bx, by], k) => {
+          const [ax, ay] = line[k], length2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
+          for (let i = 0; i < x.length; i++) {
+            if (ends.some(([ex, ey]) => Math.hypot(ex - x[i], ey - y[i]) < 1e-6)) continue; // the line's own nucleotide
+            const t = Math.max(0, Math.min(1, ((x[i] - ax) * (bx - ax) + (y[i] - ay) * (by - ay)) / length2));
+            expect(Math.hypot(ax + t * (bx - ax) - x[i], ay + t * (by - ay) - y[i]), `${structure} at ${i + 1}`).toBeGreaterThan(nodeR * 0.999);
+          }
+        });
+      }
     }
   });
 });
