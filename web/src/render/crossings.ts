@@ -228,6 +228,12 @@ function crossed(squares: Squares, a: Point, b: Point): number {
   return found.size;
 }
 
+/** Whether `at` is `radius` from the center of every nucleotide. */
+function free(squares: Squares, at: Point, radius: number): boolean {
+  const { x, y } = squares.chain;
+  return [...around(squares, squareOf(squares, at))].every((square) => squares.held[square].every((i) => Math.hypot(x[i] - at[0], y[i] - at[1]) >= radius));
+}
+
 /** The places a line keeping `radius` from the nucleotides may turn at; the first two are left for its ends. */
 function turnsOf(squares: Squares, radius: number) {
   const { x, y, nodeR } = squares.chain;
@@ -236,10 +242,7 @@ function turnsOf(squares: Squares, radius: number) {
   turns = { stops: [[0, 0], [0, 0]], at: squares.held.map(() => []) };
   squares.turns.set(radius, turns);
   const { stops, at } = turns;
-  const add = (stop: Point) => {
-    const free = [...around(squares, squareOf(squares, stop))].every((square) => squares.held[square].every((i) => Math.hypot(x[i] - stop[0], y[i] - stop[1]) >= radius));
-    if (free) at[squareOf(squares, stop)].push(stops.push(stop) - 1);
-  };
+  const add = (stop: Point) => free(squares, stop, radius) && at[squareOf(squares, stop)].push(stops.push(stop) - 1);
   for (let square = 0; square < at.length; square++) add([squares.left + ((square % squares.columns) + 0.5) * nodeR, squares.top + (Math.floor(square / squares.columns) + 0.5) * nodeR]);
   for (let i = 0; i + 1 < x.length; i++) {
     const [tx, ty] = unit([x[i], y[i]], [x[i + 1], y[i + 1]]), middle: Point = [(x[i] + x[i + 1]) / 2, (y[i] + y[i + 1]) / 2];
@@ -308,21 +311,63 @@ function detour(squares: Squares, a: Point, b: Point, radius: number): Point[] {
   return way;
 }
 
+/** Where the piece `p`–`q` carried on past `q` meets the piece `r`–`s` carried on past `s`, if it does. */
+function meet(p: Point, q: Point, r: Point, s: Point): Point | undefined {
+  const [ax, ay, bx, by] = [q[0] - p[0], q[1] - p[1], s[0] - r[0], s[1] - r[1]];
+  const cross = ax * by - ay * bx;
+  if (Math.abs(cross) < 1e-9) return undefined;
+  const t = ((r[0] - p[0]) * by - (r[1] - p[1]) * bx) / cross, u = ((r[0] - p[0]) * ay - (r[1] - p[1]) * ax) / cross;
+  return t >= 1 && u >= 1 ? [p[0] + ax * t, p[1] + ay * t] : undefined;
+}
+
+const lengthOf = (line: Point[]) => line.slice(1).reduce((sum, to, k) => sum + Math.hypot(to[0] - line[k][0], to[1] - line[k][1]), 0);
+
 /**
- * `path` if it keeps its distance from the nucleotides and crosses no bond or pair, else the way between its ends
- * that does, giving the nucleotides as much room as there is. With no way around, the one crossing the fewest.
+ * `line` in as few straight pieces as keep `radius` from the nucleotides. A turn is left out where the points
+ * either side of it can be joined, and two turns in a row become one where the pieces before and after them
+ * meet inside the room around the drawing, the one adding the least length first.
+ */
+function fewestTurns(squares: Squares, line: Point[], radius: number): Point[] {
+  const { nodeR } = squares.chain;
+  const inside = ([px, py]: Point) => px >= squares.left && py >= squares.top && px <= squares.left + squares.columns * nodeR && py <= squares.top + squares.rows * nodeR;
+  /** Whether `pieces` can stand in for `line[from, to]`. */
+  const fits = (pieces: Point[], from: number, to: number) =>
+    pieces.every((at, k) => k === 0 || clear(squares, pieces[k - 1], at, radius)) && crossings(squares, pieces) <= crossings(squares, line.slice(from, to + 1));
+  line = line.slice();
+  for (;;) {
+    const spare = line.findIndex((_, k) => k > 0 && k + 1 < line.length && fits([line[k - 1], line[k + 1]], k - 1, k + 1));
+    if (spare > 0) {
+      line.splice(spare, 1);
+      continue;
+    }
+    let first = 0, corner: Point | undefined, least = Infinity;
+    for (let k = 1; k + 2 < line.length; k++) {
+      const at = meet(line[k - 1], line[k], line[k + 2], line[k + 1]);
+      if (!at || !inside(at) || !free(squares, at, radius)) continue;
+      const added = lengthOf([line[k - 1], at, line[k + 2]]) - lengthOf(line.slice(k - 1, k + 3));
+      if (added < least && fits([line[k - 1], at, line[k + 2]], k - 1, k + 2)) [first, corner, least] = [k, at, added];
+    }
+    if (!corner) return line;
+    line.splice(first, 2, corner);
+  }
+}
+
+/**
+ * The straight pieces from one end of `path` to the other: `path` if it keeps its distance from the nucleotides
+ * and crosses no bond or pair, else the way that does, giving the nucleotides as much room as there is and then
+ * turning as few times as it can. With no way around, the one crossing the fewest.
  */
 function spaced(squares: Squares, path: Point[]): Point[] {
-  let best = path, fewest = Infinity;
+  let best = path, fewest = Infinity, room = squares.chain.nodeR;
   for (const radii of LINK_RADII) {
     const radius = radii * squares.chain.nodeR;
     const kept = path.every((to, k) => k === 0 || clear(squares, path[k - 1], to, radius));
     for (const line of [kept ? path : [], detour(squares, path[0], path[path.length - 1], radius)]) {
-      if (line.length && crossings(squares, line) < fewest) [best, fewest] = [line, crossings(squares, line)];
-      if (fewest === 0) return best;
+      if (line.length && crossings(squares, line) < fewest) [best, fewest, room] = [line, crossings(squares, line), radius];
     }
+    if (fewest === 0) break;
   }
-  return best;
+  return fewestTurns(squares, best, room);
 }
 
 /** The marks for a drawing's pseudoknot pairs; `lines` hold flat points in the drawing's coordinates. */

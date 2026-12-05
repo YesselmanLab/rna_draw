@@ -106,8 +106,9 @@ there becomes a pseudoknot and is written with `[ ]` (then `{ }`, `< >`) in the 
 Its nucleotides are colored as paired, and Unpair removes it like any other pair.
 
 A pseudoknot is drawn as a line beside each strand, on the outside of a loop, joined by a dashed line.
-The dashed line goes around the drawing, a nucleotide's radius outside the solid lines where there is
-room: never through a nucleotide, and across a backbone or a pair only when there is no way around.
+The dashed line goes around the drawing in straight pieces with as few turns as it can, a nucleotide's
+radius outside the solid lines where there is room: never through a nucleotide, and across a backbone
+or a pair only when there is no way around.
 
 ## Helix width and pair symbols
 

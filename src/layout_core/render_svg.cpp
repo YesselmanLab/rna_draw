@@ -18,6 +18,7 @@
 #include <functional>
 #include <limits>
 #include <map>
+#include <optional>
 #include <queue>
 #include <set>
 #include <stdexcept>
@@ -961,14 +962,95 @@ bool keeps(const Squares& squares, const Polyline& line, double radius) {
   return true;
 }
 
+/// Where the piece @p p - @p q carried on past @p q meets the piece @p r - @p s carried on past
+/// @p s, if it does.
+std::optional<Vec2> meet(const Vec2& p, const Vec2& q, const Vec2& r, const Vec2& s) {
+  const Vec2 a{q.x - p.x, q.y - p.y};
+  const Vec2 b{s.x - r.x, s.y - r.y};
+  const double cross = a.x * b.y - a.y * b.x;
+  if (std::abs(cross) < 1e-9) {
+    return std::nullopt;
+  }
+  const double t = ((r.x - p.x) * b.y - (r.y - p.y) * b.x) / cross;
+  const double u = ((r.x - p.x) * a.y - (r.y - p.y) * a.x) / cross;
+  if (t < 1.0 || u < 1.0) {
+    return std::nullopt;
+  }
+  return Vec2{p.x + a.x * t, p.y + a.y * t};
+}
+
+double length_of(const Polyline& line) {
+  double length = 0.0;
+  for (std::size_t k = 1; k < line.size(); ++k) {
+    length += std::hypot(line[k].x - line[k - 1].x, line[k].y - line[k - 1].y);
+  }
+  return length;
+}
+
 /**
- * @p path if it keeps its distance from the nucleotides and crosses no bond or
- * pair, else the way between its ends that does, giving the nucleotides as much
- * room as there is. With no way around, the one crossing the fewest.
+ * @p line in as few straight pieces as keep @p radius from the nucleotides. A
+ * turn is left out where the points either side of it can be joined, and two
+ * turns in a row become one where the pieces before and after them meet inside
+ * the room around the drawing, the one adding the least length first.
+ */
+Polyline fewest_turns(const Squares& squares, Polyline line, double radius) {
+  const auto inside = [&](const Vec2& at) {
+    return at.x >= squares.left && at.y >= squares.top &&
+           at.x <= squares.left + squares.columns * radius_px &&
+           at.y <= squares.top + squares.rows * radius_px;
+  };
+  // Whether `pieces` can stand in for `line[from, to]`.
+  const auto fits = [&](const Polyline& pieces, std::size_t from, std::size_t to) {
+    const Polyline old(line.begin() + static_cast<std::ptrdiff_t>(from),
+                       line.begin() + static_cast<std::ptrdiff_t>(to) + 1);
+    return keeps(squares, pieces, radius) && crossings(squares, pieces) <= crossings(squares, old);
+  };
+  for (;;) {
+    std::size_t spare = 0;
+    for (std::size_t k = 1; k + 1 < line.size() && spare == 0; ++k) {
+      if (fits({line[k - 1], line[k + 1]}, k - 1, k + 1)) {
+        spare = k;
+      }
+    }
+    if (spare > 0) {
+      line.erase(line.begin() + static_cast<std::ptrdiff_t>(spare));
+      continue;
+    }
+    std::size_t first = 0;
+    Vec2 corner{};
+    double least = std::numeric_limits<double>::infinity();
+    for (std::size_t k = 1; k + 2 < line.size(); ++k) {
+      const std::optional<Vec2> at = meet(line[k - 1], line[k], line[k + 2], line[k + 1]);
+      if (!at || !inside(*at) || !squares.free(*at, radius)) {
+        continue;
+      }
+      const Polyline pieces{line[k - 1], *at, line[k + 2]};
+      const double added =
+          length_of(pieces) - length_of({line[k - 1], line[k], line[k + 1], line[k + 2]});
+      if (added < least && fits(pieces, k - 1, k + 2)) {
+        first = k;
+        corner = *at;
+        least = added;
+      }
+    }
+    if (first == 0) {
+      return line;
+    }
+    line[first] = corner;
+    line.erase(line.begin() + static_cast<std::ptrdiff_t>(first) + 1);
+  }
+}
+
+/**
+ * The straight pieces from one end of @p path to the other: @p path if it keeps
+ * its distance from the nucleotides and crosses no bond or pair, else the way
+ * that does, giving the nucleotides as much room as there is and then turning
+ * as few times as it can. With no way around, the one crossing the fewest.
  */
 Polyline spaced(const Squares& squares, const Polyline& path) {
   Polyline best = path;
   int fewest = std::numeric_limits<int>::max();
+  double room = radius_px;
   for (const double radii : link_radii) {
     const double radius = radii * radius_px;
     const Polyline kept = keeps(squares, path, radius) ? path : Polyline{};
@@ -976,13 +1058,14 @@ Polyline spaced(const Squares& squares, const Polyline& path) {
       if (!line.empty() && crossings(squares, line) < fewest) {
         best = line;
         fewest = crossings(squares, line);
-      }
-      if (fewest == 0) {
-        return best;
+        room = radius;
       }
     }
+    if (fewest == 0) {
+      break;
+    }
   }
-  return best;
+  return fewest_turns(squares, std::move(best), room);
 }
 
 /**

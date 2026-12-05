@@ -21,7 +21,7 @@ change a user would notice.
 - Backbone color can be set. A hint says when the circles cover the backbone.
 - A transparent export has real holes inside rings and letters instead of disks in the canvas color.
 - A pseudoknot is marked on the outside of its loop, and its dashed line goes around the drawing
-  instead of through nucleotides, helices and loops, keeping a gap from both. Pseudoknot pairs are colored as paired and can
+  instead of through nucleotides, helices and loops, in a few straight pieces that keep a gap from both. Pseudoknot pairs are colored as paired and can
   be unpaired.
 - Dot-bracket text may wrap over several lines or put sequence and structure side by side. A
   bracket with no partner is refused instead of drawn unpaired.

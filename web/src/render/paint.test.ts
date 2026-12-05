@@ -473,6 +473,14 @@ describe("pseudoknot lines", () => {
     }
   });
 
+  it("are straight pieces with few turns", () => {
+    // Around one loop to the next, and around a helix: each takes two turns at the most.
+    for (const structure of ["((((..[[[[[......))))....((((..]]]]]......))))..", "(((((([....))))))]....", "(([...))......]...."]) {
+      const { result } = drawnLayout(engine, structure);
+      for (const link of crossingMarks(result, result.crossingPairs, result.routedLines).links) expect(link.length, structure).toBeLessThanOrEqual(5);
+    }
+  });
+
   it("go between the nucleotides, never through one", () => {
     // Pairs the engine could not route: out of a hairpin loop, along a helix, across a kissing pair.
     const knots = ["(((((([....))))))]....", "((((..[[......))))...]]...", "(([...))......]....", "((((.[....))))..((((.]....))))", "((.....[[[[[.....)).....((.....]]]]].....))", "((((......(((....))).....((..[[[..))((((....)))).))))..]]]"];
