@@ -64,6 +64,16 @@
     return model;
   }
 
+  /** A row's values for a molecule of `length`; a list that does not fit or cannot be read leaves the tile its structure. */
+  function valuesOf(entry: Entry, length: number) {
+    if (entry.values?.length !== length) return undefined;
+    try {
+      return parseValues(entry.values.join(" "), length);
+    } catch {
+      return undefined;
+    }
+  }
+
   const canvases = $state<HTMLCanvasElement[]>([]);
 
   /**
@@ -91,7 +101,7 @@
         if (document && stored && look) {
           // A saved drawing is shown as it was left: moved by hand, with the colors, marks and pair symbols it was given.
           const model = modelOf(document), marks = model.annotations, sequence = marks.sequence?.trim() || undefined;
-          const values = entry.values?.length === model.structure.length ? parseValues(entry.values.join(" "), model.structure.length) : undefined;
+          const values = valuesOf(entry, model.structure.length);
           const coloring = colorize(look.colorMode, { pairMap: model.layout.pairMap, allPairs: engine.pairMap(model.structure), sequence, values, strandEnds: marks.strandEnds }, dark);
           return {
             drawing: toDrawing(model.layout, model.x, model.y, { sequence, strandEnds: marks.strandEnds, overlapping: [], highlights: marks.highlights, pairs: model.drawnPairs(), numberStart: marks.view.number_start, numberEvery: look.numberEvery }),
@@ -101,7 +111,7 @@
         const { structure, sequence, strandEnds } = engine.parseStructure([entry.sequence, entry.structure].filter(Boolean).join("\n"));
         const allPairs = engine.pairMap(structure); // unmatched brackets are refused here, before a layout is made of them
         const layout = layoutOf(structure, strandEnds, look?.options ?? options);
-        const values = entry.values?.length === structure.length ? parseValues(entry.values.join(" "), structure.length) : undefined;
+        const values = valuesOf(entry, structure.length);
         return { drawing: toDrawing(layout, layout.x, layout.y, { sequence, strandEnds, overlapping: [] }), look: look ?? { colorMode, style, settings }, coloring: colorize(look?.colorMode ?? colorMode, { pairMap: layout.pairMap, allPairs, sequence, values, strandEnds }, dark) };
       } catch (err) {
         return err instanceof Error ? err.message : String(err);

@@ -201,6 +201,7 @@
     result = reply.result;
     edit((m) => {
       if (sequence) m.annotations.setSequence(sequence, structure.length);
+      else m.annotations.sequence = null; // letters taken away in the strip are gone from the drawing too
       m.annotations.strandEnds = strandEnds;
     });
     fit();
@@ -345,7 +346,7 @@
     if (busy) return void setTimeout(() => reply.id === foldId && showFold(reply), RETYPE_DELAY);
     folding = false;
     if (reply.sequence !== foldable) return;
-    if ("error" in reply) return void (error = reply.error);
+    if ("error" in reply) return void ([error, showsMfe] = [reply.error, false]); // nothing was folded: the structure given stays
     folded = reply;
     if (!showsMfe) return; // folded only to mark the differences
     if (!model) load(`${reply.sequence}\n${reply.structure}`, "");
@@ -364,9 +365,12 @@
 
   /** Put back the structure as given, if it still fits the sequence. */
   function showTarget() {
+    if (!showsMfe || busy) return; // already shown: edits made to it by hand stand
     showsMfe = false;
     const given = target;
-    if (given && given.length === structure.length) reshape((molecule) => retyped(molecule, { structure: given, sequence, strandEnds }));
+    target = null;
+    if (given?.length === structure.length) reshape((molecule) => retyped(molecule, { structure: given, sequence, strandEnds }));
+    else if (given) error = "The structure given no longer fits the sequence, which was edited since: the predicted fold stays as the structure.";
   }
 
   $effect(() => {
@@ -507,7 +511,7 @@
     if (!molecule) return entry ? (trimsShared ? trimmed(entry, shared.head, shared.tail) : entry) : { label, structure };
     const values = kept!.look?.valuesText.trim();
     const ends = molecule.strand_ends ?? [];
-    return { label, structure: withStrands(molecule.ss, ends), sequence: molecule.seq ? withStrands(molecule.seq, ends) : undefined, values: values ? values.split(/[\s,]+/) : undefined, detail: entry?.detail };
+    return { label, structure: withStrands(molecule.ss, ends), sequence: molecule.seq ? withStrands(molecule.seq, ends) : undefined, values: values ? values.split(/[\s,;]+/) : undefined, detail: entry?.detail };
   }
   /** The look a scene is drawn with in the grid: a kept scene's own, a table row's from `rowLook`; the scene shown takes the look on screen. */
   function lookOf(at: number) {
@@ -649,10 +653,13 @@
           if (!edited || (!(await openData(file, !plain)) && !plain)) throw err;
           return;
         }
+        (await checker).pairMap(input.structure); // unmatched brackets are refused before the session on screen is replaced
       }
+      const before = { scenes, sceneAt, session, sceneQuery, filter };
       [scenes, sceneAt, session, sceneQuery, filter] = [[{ kept: null }], 0, label, "", { ...NO_FILTER }];
-      if (parsed) await openScenes(parsed, label);
-      else load(written(input!), input!.name ?? label, "");
+      // A file that cannot be opened leaves the session as it was.
+      const opens = parsed ? openScenes(parsed, label).then(() => true) : load(written(input!), input!.name ?? label, "");
+      if (!(await opens.catch((err) => (({ scenes, sceneAt, session, sceneQuery, filter } = before), Promise.reject(err))))) ({ scenes, sceneAt, session, sceneQuery, filter } = before);
     } catch (err) {
       error = `${file.name}: ${err instanceof Error ? err.message : String(err)}`;
     }
@@ -699,7 +706,7 @@
   type Kept = {
     name: string;
     document: Record<string, unknown> | null;
-    look?: Look & { valuesText: string; diagram: Diagram; /** The structure as given, when the predicted fold is the one drawn. */ target?: string | null };
+    look?: Look & { valuesText: string; /** The data file the values were read from, if any. */ valuesSource?: string; diagram: Diagram; /** The structure as given, when the predicted fold is the one drawn. */ target?: string | null };
     /** The steps to undo and redo, while the editor stays open: a saved file does not hold them. */
     history?: unknown;
   };
@@ -744,7 +751,12 @@
         : structure ? { schema: SCHEMA, source: { structure: { ss: structure, seq: sequence ?? "", strand_ends: [...strandEnds] } } }
         : null,
       // Values read from a data file are kept as written values: they come back with the scene and are saved with it.
-      look: { ...lookNow(), valuesText: valuesText.trim() ? valuesText : writeValues(source?.reactivity?.values ?? []), diagram, target: showsMfe ? target : null },
+      // A list in the box that cannot be read is not what is drawn: the values drawn are the ones kept.
+      look: {
+        ...lookNow(), diagram, target: showsMfe ? target : null,
+        valuesText: valuesText.trim() && !valuesError ? valuesText : writeValues(source?.reactivity?.values ?? []),
+        valuesSource: source?.reactivity && source.reactivity.source !== PASTED ? source.reactivity.source : undefined,
+      },
       history: source?.history,
     };
   }
@@ -760,6 +772,8 @@
     wear(kept.look);
     valuesText = kept.look.valuesText;
     adoptValues();
+    // Values read from a file keep the file's name, and stay out of the box for typed ones.
+    if (kept.look.valuesSource && edited?.reactivity && !valuesError) [edited.reactivity, valuesText] = [{ ...edited.reactivity, source: kept.look.valuesSource }, ""];
     // Saved while the predicted fold was shown: the structure as given comes back with it.
     if (kept.look.target?.length === structure.length && foldable) [target, showsMfe] = [kept.look.target, true];
     // A circle or arc plot is not saved as a drawing: lay it out again.
@@ -770,9 +784,13 @@
   /** Keep the drawing on screen in its scene. A table row untouched since it was drawn (no edit, no data of its own) stays a row, to be drawn afresh. */
   function keepScene(always = false) {
     if (busy || !((model ?? edited) || structure)) return; // a circle or arc plot drawn fresh is kept as its molecule
-    const { entry } = scenes[sceneAt];
-    const ownData = (!!edited?.reactivity && edited.reactivity.source !== PASTED) || valuesText.trim() !== (entry?.values?.join(" ") ?? "");
-    if (always || !entry || model?.canUndo || name !== entry.label || ownData) changeScene(sceneAt, { kept: snapshot() });
+    const { entry, kept } = scenes[sceneAt];
+    // A scene already kept is kept again as it now is: data taken off it or a name put back are changes too.
+    if (always || !entry || kept) return void changeScene(sceneAt, { kept: snapshot() });
+    // The row's values as the table holds them or with the shared ends trimmed: either is the row's, not the scene's own.
+    const rowValues = [entry, entryOf(sceneAt)].map((row) => row.values?.join(" ") ?? "");
+    const ownData = (!!edited?.reactivity && edited.reactivity.source !== PASTED) || !rowValues.includes(valuesText.trim());
+    if ((model ?? edited)?.canUndo || name !== entry.label || ownData) changeScene(sceneAt, { kept: snapshot() });
   }
 
   /** Draw something else in the scene shown: it is no longer the table row it was. */
@@ -806,14 +824,15 @@
   const typeOver = (field: HTMLInputElement | HTMLTextAreaElement) => (field.focus(), field.select());
 
   /** A scene's choices as a saved file holds them, and read back; a file without them keeps the choices on screen. */
-  const savedLook = ({ colorMode, style, valuesText, numberEvery, diagram, exterior, orientation, dockPseudoknots, helixWidth, target }: NonNullable<Kept["look"]>) =>
-    ({ color_by: colorMode, shape: style, values: valuesText, number_every: numberEvery ?? null, diagram, exterior, orientation, dock_pseudoknots: dockPseudoknots, helix_width: helixWidth, ...(target && { target }) });
+  const savedLook = ({ colorMode, style, valuesText, valuesSource, numberEvery, diagram, exterior, orientation, dockPseudoknots, helixWidth, target }: NonNullable<Kept["look"]>) =>
+    ({ color_by: colorMode, shape: style, values: valuesText, ...(valuesSource && { values_source: valuesSource }), number_every: numberEvery ?? null, diagram, exterior, orientation, dock_pseudoknots: dockPseudoknots, helix_width: helixWidth, ...(target && { target }) });
   function readLook(scene: Record<string, unknown> | undefined): Kept["look"] {
     if (!scene || !((scene.color_by as string) in COLOR_NAMES) || !STYLES.includes(scene.shape as Style)) return undefined;
     return {
       colorMode: scene.color_by as ColorMode,
       style: scene.shape as Style,
       valuesText: typeof scene.values === "string" ? scene.values : "",
+      valuesSource: typeof scene.values_source === "string" ? scene.values_source : undefined,
       numberEvery: typeof scene.number_every === "number" ? scene.number_every : undefined,
       diagram: scene.diagram === "circle_plot" || scene.diagram === "arc_plot" ? scene.diagram : "standard",
       exterior: EXTERIORS.includes(scene.exterior as Exterior) ? (scene.exterior as Exterior) : "auto",
@@ -1218,18 +1237,25 @@
 
   /** Keys that step through the scenes; the arrows do when they are not nudging a selection. */
   const SCENE_STEPS: Record<string, number> = { PageDown: 1, PageUp: -1, ArrowRight: 1, ArrowLeft: -1 };
+  /** The keys that work while the grid is shown, besides the ones that page: none of them changes a drawing. */
+  const GRID_KEYS = ["Home", "End", "g", "/", "n", "o", "?", "d", "Escape"];
   function onKey(event: KeyboardEvent) {
     const { target } = event;
     if (viewer && event.key.toLowerCase() !== "f") return;
     const command = event.metaKey || event.ctrlKey;
     // A text field keeps every key (its own undo too); a slider or checkbox keeps only its plain keys.
     const typing = editsText(target) || target instanceof HTMLSelectElement || (isControl(target) && !command);
-    if (command && event.key === "Enter") drawFresh(draw);
+    if (command && event.key === "Enter") {
+      // Draws the text of the structure box: not from another field, nor over a layout under way or a grid of scenes.
+      if (busy || gridShown || (typing && !(target instanceof HTMLTextAreaElement && target.ariaLabel === "Structure"))) return;
+      drawFresh(draw);
+    }
     else if (command && window.rnaDrawHost) return; // the shell's menu runs these
     else if (command && event.key.toLowerCase() === "s") saveDrawing();
     else if (event.key === "Escape" && popover) popover = null; // from a field of the menu too
     else if (typing) return;
     else if (popover) return; // an open menu keeps the keys from the drawing behind it
+    else if (gridShown && !(event.key in SCENE_STEPS || GRID_KEYS.includes(event.key))) return; // nor is the scene behind the grid edited unseen
     else if (command && event.key.toLowerCase() === "z") event.shiftKey ? redo() : undo();
     else if (command && event.key.toLowerCase() === "y") redo();
     else if (command) return;
@@ -1313,7 +1339,10 @@
   });
   const lastSelected = () => Math.max(...model!.selected);
   /** The 5′ nucleotide of the selected pair nearest its loop, where Add pair stacks the next one. */
-  const innermostPaired = () => Math.max(...[...model!.selected].filter((i) => result!.pairMap[i] >= 0).map((i) => Math.min(i, result!.pairMap[i])));
+  const innermostPaired = () => {
+    const pairs = allPairs ?? result!.pairMap; // a pseudoknot pair is in `allPairs` alone
+    return Math.max(...[...model!.selected].filter((i) => pairs[i] >= 0).map((i) => Math.min(i, pairs[i])));
+  };
   /** What Insert adds, as typed; empty for one nucleotide. */
   let piece = $state("");
   const insertPiece = () => reshape((molecule) => insertAfter(molecule, lastSelected(), piece.trim() ? readPiece(piece) : undefined));

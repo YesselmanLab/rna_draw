@@ -449,6 +449,14 @@ Table read_table(std::string_view text, const ColumnSpec& spec, const std::strin
   if (table.rows.empty()) {
     throw std::invalid_argument(source + ": a header row but no data rows");
   }
+  if (table.header && table.header->size() != table.width()) {
+    // R's write.table leaves the row-name column out of the header: read as it stands, every column
+    // would be off by one.
+    throw std::invalid_argument(source + ": the header names " +
+                                std::to_string(table.header->size()) +
+                                " column(s) but the rows have " + std::to_string(table.width()) +
+                                "; name every column (a column of row names too)");
+  }
   for (std::size_t row = 0; row < table.rows.size(); ++row) {
     if (table.rows[row].size() != table.width()) {
       throw std::invalid_argument(table.label(row) + ": expected " + std::to_string(table.width()) +

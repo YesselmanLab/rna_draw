@@ -97,6 +97,8 @@ def figure(
     Raises:
         ValueError: The structure, sequence, data or an option cannot be drawn.
     """
+    if not (math.isfinite(helix_width) and helix_width > 0):
+        raise ValueError(f"helix_width must be a positive number, not {helix_width}")
     given = [] if data is None else data
     values = [math.nan if value is None else float(value) for value in given]
     if numbers is True:
@@ -112,7 +114,7 @@ def figure(
         style=style,
         values=values,
         dark=dark,
-        background=background,
+        background=escape(background),
         number_every=number_every,
         number_start=number_start,
         exterior=exterior,
@@ -197,7 +199,7 @@ def grid(
         top += row_height + name_height
     full_width = sum(column_widths)
     shown = min(1.0, width / full_width) if full_width else 1.0
-    background = options.get("background", "")
+    background = escape(options.get("background", ""))
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {full_width} {top}" '
         f'width="{round(full_width * shown)}" height="{round(top * shown)}">\n'

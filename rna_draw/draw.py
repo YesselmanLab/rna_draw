@@ -248,7 +248,7 @@ def _warn_if_flagged(result: LayoutResult, target_node_r: float) -> None:
     if result.flagged:
         warnings.warn(
             f"layout for this structure is flagged (engine={result.engine_name}); "
-            "it may contain overlaps",
+            "a fallback layout was used, a pseudoknot is drawn as a line, or nucleotides overlap",
             stacklevel=3,
         )
     pair_map = result.pair_map if result.pair_map is not None else [-1] * len(result.x)

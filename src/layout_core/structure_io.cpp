@@ -9,8 +9,10 @@
 #include <array>
 #include <cctype>
 #include <cstddef>
+#include <exception>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -154,25 +156,47 @@ std::string partner_text(const TableRow& row) {
          (row.partner > 0 ? " pairs with " + std::to_string(row.partner) : " is unpaired");
 }
 
-/// Refuses a table where one row names a partner that does not name it back.
-void require_reciprocal(const std::vector<TableRow>& rows) {
-  const long length = static_cast<long>(rows.size());
-  for (const TableRow& row : rows) {
-    if (row.partner < 1 || row.partner > length) {
-      continue;
-    }
-    const TableRow& other = rows[static_cast<std::size_t>(row.partner - 1)];
-    if (other.index == row.partner && other.partner != row.index) {
-      throw std::invalid_argument("The pairs do not agree: " + partner_text(row) + ", but " +
-                                  partner_text(other));
+/// Renumbers a table from 1 in file order, so a file that starts at another number (a fragment
+/// numbered 11 to 16) keeps its pairs. Refuses a number used twice and a partner the file lacks.
+void renumber(std::vector<TableRow>& rows) {
+  std::map<long, long> position;
+  for (std::size_t at = 0; at < rows.size(); ++at) {
+    if (!position.emplace(rows[at].index, static_cast<long>(at) + 1).second) {
+      throw std::invalid_argument("Two rows are numbered " + std::to_string(rows[at].index));
     }
   }
+  for (TableRow& row : rows) {
+    if (row.partner > 0 && position.count(row.partner) == 0) {
+      throw std::invalid_argument("Row " + std::to_string(row.index) + " pairs with " +
+                                  std::to_string(row.partner) + ", which the file does not hold");
+    }
+  }
+  for (const TableRow& row : rows) {
+    if (row.partner > 0) {
+      const TableRow& other = rows[static_cast<std::size_t>(position.at(row.partner) - 1)];
+      if (other.partner != row.index) {
+        throw std::invalid_argument("The pairs do not agree: " + partner_text(row) + ", but " +
+                                    partner_text(other));
+      }
+    }
+  }
+  for (TableRow& row : rows) {
+    row.partner = row.partner > 0 ? position.at(row.partner) : 0;
+    row.index = position.at(row.index);
+  }
+}
+
+/// The letter of a table row: a nucleotide letter as written, `N` for a name the alphabet lacks
+/// (m6A, PSU, P, -), so what was read can be written as text and read again.
+std::string table_letter(const std::string& word) {
+  return word.size() == 1 && nucleotide_letters.find(word[0]) != std::string_view::npos ? word
+                                                                                        : "N";
 }
 
 /// A table's rows as a structure; each pair is taken from its 5' row. A strand ends where a row
 /// has no row after it, or the next has none before it.
-StructureInput from_table(const std::vector<TableRow>& rows, std::string name) {
-  require_reciprocal(rows);
+StructureInput from_table(std::vector<TableRow> rows, std::string name) {
+  renumber(rows);
   StructureInput input;
   input.name = std::move(name);
   std::vector<std::pair<int, int>> pairs;
@@ -184,7 +208,7 @@ StructureInput from_table(const std::vector<TableRow>& rows, std::string name) {
   }
   for (const TableRow& row : rows) {
     input.sequence += row.letter;
-    // Bounded here so the narrowing below is safe; a partner past the end is dropped either way.
+    // Renumbered above, so both ends are rows of the table and the narrowing below is safe.
     if (row.partner > row.index && row.index >= 1 && row.partner <= length) {
       pairs.emplace_back(static_cast<int>(row.index - 1), static_cast<int>(row.partner - 1));
     }
@@ -314,6 +338,11 @@ StructureInput parse_structure_text(const std::string& text) {
   bool has_name = false;
   for (const std::string& line : content_lines(text)) {
     if (line.front() == '>') {
+      if (!input.structure.empty()) {
+        throw std::invalid_argument(
+            "The text holds several records (a second '>' line after a structure); give one at a "
+            "time");
+      }
       input.name = has_name ? input.name : trimmed(line.substr(1));
       has_name = true;
       continue;
@@ -366,7 +395,7 @@ StructureInput parse_ct(const std::string& text) {
     const std::optional<long> index = row.size() < 6 ? std::nullopt : integer_of(row[0]);
     const std::optional<long> partner = row.size() < 6 ? std::nullopt : integer_of(row[4]);
     if (index && partner) {
-      table.push_back({row[1], *index, *partner, integer_of(row[2]).value_or(-1),
+      table.push_back({table_letter(row[1]), *index, *partner, integer_of(row[2]).value_or(-1),
                        integer_of(row[3]).value_or(-1)});
     }
   }
@@ -381,10 +410,12 @@ StructureInput parse_bpseq(const std::string& text) {
   for (const Row& row : data_rows(text)) {
     const std::optional<long> index = row.size() < 3 ? std::nullopt : integer_of(row[0]);
     const std::optional<long> partner = row.size() < 3 ? std::nullopt : integer_of(row[2]);
+    // Any one letter is a nucleotide (a modified one too); a row is told from other lines by its
+    // two numbers.
     const bool has_letter = row.size() >= 3 && row[1].size() == 1 &&
-                            (row[1] == "-" || is_any_of(row[1][0], nucleotide_letters));
+                            (row[1] == "-" || std::isalpha(static_cast<unsigned char>(row[1][0])));
     if (index && partner && has_letter) {
-      table.push_back({row[1], *index, *partner});
+      table.push_back({table_letter(row[1]), *index, *partner});
     }
   }
   if (table.empty()) {
@@ -404,12 +435,22 @@ StructureInput parse_structure_file(const std::string& text, const std::string& 
   try {
     return parse_structure_text(text);
   } catch (const std::invalid_argument&) {
-    for (const auto& parse : {parse_ct, parse_bpseq}) {
+    // Not dot-bracket: a table under another file ending. Text that starts like a table (a number
+    // first) reports what is wrong with the table; any other reports the dot-bracket error.
+    const std::vector<Row> rows = data_rows(text);
+    const bool tabular = !rows.empty() && integer_of(rows[0][0]).has_value();
+    // A connectivity table's rows have six columns; a .bpseq file's have three.
+    const bool is_ct = rows.size() > 1 && rows[1].size() >= 6;
+    std::exception_ptr why;
+    for (const auto& [parse, own] : {std::pair{parse_ct, is_ct}, std::pair{parse_bpseq, !is_ct}}) {
       try {
         return parse(text);
-      } catch (
-          const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): not that format either
+      } catch (const std::invalid_argument&) {
+        why = own ? std::current_exception() : why;
       }
+    }
+    if (tabular) {
+      std::rethrow_exception(why);
     }
     throw;
   }

@@ -137,6 +137,14 @@ void test_lines_are_numbered_as_in_the_file() {
               "<string>: line 11: expected 2 field(s), got 3: '11\\t0.5\\t9'");
   expect_text(parse_error("# nothing\n\n"), "<string>: no data lines to parse");
   expect_text(parse_error("reactivity\n"), "<string>: a header row but no data rows");
+  // R's write.table: the column of row names has no name.
+  std::string unnamed = "reactivity\tstderr\n";
+  for (int row = 1; row <= 12; ++row) {
+    unnamed += std::to_string(row) + "\t0.5\t0.1\n";
+  }
+  expect_text(parse_error(unnamed),
+              "<string>: the header names 2 column(s) but the rows have 3; name every column (a "
+              "column of row names too)");
   expect_text(error_of([] { (void)parse_reactivity("", {}, "run.shape"); }),
               "run.shape: no data lines to parse");
 }

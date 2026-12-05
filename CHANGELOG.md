@@ -77,6 +77,17 @@ change a user would notice.
 - Data values opened or pasted for a scene are saved with the session.
 - Works on a phone: menus fit the screen and pinch zooms. The view cannot be scrolled past the
   structure.
+- A file that cannot be opened (a saved drawing that is not one, a structure with a bracket
+  missing) leaves the scenes on screen as they were.
+- While the grid is shown, keys no longer edit the scene behind it; ⌘Enter draws only from the
+  structure box, and not over a layout under way.
+- **Add pair** works on a pseudoknot pair. Letters deleted in the strip leave the drawing too.
+- Undo and redo keep a helix or nucleotide picked with Move or Rotate selected, and redo brings
+  back values that the undo of an edit took away.
+- **Target** pressed while the target is shown no longer reverts edits made by hand; when the
+  sequence was edited and the structure given no longer fits, the editor says so.
+- Values read from a data file keep the file's name after a change of scene and in a saved file. A
+  row whose values cannot be read still shows its structure in the grid.
 
 ### Python
 
@@ -86,6 +97,16 @@ change a user would notice.
 - The PNG command line and `layout_guaranteed` read `+` and `&` as strand separators instead of
   drawing them as nucleotides. Bad input prints a one-line error.
 - seaborn is no longer a dependency. The unused `motif` option of the PNG renderer is gone.
+- `.ct` and `.bpseq` files numbered from elsewhere (11–16), or with a gap in the numbers, keep
+  their pairs; a row number given twice or a partner the file does not hold is refused by number.
+  A nucleotide the alphabet lacks (`P`, `m6A`, `-`) is read as `N`.
+- Text with a second `>` record is refused instead of joined into one molecule; a table under
+  another ending (`.txt`) reports what is wrong with the table.
+- A data table whose header names fewer columns than its rows have (R's `write.table`) is refused
+  with the two counts, not read one column off.
+- Circle plots are no longer flagged: neighbours sit one step apart. (Three nucleotides still are.)
+- `figure(helix_width=...)` must be a positive number, and `background` cannot add markup to the SVG.
+- `flagged` is documented as it behaves: overlaps, a pseudoknot drawn as a line, or a fallback layout.
 
 ## 0.1.0
 

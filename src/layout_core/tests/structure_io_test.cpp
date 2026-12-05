@@ -109,7 +109,7 @@ void test_tables_read() {
   expect_true(ct.name == "hairpin demo" && ct.sequence == "GCAUGC" && ct.structure == "((..))",
               "a connectivity table stops after its length");
   const StructureInput bpseq = parse_bpseq(bpseq_text);
-  expect_true(bpseq.name.empty() && bpseq.sequence == "GAU-C" && bpseq.structure == "(...)",
+  expect_true(bpseq.name.empty() && bpseq.sequence == "GAUNC" && bpseq.structure == "(...)",
               ".bpseq rows, other lines skipped");
   const StructureInput duplex = parse_ct(
       "6 duplex\n1 G 0 2 6 1\n2 G 1 3 5 2\n3 G 2 0 4 3\n4 C 0 5 3 4\n5 C 4 6 2 5\n"
@@ -123,6 +123,17 @@ void test_tables_read() {
   expect_true(mentions(error_of([] { (void)parse_bpseq("1 G 0\n2 A 0\n3 C 1\n"); }),
                        "row 3 pairs with 1, but row 1 is unpaired"),
               "a partner named from the 3' row only is rejected");
+  const StructureInput fragment = parse_bpseq("11 G 13\n12 P 0\n13 C 11\n");
+  expect_true(fragment.structure == "(.)" && fragment.sequence == "GNC",
+              "a table numbered from elsewhere keeps its pairs, and any letter is a nucleotide");
+  expect_true(parse_ct("2 x\n1 m6A 0 2 0 1\n2 G 1 0 0 2\n").sequence == "NG",
+              "a nucleotide named by more than one letter is N");
+  expect_true(
+      mentions(error_of([] { (void)parse_bpseq("1 G 0\n1 C 0\n"); }), "Two rows are numbered 1"),
+      "a number used twice is rejected");
+  expect_true(mentions(error_of([] { (void)parse_bpseq("1 G 7\n2 C 0\n"); }),
+                       "Row 1 pairs with 7, which the file does not hold"),
+              "a partner the file lacks is rejected");
   expect_true(mentions(error_of([] { (void)parse_ct("no header"); }), "no length"),
               "a table without a length is rejected");
   expect_true(mentions(error_of([] { (void)parse_ct("5 name\n"); }), "no rows"),
@@ -138,6 +149,13 @@ void test_file_is_read_by_extension_then_by_content() {
   expect_true(parse_structure_file(bpseq_text, "a.dbn").structure == "(...)",
               "a mislabeled .bpseq");
   expect_true(parse_structure_file(">x\nGGAACC\n((..))", "a.fasta").structure == "((..))", "FASTA");
+  expect_true(
+      mentions(error_of([] { (void)parse_structure_file("1 G 3\n2 A 0\n3 C 0\n", "a.txt"); }),
+               "The pairs do not agree"),
+      "a table under another ending reports what is wrong with the table");
+  expect_true(mentions(error_of([] { (void)parse_structure_text(">a\n(((...)))\n>b\n((..))"); }),
+                       "several records"),
+              "two records are not joined into one structure");
   expect_true(mentions(error_of([] { (void)parse_structure_file("nothing here", "a.txt"); }),
                        "Cannot read line"),
               "unreadable text reports the dot-bracket error");

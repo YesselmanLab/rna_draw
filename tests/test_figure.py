@@ -108,6 +108,18 @@ def test_a_pseudoknot_stack_is_drawn_as_one_mark():
     assert rd.figure("((((..[..))))..]").svg.count("stroke-dasharray") == 1
 
 
+@pytest.mark.parametrize("width", [0, -1, float("nan"), float("inf")])
+def test_helix_width_must_be_a_positive_number(width):
+    with pytest.raises(ValueError, match="helix_width must be a positive number"):
+        rd.figure("((...))", helix_width=width)
+
+
+def test_background_cannot_add_markup():
+    unsafe = '"/><script>alert(1)</script>'
+    assert "<script" not in rd.figure("((...))", background=unsafe).svg
+    assert "<script" not in rd.grid(["((...))"], background=unsafe).svg
+
+
 def test_helix_width_moves_the_strands_apart():
     # The first engine cannot close these small loops around a wide pair.
     structure = "(((.(((...)))...)))"

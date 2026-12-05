@@ -26,20 +26,17 @@ void expect_true(bool condition, const char* what) {
 void test_circle_plot_spacing() {
   const int n = 241;
   const Coords coords = circle_plot_coords(n);
-  const double radius = n * diagram_step / geom::kTwoPi;
+  const double radius = diagram_step / (2.0 * std::sin(geom::kPi / n));
   expect_true(std::abs(coords.x[0]) < 1e-9 && std::abs(coords.y[0] - radius) < 1e-9,
               "circle plot: residue 0 at 12 o'clock");
   expect_true(coords.x[1] < 0.0, "circle plot: residue 1 at increasing angle (mockup order)");
   bool spaced = true;
   for (int i = 0; i < n; ++i) {
     const int next = (i + 1) % n;
-    const double angle =
-        std::atan2(coords.y[next], coords.x[next]) - std::atan2(coords.y[i], coords.x[i]);
-    const double arc_length = radius * std::remainder(angle, geom::kTwoPi);
     const double chord = std::hypot(coords.x[next] - coords.x[i], coords.y[next] - coords.y[i]);
-    spaced = spaced && std::abs(arc_length - diagram_step) < 1e-9 && chord <= diagram_step;
+    spaced = spaced && std::abs(chord - diagram_step) < 1e-9;
   }
-  expect_true(spaced, "circle plot: arc length 20 between neighbours (chord just under)");
+  expect_true(spaced, "circle plot: neighbours one step apart, the two ends too");
 }
 
 void test_arc_plot_spacing() {
@@ -61,7 +58,7 @@ void test_diagram_results() {
               "circle plot result: engine and diagram");
   expect_true(circle.pair_map[2] == 17 && circle.pair_map[8] == 23,
               "circle plot result: real pair map keeps pseudoknot pairs");
-  expect_true(circle.flagged == (circle.num_overlaps > 0), "circle plot result: never silent");
+  expect_true(!circle.flagged && circle.num_overlaps == 0, "circle plot result: clean");
   expect_true(std::abs(circle.aspect - 1.0) < 0.05, "circle plot result: aspect ~1");
 
   options.diagram = Diagram::ArcPlot;

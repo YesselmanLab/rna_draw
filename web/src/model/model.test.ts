@@ -453,4 +453,33 @@ describe("reactivity on the model", () => {
     model.undo();
     expect(model.reactivity).toBe(loaded);
   });
+
+  it("comes back on redo when the undo of an edit took it away", () => {
+    const model = EditorModel.fromStructure(engine, "((...))");
+    model.pushUndo();
+    model.restructure("((....))", engine.layout("((....))"), Int32Array.from([0, 1, 2, 3, 4, 6, 7]));
+    model.loadReactivity("1\n2\n3\n4\n5\n6\n7\n8\n", "longer.txt");
+    const loaded = model.reactivity;
+    model.undo(); // the shorter molecule never had values
+    expect(model.reactivity).toBeNull();
+    model.redo();
+    expect(model.reactivity).toBe(loaded);
+  });
+});
+
+describe("the selection across undo", () => {
+  it("stays a helix picked to rotate, and a nucleotide picked alone", () => {
+    const model = EditorModel.fromStructure(engine, "((((...))))..((...))");
+    model.selectHelix(1);
+    const [helix, picked] = [model.helix, [...model.selected]];
+    model.pushUndo();
+    model.rotateSelection(0.2);
+    model.keepingSelection(() => model.undo());
+    expect([model.kind, model.helix, [...model.selected]]).toEqual(["helix", helix, picked]);
+    model.selectResidue(5);
+    model.pushUndo();
+    model.translateSelection(3, 0);
+    model.keepingSelection(() => model.undo());
+    expect([model.kind, [...model.selected]]).toEqual(["residue", [5]]);
+  });
 });

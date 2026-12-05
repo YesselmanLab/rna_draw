@@ -331,7 +331,7 @@ async function editing(page) {
   let undone = await press("Control+z");
   expect(same(undone, start) && !undone.canUndo, "one undo takes back the whole drag");
   expect(same(await press("Control+Shift+z"), rotated), "redo brings the rotation back");
-  expect((await editState(page)).selected.length === 0, "undo and redo clear the selection");
+  expect((await editState(page)).selected.length === rotated.selected.length, "undo and redo keep the helix selected");
   await clickNt(paired);
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   await frames(page);

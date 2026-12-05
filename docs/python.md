@@ -51,12 +51,14 @@ rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
 
 ```python
 drawn = rd.figure(structure, sequence, data=reactivity, style="rings")
-drawn.flagged             # False: the layout passed the overlap check
+drawn.flagged             # False: nothing overlaps and no fallback was needed
+drawn.num_overlaps        # 0
 drawn.save("figure.svg")
 ```
 
-Nucleotides that overlap are drawn with a red ring, so a flagged figure shows where to look. A
-structure with a bracket that has no partner raises `ValueError`.
+`flagged` is `True` when the drawing needs a look: nucleotides overlap (`num_overlaps` counts them,
+and each is drawn with a red ring), a pseudoknot is drawn as a joining line, or a fallback layout
+was used. A structure with a bracket that has no partner raises `ValueError`.
 
 ### Several strands
 

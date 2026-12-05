@@ -156,10 +156,13 @@ export class EditorModel {
 
   /** Run `change` (a layout taken over, a step through the history) and select again what was selected, if the pairing is as it was. */
   keepingSelection<T>(change: () => T): T {
-    const { kind, anchor, selected, pairMap } = this;
+    const { kind, anchor, helix, selected, pairMap } = this;
     const outcome = change();
     if (pairMap.length !== this.pairMap.length || pairMap.some((j, i) => j !== this.pairMap[i])) return outcome;
-    if (kind && kind !== "range" && kind !== "motif") this.selectScope(kind, anchor);
+    // A helix picked to move or rotate, and a nucleotide picked on its own, have no anchor to select from again.
+    if (helix) this.selectHelix(helix[0]);
+    else if (kind === "residue" && anchor === null) this.selectResidue([...selected][0]);
+    else if (kind && kind !== "range" && kind !== "motif") this.selectScope(kind, anchor);
     else if (selected.size) this.selectIndices(selected);
     return outcome;
   }
@@ -480,7 +483,7 @@ export class EditorModel {
     if (state.look !== undefined) this.look = state.look;
     this.annotations = state.annotations;
     // Data is display only, so undo keeps it, except across an edit of the molecule it was aligned to.
-    if (state.structure.length !== this.structure.length && this.reactivity) this.reactivity = state.reactivity;
+    if (state.structure.length !== this.structure.length) this.reactivity = state.reactivity;
     this.structure = state.structure;
     this.adopt(state.layout);
     this.commit([state.x, state.y]);
