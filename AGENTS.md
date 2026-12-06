@@ -2,7 +2,7 @@
 
 Instructions for a coding agent (and for a person) working with this repository: how to set it up,
 run it, use it for someone, and change it. User-facing documentation is in `docs/`
-(<https://yesselmanlab.github.io/rna_draw/docs/>); this file does not repeat it.
+(<https://rnadraw.app/docs/>); this file does not repeat it.
 
 rna_draw draws nucleic acid secondary structures. One C++17 layout engine is built two ways: as a
 Python extension (figures, notebooks, command line) and as WebAssembly (the browser editor, which is
@@ -13,7 +13,7 @@ also the desktop app and the embeddable `<rna-draw>` element).
 | The user wants | Do this |
 |---|---|
 | A figure of a structure | [Draw a figure](#draw-a-figure). Nothing to build if a wheel exists for their platform. |
-| To use the editor | Send them to <https://yesselmanlab.github.io/rna_draw/>. No setup. A link can open a drawing: `…/rna_draw/#structure=((..))&sequence=GGCC`. |
+| To use the editor | Send them to <https://rnadraw.app/>. No setup. A link can open a drawing: `…/rna_draw/#structure=((..))&sequence=GGCC`. |
 | The editor running on their own computer or server | [Run the editor locally](#run-the-editor-locally). |
 | Drawings made by their own JavaScript | `npm install rna-draw`; `docs/javascript.md`. |
 | A structure shown on their web page | `docs/embed.md`: one `<script>` line and an `<rna-draw>` tag. To serve it themselves, build the editor and copy `web/dist/`. |

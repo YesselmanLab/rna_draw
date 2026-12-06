@@ -6,9 +6,9 @@
 </p>
 
 <p align="center">
-  <a href="https://yesselmanlab.github.io/rna_draw/"><b>Open the editor in your browser</b></a>
+  <a href="https://rnadraw.app/"><b>Open the editor in your browser</b></a>
   &nbsp;·&nbsp;
-  <a href="https://yesselmanlab.github.io/rna_draw/docs/"><b>Documentation</b></a>
+  <a href="https://rnadraw.app/docs/"><b>Documentation</b></a>
   &nbsp;·&nbsp;
   <a href="https://colab.research.google.com/github/YesselmanLab/rna_draw/blob/main/examples/rna_draw_demo.ipynb"><b>Try the Python library in Google Colab</b></a>
 </p>
@@ -42,12 +42,12 @@
 
 | You want to | Use |
 |---|---|
-| Draw or edit a structure now | [The editor](https://yesselmanlab.github.io/rna_draw/) in a browser; nothing is installed or uploaded. **MFE** shows what a sequence is predicted to fold into. ([guide](https://yesselmanlab.github.io/rna_draw/docs/editor/)) |
-| Make figures in a script or notebook | The Python library: `rd.figure`, `rd.grid`, `rd.editor`. ([guide](https://yesselmanlab.github.io/rna_draw/docs/python/)) |
-| Look through hundreds of designs | Open a CSV, TSV, JSON or Parquet table in the editor. ([guide](https://yesselmanlab.github.io/rna_draw/docs/editor/)) |
-| Draw structures from your own JavaScript, in a browser or Node | The `rna-draw` npm package: `draw(structure)` returns an SVG. ([guide](https://yesselmanlab.github.io/rna_draw/docs/javascript/)) |
-| Show a structure on your web page | The `<rna-draw>` element, or a link that carries the drawing. ([guide](https://yesselmanlab.github.io/rna_draw/docs/embed/)) |
-| Work offline | The desktop app, with installers for macOS, Windows and Linux on the [releases page](https://github.com/YesselmanLab/rna_draw/releases/latest), or the editor run locally. ([guide](https://yesselmanlab.github.io/rna_draw/docs/editor/)) |
+| Draw or edit a structure now | [The editor](https://rnadraw.app/) in a browser; nothing is installed or uploaded. **MFE** shows what a sequence is predicted to fold into. ([guide](https://rnadraw.app/docs/editor/)) |
+| Make figures in a script or notebook | The Python library: `rd.figure`, `rd.grid`, `rd.editor`. ([guide](https://rnadraw.app/docs/python/)) |
+| Look through hundreds of designs | Open a CSV, TSV, JSON or Parquet table in the editor. ([guide](https://rnadraw.app/docs/editor/)) |
+| Draw structures from your own JavaScript, in a browser or Node | The `rna-draw` npm package: `draw(structure)` returns an SVG. ([guide](https://rnadraw.app/docs/javascript/)) |
+| Show a structure on your web page | The `<rna-draw>` element, or a link that carries the drawing. ([guide](https://rnadraw.app/docs/embed/)) |
+| Work offline | The desktop app, with installers for macOS, Windows and Linux on the [releases page](https://github.com/YesselmanLab/rna_draw/releases/latest), or the editor run locally. ([guide](https://rnadraw.app/docs/editor/)) |
 | Have a coding agent set it up or change it | Point it at [AGENTS.md](https://github.com/YesselmanLab/rna_draw/blob/main/AGENTS.md). |
 
 ```python
@@ -57,12 +57,12 @@ rd.figure("(((((....)))))", "GGGACUUCGGUCCC")        # an SVG figure; shows inli
 ```
 
 ```html
-<script type="module" src="https://yesselmanlab.github.io/rna_draw/embed.js"></script>
+<script type="module" src="https://rnadraw.app/embed.js"></script>
 <rna-draw structure="(((((....)))))" sequence="GGGACUUCGGUCCC"></rna-draw>
 ```
 
 The library installs from PyPI as a prebuilt wheel on Linux, macOS and Windows, with no compiler
-([install](https://yesselmanlab.github.io/rna_draw/docs/python/)).
+([install](https://rnadraw.app/docs/python/)).
 
 ```shell
 python -m pip install rna_draw
@@ -79,7 +79,7 @@ overlap checker is used:
    a line beside each run of residues and one dashed line joining the two),
 4. a circle, which always succeeds and is always flagged.
 
-[docs/layout_algorithm.md](https://yesselmanlab.github.io/rna_draw/docs/layout_algorithm/) describes each stage and the measurements behind
+[docs/layout_algorithm.md](https://rnadraw.app/docs/layout_algorithm/) describes each stage and the measurements behind
 it.
 
 ## Development
@@ -96,7 +96,7 @@ sends the package to [PyPI](https://pypi.org/project/rna_draw/) and attaches the
 
 Developed by the [Yesselman Lab](https://github.com/YesselmanLab) at the University of
 Nebraska–Lincoln and released under the [MIT licence](https://github.com/YesselmanLab/rna_draw/blob/main/LICENSE).
-To cite rna_draw, use *Cite this repository* on GitHub or see [Citing and references](https://yesselmanlab.github.io/rna_draw/docs/citing/).
+To cite rna_draw, use *Cite this repository* on GitHub or see [Citing and references](https://rnadraw.app/docs/citing/).
 
 rna_draw builds on:
 

@@ -1824,7 +1824,7 @@
       {#if popover === "help"}
       <div class="pop help" role="dialog" aria-label="Help">
         <button class="primary" onclick={startTour} title="Each feature shown on an example; your drawing comes back when the tour ends">Take the tour</button>
-        <a href="https://yesselmanlab.github.io/rna_draw/docs/" target="_blank" rel="noopener">Full documentation</a>
+        <a href="https://rnadraw.app/docs/" target="_blank" rel="noopener">Full documentation</a>
         {#each REFERENCE as [group, entries]}
           <h3>{group}</h3>
           <dl>

@@ -24,7 +24,7 @@ _NAME_HEIGHT = 22
 _NAME_SIZE = 13
 _SIZE = re.compile(r'width="(\d+)" height="(\d+)"')
 
-EDITOR_URL = "https://yesselmanlab.github.io/rna_draw/"
+EDITOR_URL = "https://rnadraw.app/"
 
 
 @dataclass(frozen=True)

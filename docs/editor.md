@@ -128,14 +128,14 @@ its loop, and move round only when something is in the way.
 
 ## Run it
 
-The editor is published at <https://yesselmanlab.github.io/rna_draw/>. Nothing is uploaded: files
+The editor is published at <https://rnadraw.app/>. Nothing is uploaded: files
 are read and drawn in the browser.
 
 A link can open a drawing. The editor reads `structure`, `sequence`, `name` and `theme` (`light` or
 `dark`) after the `#` of its address, a part of a link that browsers do not send to the server:
 
 ```text
-https://yesselmanlab.github.io/rna_draw/#structure=((((....))))&sequence=GGCAGAAAUGCC&theme=light
+https://rnadraw.app/#structure=((((....))))&sequence=GGCAGAAAUGCC&theme=light
 ```
 
 On a phone the options sit under the drawing; the bar at their top hides them to give the drawing the

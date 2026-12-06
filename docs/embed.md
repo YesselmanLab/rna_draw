@@ -9,7 +9,7 @@ A link can carry a drawing after its `#`, a part of an address that browsers do 
 server. It opens in the editor.
 
 ```text
-https://yesselmanlab.github.io/rna_draw/#structure=((((....))))&sequence=GGCAGAAAUGCC&name=hairpin
+https://rnadraw.app/#structure=((((....))))&sequence=GGCAGAAAUGCC&name=hairpin
 ```
 
 | Key | Value |
@@ -26,7 +26,7 @@ Load one small module and write the drawing as a tag. It can be panned and zoome
 attributes when a script changes them.
 
 ```html
-<script type="module" src="https://yesselmanlab.github.io/rna_draw/embed.js"></script>
+<script type="module" src="https://rnadraw.app/embed.js"></script>
 
 <rna-draw structure="((((....))))" sequence="GGCAGAAAUGCC" theme="light"></rna-draw>
 ```
