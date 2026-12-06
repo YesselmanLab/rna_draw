@@ -22,9 +22,9 @@ also the desktop app and the embeddable `<rna-draw>` element).
 ## Draw a figure
 
 ```shell
-# Linux (and Google Colab): prebuilt wheel, no compiler
-python -m pip install rna_draw --find-links https://github.com/YesselmanLab/rna_draw/releases/expanded_assets/wheels
-# macOS, Windows: compiles the engine (needs a C++17 compiler; CMake is fetched)
+# Linux (and Google Colab), macOS, Windows: prebuilt wheel from PyPI, no compiler
+python -m pip install rna_draw
+# The newest code on main: compiles the engine (needs a C++17 compiler; CMake is fetched)
 python -m pip install git+https://github.com/YesselmanLab/rna_draw.git
 ```
 
@@ -80,6 +80,7 @@ Tests, from the repository root (`Makefile`; CI in `.github/workflows/ci.yml` ru
 make check    # lint, C++ and Python tests, type check, editor unit tests: about half a minute
 make full     # adds the built editor in headless Chromium, the desktop app and the docs: about two minutes
 make audit    # the slower visual audit, run now and then
+(cd web && npm run build && npm run docs:shots)   # retakes the screenshots in docs/images after the editor's look changes
 make engine   # after a change to the C++: rebuilds the tests, the Python extension and the WebAssembly
 ```
 

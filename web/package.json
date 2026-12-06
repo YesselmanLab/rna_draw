@@ -14,7 +14,8 @@
     "test": "vitest run",
     "bench": "node bench/speed.mjs",
     "test:render": "node bench/render.mjs",
-    "test:audit": "node bench/audit.mjs"
+    "test:audit": "node bench/audit.mjs",
+    "docs:shots": "node bench/shots.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",

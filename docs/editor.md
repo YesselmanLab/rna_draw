@@ -1,6 +1,7 @@
 # The editor
 
-A static web app (`web/`) that also runs as a desktop app (`electron/`).
+A static web app (`web/`) that also runs as a desktop app (`electron/`), with installers for macOS,
+Windows and Linux on the [releases page](https://github.com/YesselmanLab/rna_draw/releases/latest).
 
 | | |
 |---|---|
@@ -105,10 +106,13 @@ With the Edit tool, drag from one unpaired nucleotide to another. A pair that cr
 there becomes a pseudoknot and is written with `[ ]` (then `{ }`, `< >`) in the Structure line.
 Its nucleotides are colored as paired, and Unpair removes it like any other pair.
 
-A pseudoknot is drawn as a line beside each strand, on the outside of a loop, joined by a dashed line.
+*Pseudoknots*, under Layout (shown with the Move or Rotate tool), chooses how they are drawn. **As
+lines**, a pseudoknot is drawn as a line beside each strand, on the outside of a loop, joined by a dashed line.
 The dashed line goes around the drawing in straight pieces with as few turns as it can, a nucleotide's
 radius outside the solid lines where there is room: never through a nucleotide, and across a backbone
-or a pair only when there is no way around.
+or a pair only when there is no way around. **As helices** moves one strand of each pseudoknot stem
+next to its partner and draws the stem as a helix where it can; a stem that cannot be moved cleanly
+keeps its lines.
 
 ## Helix width and pair symbols
 
@@ -133,6 +137,12 @@ A link can open a drawing. The editor reads `structure`, `sequence`, `name` and 
 https://yesselmanlab.github.io/rna_draw/#structure=((((....))))&sequence=GGCAGAAAUGCC&theme=light
 ```
 
+On a phone the options sit under the drawing; the bar at their top hides them to give the drawing the
+whole screen.
+
+The desktop installers are not signed, so macOS and Windows ask for confirmation the first time the app
+is opened.
+
 To run it locally:
 
 ```shell
@@ -142,7 +152,7 @@ npm run wasm     # builds the engine; needs Emscripten
 npm run dev      # http://localhost:5173
 ```
 
-For the desktop app, build the web app first (`npm run build` in `web/`), then:
+For the desktop app from source, build the web app first (`npm run build` in `web/`), then:
 
 ```shell
 cd electron

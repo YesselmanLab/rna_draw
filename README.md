@@ -42,12 +42,12 @@
 
 | You want to | Use |
 |---|---|
-| Draw or edit a structure now | [The editor](https://yesselmanlab.github.io/rna_draw/) in a browser; nothing is installed or uploaded. **Fold** predicts a structure from a sequence. ([guide](https://yesselmanlab.github.io/rna_draw/docs/editor/)) |
+| Draw or edit a structure now | [The editor](https://yesselmanlab.github.io/rna_draw/) in a browser; nothing is installed or uploaded. **MFE** shows what a sequence is predicted to fold into. ([guide](https://yesselmanlab.github.io/rna_draw/docs/editor/)) |
 | Make figures in a script or notebook | The Python library: `rd.figure`, `rd.grid`, `rd.editor`. ([guide](https://yesselmanlab.github.io/rna_draw/docs/python/)) |
 | Look through hundreds of designs | Open a CSV, TSV, JSON or Parquet table in the editor. ([guide](https://yesselmanlab.github.io/rna_draw/docs/editor/)) |
 | Draw structures from your own JavaScript, in a browser or Node | The `rna-draw` npm package: `draw(structure)` returns an SVG. ([guide](https://yesselmanlab.github.io/rna_draw/docs/javascript/)) |
 | Show a structure on your web page | The `<rna-draw>` element, or a link that carries the drawing. ([guide](https://yesselmanlab.github.io/rna_draw/docs/embed/)) |
-| Work offline | The desktop app (`electron/`), or the editor run locally. ([guide](https://yesselmanlab.github.io/rna_draw/docs/editor/)) |
+| Work offline | The desktop app, with installers for macOS, Windows and Linux on the [releases page](https://github.com/YesselmanLab/rna_draw/releases/latest), or the editor run locally. ([guide](https://yesselmanlab.github.io/rna_draw/docs/editor/)) |
 | Have a coding agent set it up or change it | Point it at [AGENTS.md](https://github.com/YesselmanLab/rna_draw/blob/main/AGENTS.md). |
 
 ```python
@@ -61,11 +61,11 @@ rd.figure("(((((....)))))", "GGGACUUCGGUCCC")        # an SVG figure; shows inli
 <rna-draw structure="(((((....)))))" sequence="GGGACUUCGGUCCC"></rna-draw>
 ```
 
-On Linux, which includes Google Colab, the library installs from a prebuilt wheel; elsewhere it
-compiles in under a minute ([install](https://yesselmanlab.github.io/rna_draw/docs/python/)).
+The library installs from PyPI as a prebuilt wheel on Linux, macOS and Windows, with no compiler
+([install](https://yesselmanlab.github.io/rna_draw/docs/python/)).
 
 ```shell
-python -m pip install rna_draw --find-links https://github.com/YesselmanLab/rna_draw/releases/expanded_assets/wheels
+python -m pip install rna_draw
 ```
 
 ## How the layout works
@@ -88,8 +88,8 @@ it.
 written so that a person or a coding agent can follow them. Continuous integration runs all the tests
 on Linux for every push. On `main` it also publishes the editor and the documentation to GitHub Pages
 and uploads the Linux wheels to the
-[`wheels` release](https://github.com/YesselmanLab/rna_draw/releases/tag/wheels). Publishing a GitHub release builds the package for Linux, macOS and Windows and
-sends it to PyPI (`.github/workflows/release.yml`).
+[`wheels` release](https://github.com/YesselmanLab/rna_draw/releases/tag/wheels). Publishing a GitHub release builds the package and the desktop installers for Linux, macOS and Windows,
+sends the package to [PyPI](https://pypi.org/project/rna_draw/) and attaches the installers to the release (`.github/workflows/release.yml`).
 [CHANGELOG.md](https://github.com/YesselmanLab/rna_draw/blob/main/CHANGELOG.md) lists what each version changed.
 
 ## Credits
