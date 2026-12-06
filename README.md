@@ -92,13 +92,20 @@ and uploads the Linux wheels to the
 sends the package to [PyPI](https://pypi.org/project/rna_draw/) and attaches the installers to the release (`.github/workflows/release.yml`).
 [CHANGELOG.md](https://github.com/YesselmanLab/rna_draw/blob/main/CHANGELOG.md) lists what each version changed.
 
-## Credits
-
-rna_draw is released under the [MIT licence](https://github.com/YesselmanLab/rna_draw/blob/main/LICENSE).
+## Citing and credits
 
 Developed by the [Yesselman Lab](https://github.com/YesselmanLab) at the University of
-Nebraska–Lincoln. The primary layout follows the RNApuzzler algorithm (Wiegreffe et al., 2019),
-reimplemented here in C++. Folding in the editor is the
-[ViennaRNA Package](https://www.tbi.univie.ac.at/RNA/) (Lorenz et al., 2011) compiled to WebAssembly,
-under [its own licence](https://github.com/YesselmanLab/rna_draw/blob/main/web/src/engine/fold/VIENNARNA_LICENSE.txt); the layout engine and the Python
-library contain none of it.
+Nebraska–Lincoln and released under the [MIT licence](https://github.com/YesselmanLab/rna_draw/blob/main/LICENSE).
+To cite rna_draw, use *Cite this repository* on GitHub or see [Citing and references](https://yesselmanlab.github.io/rna_draw/docs/citing/).
+
+rna_draw builds on:
+
+- **RNApuzzler**, the algorithm behind the primary layout, reimplemented here in C++. Wiegreffe D, Alexander D, Stadler PF,
+  Zeckzer D. *Bioinformatics* 2019;35(8):1342–1349. [doi:10.1093/bioinformatics/bty817](https://doi.org/10.1093/bioinformatics/bty817)
+- **ViennaRNA Package 2.0**, which predicts the fold in the editor, compiled to WebAssembly under
+  [its own licence](https://github.com/YesselmanLab/rna_draw/blob/main/web/src/engine/fold/VIENNARNA_LICENSE.txt). Lorenz R, et al.
+  *Algorithms for Molecular Biology* 2011;6:26. [doi:10.1186/1748-7188-6-26](https://doi.org/10.1186/1748-7188-6-26)
+- **bpRNA**, the structures the layout is measured on. Danaee P, et al. *Nucleic Acids Research* 2018;46(11):5381–5394.
+  [doi:10.1093/nar/gky285](https://doi.org/10.1093/nar/gky285)
+- **Leontis–Westhof** base-pair symbols. Leontis NB, Westhof E. *RNA* 2001;7(4):499–512.
+  [doi:10.1017/S1355838201002515](https://doi.org/10.1017/S1355838201002515)

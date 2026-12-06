@@ -21,6 +21,22 @@ picture.
 | Work offline, or on files on your disk | The desktop app ([installers](https://github.com/YesselmanLab/rna_draw/releases/latest)), or the editor run locally ([Run it](editor.md)) | An installer, or Node.js |
 | Have a coding agent set it up or change it | [AGENTS.md](https://github.com/YesselmanLab/rna_draw/blob/main/AGENTS.md) in the repository | The agent |
 
+## Quick start
+
+Open [the editor](https://yesselmanlab.github.io/rna_draw/) and paste a structure, or in Python:
+
+```shell
+python -m pip install rna_draw
+```
+
+```python
+import rna_draw as rd
+
+rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
+```
+
+[Python library and command line](python.md) has the rest.
+
 ## Why rna_draw
 
 - **Independent overlap validation.** Each layout is evaluated by an independent overlap checker,
@@ -50,3 +66,9 @@ overlap checker is used:
 
 [docs/layout_algorithm.md](layout_algorithm.md) describes each stage and the measurements behind
 it.
+
+## Citing and licence
+
+[Citing and references](citing.md) says how to cite rna_draw and lists the published methods it
+builds on. rna_draw is released under the MIT licence;
+[release notes](https://github.com/YesselmanLab/rna_draw/blob/main/CHANGELOG.md) list what each version changed.

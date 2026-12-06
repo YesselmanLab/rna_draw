@@ -11,5 +11,7 @@ nav:
   - On your own web page: embed.md
   - JavaScript library: javascript.md
   - How the layout works: layout_algorithm.md
+  - Citing and references: citing.md
+  - Release notes: https://github.com/YesselmanLab/rna_draw/blob/main/CHANGELOG.md
   - Development (AGENTS.md): https://github.com/YesselmanLab/rna_draw/blob/main/AGENTS.md
   - Open the editor: https://yesselmanlab.github.io/rna_draw/

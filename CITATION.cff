@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use rna_draw, please cite it as below."
+title: "rna_draw: drawing, editing and comparing nucleic acid secondary structures"
+type: software
+authors:
+  - family-names: Yesselman
+    given-names: Joe
+    affiliation: "University of Nebraska–Lincoln"
+version: 0.2.0
+date-released: "2026-12-05"
+license: MIT
+repository-code: "https://github.com/YesselmanLab/rna_draw"
+url: "https://yesselmanlab.github.io/rna_draw/docs/"

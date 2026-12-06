@@ -37,7 +37,7 @@ Stages 1 and 2 accept only nested structures. Input with `[]`, `{}` or `<>` goes
 
 ### 1. Compact primary
 
-An owned C++ implementation of the RNApuzzler algorithm (Wiegreffe et al., 2019), followed by two
+A C++ implementation of the RNApuzzler algorithm (Wiegreffe et al., 2019), followed by two
 steps of our own.
 
 1. **Clearance escalation.** RNApuzzler resolves every intersection it detects, but its clearance
@@ -86,7 +86,7 @@ All nucleotides on one circle. It always terminates and is always flagged.
 
 ## Measurements
 
-Quality is measured on a fixed set of the 450 hardest large structures in bpRNA
+Quality is measured on a fixed set of the 450 hardest large structures in bpRNA (Danaee et al., 2018)
 (`benchmarks/hard_set.json`, 300 to 4,000 nt). This set is adversarial. On a size-stratified sample
 of the general corpus the compact primary alone is clean for 98% of structures under 300 nt, 100%
 at 300 to 600 nt and 96% at 600 to 1,200 nt.
@@ -107,16 +107,6 @@ circle, with no silent overlap.
 Reproduce with `python -m benchmarks.hard_gate run --engine native_pipeline:line` and
 `python -m benchmarks.pseudoknot_gate run --engine native`.
 
-## What was tried and did not help
-
-| Idea | Outcome |
-|---|---|
-| Best of several layout algorithms (puzzler, naview, turtle) | The others never rescued a structure puzzler left dirty. |
-| RNApuzzler's branch flipping | More dirty structures, not fewer. |
-| A larger resolver iteration budget | Identical output; the resolver converges and is not limited by budget. |
-| Inflating every loop radius | Invalid coordinates past 1.5× and a severe slowdown. |
-| Folding the exterior loop into rows | Sound, but rejected by its own safety check on every structure tested. |
-
 ## Known limits
 
 - **Deep rRNA.** About 13% of the hard set cannot be drawn compactly and uses the constructive
@@ -125,3 +115,7 @@ Reproduce with `python -m benchmarks.hard_gate run --engine native_pipeline:line
 - **Buried pseudoknot pairs.** Only about 38% of crossing pairs can be drawn after the nested layout
   is fixed. The rest have no free path out of a tightly packed region. Raising this needs space
   reserved for crossings during the nested layout.
+
+## References
+
+Full references for RNApuzzler and bpRNA are in [Citing and references](citing.md).
