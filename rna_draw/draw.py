@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import sys
 import warnings
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
 
-from rna_draw import render_rna, parameters, colorer
+from rna_draw import _layout_core, render_rna, parameters, colorer
 from rna_draw.colorer import *
 from rna_draw.data import Data
 from rna_draw.layout import LayoutResult, RoutedLine, layout_guaranteed
 from rna_draw.layout.base import params_at_node_r
 from rna_draw.overlap import OverlapParams
 from rna_draw.reactivity import ColumnSpec, align_to_structure, load_reactivity
+from rna_draw.table import TableRow, read_table
 from rna_draw.validate import check_routed_lines
 
 # Figure-size model fit once from four reference (area, figsize) points -- see
@@ -38,7 +43,24 @@ def get_parser():
     # `__rna_draw_from_args`'s manual guard for the non-doc path).
     parser.add_argument("-ss", help="secondary structure in dot bracket notation", required=False)
     parser.add_argument("-seq", help="rna sequence", required=False)
-    parser.add_argument("-out", help="output png file", required=False, default="secstruct")
+    parser.add_argument(
+        "-table",
+        help="a table of structures (.csv .tsv .json .jsonl .parquet): draws every row into the "
+        "directory -out, one png named after each row",
+        required=False,
+    )
+    parser.add_argument(
+        "-jobs",
+        type=int,
+        default=1,
+        help="with -table, how many rows are drawn at the same time, each on its own core",
+    )
+    parser.add_argument(
+        "-out",
+        help="output png file, or with -table the directory the figures go in",
+        required=False,
+        default="secstruct",
+    )
     parser.add_argument(
         "-color_str",
         help="description of coloring, see docs for options",
@@ -509,13 +531,103 @@ def _draw_from_document_args(args):
     return draw_document(doc, preset=preset, filename=args.out)
 
 
-def __rna_draw_from_args(args):
+def _file_stem(name: str, taken: set[str]) -> str:
+    """A file name for a row called `name` that no earlier row of the table has.
+
+    Args:
+        name: The row's name, as written in the table.
+        taken: The stems already given out; the new one is added.
+
+    Returns:
+        `name` with every character a file name cannot hold replaced by `_`,
+        and `-2`, `-3`... after it when rows share a name.
+    """
+    base = re.sub(r"[^\w.+-]+", "_", name).strip("._") or "row"
+    stem, copy = base, 1
+    while stem in taken:
+        copy += 1
+        stem = f"{base}-{copy}"
+    taken.add(stem)
+    return stem
+
+
+def _row_data(args, row: TableRow) -> Data | None:
+    """The colors of a row's data column under the `-data_*` options, or `None` without data."""
+    if row.data is None:
+        return None
+    length = len(_without_separators(row.structure))
+    if len(row.data) != length:
+        raise ValueError(f"the data holds {len(row.data)} values for {length} nucleotides")
+    return Data.from_values(
+        row.data,
+        palette=args.data_palette,
+        vmin=args.data_vmin,
+        vmax=args.data_vmax,
+        ignore_restype=args.data_ignore_restype,
+    )
+
+
+def _draw_row(args, row: TableRow, out: str) -> str | None:
+    """Draw one row of a table to `out`.png with the options of the command line.
+
+    Args:
+        args: The parsed command line.
+        row: The row to draw.
+        out: The figure's path, without `.png`.
+
+    Returns:
+        `None` when the figure was written, otherwise the row's name and why it was not.
+    """
+    import matplotlib.pyplot as plt
+
+    row_args = argparse.Namespace(**vars(args))
+    row_args.ss, row_args.seq, row_args.out = row.structure, row.sequence or None, out
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)  # a flagged layout is not a failure
+            plt.close(__rna_draw_from_args(row_args, _row_data(args, row)))
+    except (ValueError, KeyError, IndexError) as error:
+        return f"{row.name}: {error}"
+    return None
+
+
+def _draw_table(args) -> list[str]:
+    """Draw every row of `-table` into the directory `-out`, `-jobs` rows at a time.
+
+    A row that cannot be drawn is reported and the rest are still drawn.
+
+    Args:
+        args: The parsed command line.
+
+    Returns:
+        One line per row that could not be drawn, saying which and why.
+    """
+    rows = read_table(args.table)
+    if args.jobs < 1:
+        raise ValueError("-jobs must be 1 or more")
+    os.makedirs(args.out, exist_ok=True)
+    taken: set[str] = set()
+    outs = [os.path.join(args.out, _file_stem(row.name, taken)) for row in rows]
+    if args.jobs == 1:
+        results = [_draw_row(args, row, out) for row, out in zip(rows, outs)]
+    else:
+        # Processes, not threads: matplotlib draws one figure at a time within a process.
+        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+            results = list(pool.map(_draw_row, repeat(args), rows, outs, chunksize=8))
+    failures = [result for result in results if result]
+    print(f"{len(rows) - len(failures)} of {len(rows)} structures drawn in {args.out}/")
+    return failures
+
+
+def __rna_draw_from_args(args, data=None):
     if args.doc:
         return _draw_from_document_args(args)
     if not args.ss:
-        raise ValueError("either -ss (a dot-bracket structure) or -doc is required")
+        raise ValueError("one of -ss (a dot-bracket structure), -table or -doc is required")
+    # A bracket with no partner is refused, as `figure` and the editor refuse it.
+    _layout_core.parse_structure_file(args.ss, "structure.dbn")
 
-    data = _get_data_from_args(args)
+    data = data or _get_data_from_args(args)
     render_type = _get_render_type(args.render_type)
     default_color = None
     if args.default_color is not None:
@@ -588,11 +700,15 @@ def main():
     # on an otherwise-successful run. The library entry point `rna_draw(**kwargs)`
     # still returns the Figure for programmatic use.
     try:
-        __rna_draw_from_args(args)
+        failures = _draw_table(args) if args.table else []
+        if not args.table:
+            __rna_draw_from_args(args)
     except (ValueError, KeyError, IndexError, OSError) as error:
         # Bad input is the user's to fix: one line saying what, not a traceback.
         what = f"unknown code {error}" if isinstance(error, KeyError) else str(error)
         sys.exit(f"rna_draw: error: {what}")
+    if failures:
+        sys.exit("\n".join(f"rna_draw: not drawn: {failure}" for failure in failures))
 
 
 if __name__ == "__main__":

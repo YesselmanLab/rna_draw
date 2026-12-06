@@ -115,6 +115,8 @@ rd.rna_draw(ss="(((((....)))))", seq="GGGACUUCGGUCCC", render_type="res_type", o
 ```
 
 On the command line, input that cannot be drawn prints one line saying why and exits with an error.
+`rna_draw -table designs.csv -out figures -jobs 4` draws every row of a table; see
+[batch mode](reference.md#batch-mode-a-table-of-structures).
 
 | `render_type="res_type"` | `render_type="paired"` | `data_str=...` |
 |:---:|:---:|:---:|

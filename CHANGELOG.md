@@ -5,6 +5,12 @@ change a user would notice.
 
 ## Unreleased
 
+- Command line: `rna_draw -table designs.csv -out figures` draws every row of a table, `-jobs` rows
+  at a time. `rd.read_table` reads the same tables in Python.
+- Command line: a structure with a bracket that has no partner is refused with a message instead of
+  drawn.
+- Documentation: one page lists every command, option and input format with examples.
+
 ## 0.2.0
 
 - Exported images keep their letters at any circle size: a PNG or SVG no longer shows dots where the

@@ -11,14 +11,15 @@ Installing the Python package adds one command, `rna_draw`, which writes a PNG f
 rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -out hairpin
 ```
 
-This writes `hairpin.png`. The structure is given on the command line with `-ss`; structure files are
-opened by the [editor](editor.md), not by this command.
+This writes `hairpin.png`. One structure is given with `-ss`; many are drawn at once from a table
+with [`-table`](#batch-mode-a-table-of-structures). CT, BPSEQ and FASTA files are opened by the
+[editor](editor.md), not by this command.
 
 ### Structure and output
 
 | Option | Takes | Example |
 |---|---|---|
-| `-ss` | Dot-bracket structure. Required unless `-doc` is given. | `-ss "(((((....)))))"` |
+| `-ss` | Dot-bracket structure. Required unless `-table` or `-doc` is given. | `-ss "(((((....)))))"` |
 | `-seq` | Sequence, one letter per nucleotide. | `-seq GGGACUUCGGUCCC` |
 | `-out` | Output name; `.png` is added. | `-out hairpin` |
 
@@ -69,7 +70,67 @@ rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -data_file hairpin.shape -data
 | `-doc` | Draw a `.rnadoc.json` file instead of `-ss`. | `-doc hairpin.rnadoc.json -out again` |
 | `-style` | Style preset used with `-doc`: a preset name or a `.rnastyle.json` file. | `-style default` |
 
-`rna_draw -h` prints the same list.
+### Batch mode: a table of structures
+
+`-table` draws every row of a [table](#tables-of-structures) in one call. `-out` is then a directory,
+made if it is not there, and each row is written into it as a PNG named after the row.
+
+```shell
+rna_draw -table designs.csv -out figures -jobs 4
+```
+
+```text
+3 of 3 structures drawn in figures/
+```
+
+| Option | Takes | Example |
+|---|---|---|
+| `-table` | A `.csv`, `.tsv`, `.json`, `.jsonl` or `.parquet` table. | `-table designs.csv` |
+| `-out` | The directory the figures go in. | `-out figures` |
+| `-jobs` | How many rows are drawn at the same time, each on its own processor core. The default is 1. | `-jobs 4` |
+
+- Every other option applies to all rows, so `-render_type paired` or `-exterior arc` sets the look of
+  the whole batch.
+- A row with a data column is colored by it, under the `-data_palette`, `-data_vmin`, `-data_vmax` and
+  `-data_ignore_restype` options. Give `-data_vmin` and `-data_vmax` so every figure uses one scale.
+- Characters a file name cannot hold become `_`, and rows that share a name are written as `name.png`,
+  `name-2.png`, `name-3.png`.
+- A row that cannot be drawn is named with the reason, the other rows are still drawn, and the
+  command exits with an error.
+- Reading Parquet needs pandas and pyarrow (`pip install pandas pyarrow`); the other formats need
+  nothing more.
+
+For SVG figures, or one sheet with every structure on it, read the table in Python:
+
+```python
+import rna_draw as rd
+
+rows = rd.read_table("designs.csv")
+for row in rows:
+    rd.figure(row.structure, row.sequence, data=row.data).save(f"{row.name}.svg")
+
+sheet = rd.grid([row.structure for row in rows], [row.sequence for row in rows], names=[row.name for row in rows])
+sheet.save("designs.svg")
+```
+
+### Messages
+
+A problem with the input prints one line that starts with `rna_draw: error:` and the command exits
+with status 1; nothing is written.
+
+| Message | What to do |
+|---|---|
+| `Unmatched '(' at position 1` | A bracket has no partner. Positions count from 1. |
+| `sequence and structure must be the same length` | Count both; a strand break (`+` or `&`) must be at the same place in each. |
+| `data has 3 values but the sequence has 12 residues` | `-data_str` needs one value per nucleotide. Write `NA` for a missing one. |
+| `unknown code 'q'` | A color in `-color_str` is not one of the codes or an xkcd color name. |
+| `cannot tell which column is the residue index` | The reactivity file is ambiguous: name the columns with `-data_index_col` and `-data_value_col`. |
+| `index base is ambiguous` | Say whether the file counts from 0 or 1 with `-data_base`, or check that the file belongs to this sequence. |
+| `no "structure" column among: …` | The table needs a column named `structure`, `dot_bracket`, `secondary_structure` or `ss`. |
+| `not drawn: name: …` | One row of a table could not be drawn; the rest were. |
+| `warning: layout for this structure is flagged` | The figure was written, but a pseudoknot is drawn as a line, a fallback layout was used, or nucleotides overlap. See [How the layout works](layout_algorithm.md). |
+
+`rna_draw -h` prints the list of options.
 
 ## Python functions
 
@@ -80,6 +141,7 @@ rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -data_file hairpin.shape -data
 | `rd.grid(structures, sequences)` | Many structures in one figure, at one scale. | `rd.grid(structures, sequences, names=names, columns=4)` |
 | `rd.editor(structure, sequence)` | The interactive editor in a notebook cell. | `rd.editor("(((((....)))))", "GGGACUUCGGUCCC", name="hairpin")` |
 | `rd.rna_draw(ss=..., seq=..., out=...)` | The command line above as a function; it takes the same options without the dash. | `rd.rna_draw(ss="(((((....)))))", seq="GGGACUUCGGUCCC", out="hairpin")` |
+| `rd.read_table(path)` | The rows of a [table](#tables-of-structures), each with `name`, `structure`, `sequence` and `data`. | `rd.read_table("designs.csv")[0].structure` |
 | `layout_guaranteed(structure)` | Coordinates without a picture, and whether the layout is flagged. | `layout_guaranteed("((((....))))").flagged` |
 | `check_overlaps(...)` | The independent overlap check on a set of coordinates. | See [Layout without drawing](python.md#layout-without-drawing) |
 
@@ -211,7 +273,8 @@ Pairs that cross in a CT or BPSEQ file are written with `[]`, `{}` and `<>` when
 
 ## Tables of structures
 
-One structure per row; the editor opens a scene for each row.
+One structure per row. The editor opens a scene for each row, `rna_draw -table` draws a figure for
+each, and `rd.read_table` reads them in Python.
 
 | Column | Other names read | Required | Holds |
 |---|---|---|---|
@@ -343,6 +406,18 @@ separated by spaces, commas or semicolons.
 ```text
 0.05 0.02 0.04 0.61 0.08 0.92 0.88 0.75 NA 0.03 0.06 0.33 0.41 0.52
 ```
+
+## Good to know
+
+| | |
+|---|---|
+| Size | Layouts are tested up to 4,000 nucleotides. Typical structures take milliseconds. |
+| Predicted fold | **MFE** in the editor folds one strand of under 500 nucleotides. The Python library and the command line do not fold; give them the structure. |
+| Figure formats | The command line writes PNG. `rd.figure` and `rd.grid` write SVG. The editor exports both. |
+| Missing values | A missing value is drawn grey, never as zero, everywhere. |
+| Numbering | Positions count from 1 in files, messages and `-color_str` ranges. `number_start` in `rd.figure` changes the numbers drawn. |
+| Privacy | The editor runs in the browser; structures and data are not sent to a server. |
+| Offline | The desktop app and the Python library work without a connection. `rd.editor` in a notebook needs one, or `url=` pointing at a local copy. |
 
 ## Saved drawings (`.rnadoc.json`)
 
