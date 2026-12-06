@@ -7,6 +7,8 @@ repo_url: https://github.com/YesselmanLab/rna_draw
 repo_name: YesselmanLab/rna_draw
 theme:
   name: material
+  logo: images/icon.svg
+  favicon: images/icon.svg
   font:
     text: Inter
     code: JetBrains Mono
