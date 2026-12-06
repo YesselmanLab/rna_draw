@@ -2,6 +2,7 @@
 
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -108,3 +109,24 @@ def test_a_bracket_with_no_partner_is_refused(monkeypatch, tmp_path):
     with pytest.raises(SystemExit, match=r"error: Unmatched '\(' at position 1"):
         run(monkeypatch, "-ss", "((((....)))", "-out", tmp_path / "bad")
     assert not (tmp_path / "bad.png").exists()
+
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "docs" / "files"
+
+
+@pytest.mark.parametrize("suffix", ["csv", "tsv", "json", "jsonl", "parquet"])
+def test_the_example_tables_of_the_docs_all_read_as_the_same_rows(suffix):
+    if suffix == "parquet":
+        pytest.importorskip("pyarrow")
+    rows = read_table(EXAMPLES / f"designs.{suffix}")
+    assert [row.name for row in rows] == ["hairpin", "two-hairpins", "duplex"]
+    assert rows[0].structure == "(((((....)))))" and rows[2].sequence == "GGCAGC&GCUGCC"
+    assert rows[0].data[3] == 0.61 and rows[0].data[8] is None
+    assert rows[1].data is None
+
+
+def test_the_one_column_example_table_reads():
+    assert [row.structure for row in read_table(EXAMPLES / "structures-only.csv")] == [
+        "(((((....)))))",
+        "((((....))))..((((....))))",
+    ]

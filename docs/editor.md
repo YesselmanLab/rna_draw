@@ -43,7 +43,7 @@ and last, `G` switches between one drawing and the grid, `/` goes to the search,
 | Table | CSV, TSV, JSON, JSON Lines, Parquet |
 | Reactivity | `.shape`, `.map`, ShapeMapper profiles, delimited text |
 
-A table needs a `structure` column (also read: `dot_bracket`, `secondary_structure`, `ss`). The
+[Example tables](reference.md#example-files) in every format are there to download and change. A table needs a `structure` column (also read: `dot_bracket`, `secondary_structure`, `ss`). The
 columns `sequence`, `name` and `data` (or `reactivity`, `dms`, `shape`) are used when present. JSON
 may be a list of rows or any orientation written by `pandas.DataFrame.to_json`.
 

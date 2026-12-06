@@ -315,7 +315,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
 
     **Every row of a table**
 
-    A CSV, TSV, JSON or Parquet [table](reference.md#tables-of-structures) with a `structure` column.
+    A CSV, TSV, JSON or Parquet [table](reference.md#tables-of-structures) with a `structure` column. [Example files](reference.md#example-files) are there to download.
 
     === "Python"
 

@@ -286,6 +286,22 @@ each, and `rd.read_table` reads them in Python.
 Column names are read in any case. Any other columns are kept and can be searched. A row with no
 structure is skipped.
 
+### Example files
+
+The same three structures in every format. Download one, open it in [the editor](https://rnadraw.app/)
+with **Open**, or draw it with `rna_draw -table designs.csv -out figures`, then put your own rows in.
+
+| File | Format | Shows |
+|---|---|---|
+| [`designs.csv`](files/designs.csv) | CSV | Names, sequences, structures, and reactivity for one row |
+| [`designs.tsv`](files/designs.tsv) | TSV | The same, with tabs |
+| [`designs.json`](files/designs.json) | JSON | Reactivity as a list of numbers |
+| [`designs.jsonl`](files/designs.jsonl) | JSON Lines | One row per line |
+| [`designs.parquet`](files/designs.parquet) | Parquet | The same table written from pandas |
+| [`structures-only.csv`](files/structures-only.csv) | CSV | The least a table needs: one column |
+| [`hairpin.shape`](files/hairpin.shape) | Reactivity file | Position and value for the `hairpin` row |
+| [`hairpin-reactivity.csv`](files/hairpin-reactivity.csv) | Reactivity file | The same values under a header, with the bases |
+
 ### CSV (`.csv`)
 
 A data cell holds the values separated by spaces, commas or semicolons, in quotes when it holds
@@ -293,41 +309,38 @@ commas. `NA`, `nan`, `null`, `none` or `-` is a missing value. An empty data cel
 uncolored.
 
 ```text
-name,sequence,structure,data
-hairpin,GGGACUUCGGUCCC,(((((....))))),"0.05 0.02 0.04 0.61 0.08 0.92 0.88 0.75 NA 0.03 0.06 0.33 0.41 0.52"
-two-hairpins,GGACUUCGGUCCAAGGACUUCGGUCC,((((....))))..((((....)))),
-duplex,GGCAGC&GCUGCC,((((((&)))))),
+--8<-- "docs/files/designs.csv"
 ```
+
+[Download `designs.csv`](files/designs.csv)
 
 The least a table needs is one column:
 
 ```text
-structure
-(((((....)))))
-((((....))))..((((....))))
+--8<-- "docs/files/structures-only.csv"
 ```
+
+[Download `structures-only.csv`](files/structures-only.csv)
 
 ### TSV (`.tsv`)
 
-The same with tabs between the columns.
+The same with tabs between the columns; the values in a data cell are separated by spaces.
 
 ```text
-name	sequence	structure
-hairpin	GGGACUUCGGUCCC	(((((....)))))
-duplex	GGCAGC&GCUGCC	((((((&))))))
+--8<-- "docs/files/designs.tsv"
 ```
+
+[Download `designs.tsv`](files/designs.tsv)
 
 ### JSON (`.json`)
 
 A list of rows. The data may be a list of numbers, with `null` for a missing value.
 
 ```json
-[
-  {"name": "hairpin", "sequence": "GGGACUUCGGUCCC", "structure": "(((((....)))))",
-   "data": [0.05, 0.02, 0.04, 0.61, 0.08, 0.92, 0.88, 0.75, null, 0.03, 0.06, 0.33, 0.41, 0.52]},
-  {"name": "duplex", "sequence": "GGCAGC&GCUGCC", "structure": "((((((&))))))"}
-]
+--8<-- "docs/files/designs.json"
 ```
+
+[Download `designs.json`](files/designs.json)
 
 Every layout that `pandas.DataFrame.to_json` writes is read as well.
 
@@ -336,23 +349,21 @@ Every layout that `pandas.DataFrame.to_json` writes is read as well.
 One row per line.
 
 ```json
-{"name": "hairpin", "sequence": "GGGACUUCGGUCCC", "structure": "(((((....)))))"}
-{"name": "duplex", "sequence": "GGCAGC&GCUGCC", "structure": "((((((&))))))"}
+--8<-- "docs/files/designs.jsonl"
 ```
+
+[Download `designs.jsonl`](files/designs.jsonl)
 
 ### Parquet (`.parquet`), and writing a table from pandas
 
 ```python
 import pandas as pd
 
-table = pd.DataFrame({
-    "name": ["hairpin", "duplex"],
-    "sequence": ["GGGACUUCGGUCCC", "GGCAGC&GCUGCC"],
-    "structure": ["(((((....)))))", "((((((&))))))"],
-    "data": [[0.05, 0.02, 0.04, 0.61, 0.08, 0.92, 0.88, 0.75, None, 0.03, 0.06, 0.33, 0.41, 0.52], None],
-})
+table = pd.read_json("designs.json")
 table.to_parquet("designs.parquet")   # or table.to_csv("designs.csv", index=False)
 ```
+
+[Download `designs.parquet`](files/designs.parquet), which holds the same three rows.
 
 ## Reactivity files
 
@@ -366,21 +377,10 @@ is read as the error. `-999`, `NA`, `nan` or an empty value is a missing value, 
 and never as zero.
 
 ```text
-1	0.05
-2	0.02
-3	0.04
-4	0.61
-5	0.08
-6	0.92
-7	0.88
-8	0.75
-9	-999
-10	0.03
-11	0.06
-12	0.33
-13	0.41
-14	0.52
+--8<-- "docs/files/hairpin.shape"
 ```
+
+[Download `hairpin.shape`](files/hairpin.shape)
 
 ### With a header (`.csv`, `.tsv`, ShapeMapper profiles)
 
@@ -388,13 +388,10 @@ The columns are found by their names. A column of bases is checked against the s
 that is shifted by one or belongs to another molecule is refused instead of drawn.
 
 ```text
-position,base,reactivity
-1,G,0.05
-2,G,0.02
-3,G,0.04
-4,A,0.61
-5,C,0.08
+--8<-- "docs/files/hairpin-reactivity.csv"
 ```
+
+[Download `hairpin-reactivity.csv`](files/hairpin-reactivity.csv)
 
 A file that lists only some positions is read; the positions it leaves out are missing values.
 

@@ -5,6 +5,7 @@ change a user would notice.
 
 ## Unreleased
 
+- Example tables and reactivity files to download, in every format the docs describe.
 - The editor remembers the light or dark theme you chose, and the documentation follows it, with
   dark versions of its figures and screenshots.
 - Documentation rebuilt: search, light and dark colors, copy buttons, and an Examples page whose
