@@ -32,7 +32,7 @@ Keys: `←` `→` (or Page Up, Page Down) step through the scenes that pass, Hom
 and last, `G` switches between one drawing and the grid, `/` goes to the search, `N` adds a scene and
 `O` opens a file. The `?` button lists every shortcut.
 
-![Twelve designs from a CSV file drawn side by side and colored by reactivity](images/table-grid.png)
+![Twelve designs from a CSV file drawn side by side and colored by reactivity](images/table-grid.png){ .themed }
 
 ## Files it reads
 

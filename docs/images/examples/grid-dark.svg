@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 428 218" width="428" height="218">
+<svg x="8" y="8" xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 103 180" width="103" height="180">
+<path d="M22.28 130.14L22.28 110.14L22.28 90.14L22.28 70.14L22.28 50.14L15 31.52L26.28 15L46.28 15L57.56 31.52L50.28 50.14L50.28 70.14L50.28 90.14L50.28 110.14L50.28 130.14" fill="none" stroke="#616966" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.28 130.14L50.28 130.14M22.28 110.14L50.28 110.14M22.28 90.14L50.28 90.14M22.28 70.14L50.28 70.14M22.28 50.14L50.28 50.14" fill="none" stroke="#6c7873" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="22.28" cy="130.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="22.28" cy="110.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="22.28" cy="90.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="22.28" cy="70.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="22.28" cy="50.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="15" cy="31.52" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="26.28" cy="15" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="46.28" cy="15" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="57.56" cy="31.52" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="50.28" cy="50.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="50.28" cy="70.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="50.28" cy="90.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="50.28" cy="110.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="50.28" cy="130.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<text x="72.08" y="50.14" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#6b756f">10</text>
+<text x="22.28" y="150.14" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#e8ecea">5′</text>
+<text x="50.28" y="150.14" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#e8ecea">3′</text>
+</svg>
+<text x="59.5" y="209" fill="#e8ecea" font-size="13" text-anchor="middle" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif">hairpin</text>
+<svg x="127" y="11" xmlns="http://www.w3.org/2000/svg" viewBox="-10 -24 181 174" width="181" height="174">
+<path d="M22.28 110.14L22.28 90.14L22.28 70.14L22.28 50.14L15 31.52L26.28 15L46.28 15L57.56 31.52L50.28 50.14L50.28 70.14L50.28 90.14L50.28 110.14L70.28 110.14L90.28 110.14L110.28 110.14L110.28 90.14L110.28 70.14L110.28 50.14L103 31.52L114.28 15L134.28 15L145.56 31.52L138.28 50.14L138.28 70.14L138.28 90.14L138.28 110.14" fill="none" stroke="#616966" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.28 110.14L50.28 110.14M22.28 90.14L50.28 90.14M22.28 70.14L50.28 70.14M22.28 50.14L50.28 50.14M110.28 110.14L138.28 110.14M110.28 90.14L138.28 90.14M110.28 70.14L138.28 70.14M110.28 50.14L138.28 50.14" fill="none" stroke="#6c7873" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="22.28" cy="110.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="22.28" cy="90.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="22.28" cy="70.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="22.28" cy="50.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="15" cy="31.52" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="26.28" cy="15" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="46.28" cy="15" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="57.56" cy="31.52" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="50.28" cy="50.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="50.28" cy="70.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="50.28" cy="90.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="50.28" cy="110.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="70.28" cy="110.14" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="90.28" cy="110.14" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="110.28" cy="110.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="110.28" cy="90.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="110.28" cy="70.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="110.28" cy="50.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="103" cy="31.52" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="114.28" cy="15" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="134.28" cy="15" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="145.56" cy="31.52" r="9.5" fill="#b9a56a" stroke="#786b45" stroke-width="1"/>
+<circle cx="138.28" cy="50.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="138.28" cy="70.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="138.28" cy="90.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="138.28" cy="110.14" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<text x="72.08" y="70.14" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#6b756f">10</text>
+<text x="103.89" y="-4.67" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#6b756f">20</text>
+<text x="22.28" y="130.14" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#e8ecea">5′</text>
+<text x="138.28" y="130.14" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#e8ecea">3′</text>
+</svg>
+<text x="217.5" y="209" fill="#e8ecea" font-size="13" text-anchor="middle" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif">two hairpins</text>
+<svg x="324" y="9" xmlns="http://www.w3.org/2000/svg" viewBox="-10 -24 96 178" width="96" height="178">
+<path d="M15 115L15 95L15 75L15 55L15 35L15 15M43 15L43 35L43 55L43 75L43 95L43 115" fill="none" stroke="#616966" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M15 115L43 115M15 95L43 95M15 75L43 75M15 55L43 55M15 35L43 35M15 15L43 15" fill="none" stroke="#6c7873" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="15" cy="115" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="15" cy="95" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="15" cy="75" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="15" cy="55" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="15" cy="35" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="15" cy="15" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="43" cy="15" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="43" cy="35" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="43" cy="55" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="43" cy="75" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="43" cy="95" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<circle cx="43" cy="115" r="9.5" fill="#6f8fae" stroke="#485d71" stroke-width="1"/>
+<text x="64.8" y="75" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#6b756f">10</text>
+<text x="15" y="135" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#e8ecea">5′</text>
+<text x="15" y="-5" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#e8ecea">3′</text>
+<text x="43" y="-5" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#e8ecea">5′</text>
+<text x="43" y="135" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#e8ecea">3′</text>
+</svg>
+<text x="372" y="209" fill="#e8ecea" font-size="13" text-anchor="middle" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif">duplex</text>
+</svg>

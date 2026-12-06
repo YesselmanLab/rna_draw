@@ -1,4 +1,4 @@
-"""Draws the figures of docs/examples.md by running the Python shown beside each one.
+"""Draws the figures of docs/examples.md, light and dark, from the Python shown beside each one.
 
 Run after changing an example: `.venv/bin/python examples/render_docs_examples.py`.
 The page is the only copy of the code: the first Python block is the setup every example shares,
@@ -12,6 +12,8 @@ import re
 import sys
 import tempfile
 from pathlib import Path
+
+import rna_draw
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "docs" / "examples.md"
@@ -34,6 +36,20 @@ def _block(text: str) -> str:
     return "\n".join(line[indent:] for line in lines)
 
 
+class _Dark:
+    """`rd` for the dark copy of each figure: the same calls, in dark colors."""
+
+    read_table = staticmethod(rna_draw.read_table)
+
+    @staticmethod
+    def figure(*args, **options):
+        return rna_draw.figure(*args, **{"dark": True, **options})
+
+    @staticmethod
+    def grid(*args, **options):
+        return rna_draw.grid(*args, **{"dark": True, **options})
+
+
 def _figure_svg(code: str, names: dict) -> str:
     """Runs `code` and returns its last expression, a figure, as SVG."""
     head, _, last = code.strip().rpartition("\n")
@@ -45,7 +61,7 @@ def _figure_svg(code: str, names: dict) -> str:
 
 
 def render(out_dir: Path) -> list[str]:
-    """Writes one SVG per example into `out_dir`.
+    """Writes each example into `out_dir` as `name.svg` and `name-dark.svg`.
 
     Args:
         out_dir: Directory the figures go in.
@@ -62,7 +78,9 @@ def render(out_dir: Path) -> list[str]:
         os.chdir(work)
         Path("designs.csv").write_text(DESIGNS)
         for name, text in zip(cards[::2], cards[1::2]):
-            (out_dir / f"{name}.svg").write_text(_figure_svg(_block(text), dict(names)))
+            code = _block(text)
+            (out_dir / f"{name}.svg").write_text(_figure_svg(code, dict(names)))
+            (out_dir / f"{name}-dark.svg").write_text(_figure_svg(code, {**names, "rd": _Dark}))
             written.append(name)
         os.chdir(ROOT)
     return written

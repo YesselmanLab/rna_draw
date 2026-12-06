@@ -35,7 +35,7 @@ styles, so some examples are Python only.
 
 <div class="grid cards" markdown>
 
--   ![tRNA-Phe colored by base](images/examples/by-base.svg)
+-   ![tRNA-Phe colored by base](images/examples/by-base.svg){ .themed }
 
     **Color by base**
 
@@ -53,7 +53,7 @@ styles, so some examples are Python only.
         rna_draw -ss "$STRUCTURE" -seq $SEQUENCE -out trna
         ```
 
--   ![tRNA-Phe colored by pairing](images/examples/by-pairing.svg)
+-   ![tRNA-Phe colored by pairing](images/examples/by-pairing.svg){ .themed }
 
     **Color by pairing**
 
@@ -71,7 +71,7 @@ styles, so some examples are Python only.
         rna_draw -ss "$STRUCTURE" -seq $SEQUENCE -render_type paired -out trna
         ```
 
--   ![tRNA-Phe colored by structural element](images/examples/by-element.svg)
+-   ![tRNA-Phe colored by structural element](images/examples/by-element.svg){ .themed }
 
     **Color by structural element**
 
@@ -81,7 +81,7 @@ styles, so some examples are Python only.
     rd.figure(structure, sequence, color="element")
     ```
 
--   ![tRNA-Phe colored from the 5′ end to the 3′ end](images/examples/by-position.svg)
+-   ![tRNA-Phe colored from the 5′ end to the 3′ end](images/examples/by-position.svg){ .themed }
 
     **Color by position**
 
@@ -103,7 +103,7 @@ rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -color_str "1-5:r;6-9:b;10-14:
 
 <div class="grid cards" markdown>
 
--   ![tRNA-Phe colored by reactivity](images/examples/by-data.svg)
+-   ![tRNA-Phe colored by reactivity](images/examples/by-data.svg){ .themed }
 
     **Color by DMS or SHAPE reactivity**
 
@@ -122,7 +122,7 @@ rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -color_str "1-5:r;6-9:b;10-14:
           -data_file trna.shape -data_vmin 0 -data_vmax 1 -out trna
         ```
 
--   ![tRNA-Phe drawn as rings colored by reactivity](images/examples/data-rings.svg)
+-   ![tRNA-Phe drawn as rings colored by reactivity](images/examples/data-rings.svg){ .themed }
 
     **Rings, so the letters stay readable**
 
@@ -141,7 +141,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
 
 <div class="grid cards" markdown>
 
--   ![tRNA-Phe drawn as letters without disks](images/examples/letters.svg)
+-   ![tRNA-Phe drawn as letters without disks](images/examples/letters.svg){ .themed }
 
     **Letters only**
 
@@ -149,7 +149,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
     rd.figure(structure, sequence, style="letters")
     ```
 
--   ![tRNA-Phe drawn as a backbone trace](images/examples/trace.svg)
+-   ![tRNA-Phe drawn as a backbone trace](images/examples/trace.svg){ .themed }
 
     **A trace for large RNAs**
 
@@ -159,7 +159,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
     rd.figure(structure, sequence, style="trace", color="position")
     ```
 
--   ![tRNA-Phe without position numbers](images/examples/no-numbers.svg)
+-   ![tRNA-Phe without position numbers](images/examples/no-numbers.svg){ .themed }
 
     **No position numbers**
 
@@ -169,7 +169,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
     rd.figure(structure, sequence, numbers=False)
     ```
 
--   ![tRNA-Phe on a dark background](images/examples/dark.svg)
+-   ![tRNA-Phe on a dark background](images/examples/dark.svg){ .themed }
 
     **For a dark slide**
 
@@ -183,7 +183,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
 
 <div class="grid cards" markdown>
 
--   ![tRNA-Phe as an arc plot](images/examples/arc-plot.svg)
+-   ![tRNA-Phe as an arc plot](images/examples/arc-plot.svg){ .themed }
 
     **Arc plot**
 
@@ -201,7 +201,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
         rna_draw -ss "$STRUCTURE" -seq $SEQUENCE -diagram arc_plot -out trna_arcs
         ```
 
--   ![tRNA-Phe as a circle plot](images/examples/circle-plot.svg)
+-   ![tRNA-Phe as a circle plot](images/examples/circle-plot.svg){ .themed }
 
     **Circle plot**
 
@@ -219,7 +219,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
         rna_draw -ss "$STRUCTURE" -seq $SEQUENCE -diagram circle_plot -out trna_circle
         ```
 
--   ![Two hairpins on a straight exterior loop](images/examples/exterior-line.svg)
+-   ![Two hairpins on a straight exterior loop](images/examples/exterior-line.svg){ .themed }
 
     **Hairpins along a line**
 
@@ -243,7 +243,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
 
 <div class="grid cards" markdown>
 
--   ![A duplex of two strands](images/examples/two-strands.svg)
+-   ![A duplex of two strands](images/examples/two-strands.svg){ .themed }
 
     **Two strands**
 
@@ -261,7 +261,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
         rna_draw -ss "((((((....+....))))))" -seq "GGCAGCAAAA+AAAAGCUGCC" -out duplex
         ```
 
--   ![A pseudoknot with its crossing pairs joined by a dashed line](images/examples/pseudoknot.svg)
+-   ![A pseudoknot with its crossing pairs joined by a dashed line](images/examples/pseudoknot.svg){ .themed }
 
     **Pseudoknot**
 
@@ -280,7 +280,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
         rna_draw -ss ".(((((..[[[.))))).........]]]....." -out knot
         ```
 
--   ![The same pseudoknot with its second stem drawn as a helix](images/examples/pseudoknot-helix.svg)
+-   ![The same pseudoknot with its second stem drawn as a helix](images/examples/pseudoknot-helix.svg){ .themed }
 
     **Pseudoknot stems as helices**
 
@@ -297,7 +297,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
 
 <div class="grid cards" markdown>
 
--   ![Three structures drawn in one grid](images/examples/grid.svg)
+-   ![Three structures drawn in one grid](images/examples/grid.svg){ .themed }
 
     **A grid at one scale**
 
@@ -311,7 +311,7 @@ For DMS, where only A and C report, add `-data_ignore_restype GU` on the command
     )
     ```
 
--   ![The structures of a table drawn in one grid](images/examples/table.svg)
+-   ![The structures of a table drawn in one grid](images/examples/table.svg){ .themed }
 
     **Every row of a table**
 

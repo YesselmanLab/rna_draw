@@ -48,6 +48,8 @@
   const BASES = ["A", "C", "G", "U"];
   /** Where the choice to show overlap warnings is kept between visits. */
   const WARNINGS_KEY = "rna_draw.show_overlap_warnings";
+  /** The theme the user chose, which the documentation pages follow: "dark" or "light". */
+  const THEME_KEY = "rna_draw.theme";
   const DOTS_KEY = "rna_draw.dot_grid";
   const USED_KEY = "rna_draw.tools_used";
   /** Pointer travel, in pixels, before a press becomes a drag. */
@@ -93,6 +95,12 @@
   let dockPseudoknots = $state(false);
   let helixWidth = $state(1);
   let dark = $state(true);
+
+  /** Switch between light and dark, and remember the choice. */
+  function switchTheme() {
+    dark = !dark;
+    localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+  }
   /** Shown as a figure on someone else's page (`view=figure` in the link): the drawing, pan and zoom, nothing to edit with. */
   let viewer = $state(false);
   let colorMode = $state<ColorMode>("base");
@@ -1249,7 +1257,7 @@
     fit,
     "zoom-in": () => zoomAt(1.25),
     "zoom-out": () => zoomAt(0.8),
-    theme: () => (dark = !dark),
+    theme: switchTheme,
   };
 
   /** Open the drawing a link carries after its #: how `rna_draw.editor` and the `<rna-draw>` element (public/embed.js) hand one over. */
@@ -1318,7 +1326,7 @@
     else if (event.key === "n" && model && tourAt < 0) addScene();
     else if (event.key === "o") fileInput?.click();
     else if (event.key === "?") popover = "help";
-    else if (event.key === "d") dark = !dark;
+    else if (event.key === "d") switchTheme();
     else if (event.key === "v" || event.key === "s") tool = "select";
     else if (event.key === "m") tool = "move";
     else if (event.key === "r") tool = "rotate";
@@ -1467,7 +1475,8 @@
         exported: () => (drawing && coloring ? { svg: toSvg(drawing, { coloring, style, settings }, theme(), null), ...exportFrame(drawing) } : null),
       }),
     });
-    dark = !window.matchMedia("(prefers-color-scheme: light)").matches;
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    dark = savedTheme ? savedTheme === "dark" : !window.matchMedia("(prefers-color-scheme: light)").matches;
     window.rnaDrawHost?.onCommand((command, file) => COMMANDS[command]?.(file));
     openLinked();
     window.addEventListener("hashchange", openLinked);
@@ -1840,7 +1849,7 @@
       </div>
     {/if}
     </div>
-    <button class="icon" onclick={() => (dark = !dark)} aria-label="Switch theme" title="Switch theme">
+    <button class="icon" onclick={switchTheme} aria-label="Switch theme" title="Switch theme">
       <svg viewBox="0 0 16 16" aria-hidden="true">
         {#if dark}<circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" />
         {:else}<path d="M13 9.5A5.5 5.5 0 016.5 3a5.5 5.5 0 106.5 6.5z" />{/if}

@@ -82,7 +82,7 @@ is scaled down to fit.
 rd.grid(structures, sequences, names=names, columns=4, color="element")
 ```
 
-![Eight structures drawn in a grid and colored by structural element](images/notebook-grid.png)
+![Eight structures drawn in a grid and colored by structural element](images/notebook-grid.png){ .themed }
 
 ### The editor in a notebook
 

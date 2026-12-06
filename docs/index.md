@@ -1,14 +1,25 @@
-# rna_draw
+---
+hide:
+  - navigation
+---
 
-Draw, edit and compare nucleic acid secondary structures. One C++ layout engine is behind an
-interactive editor, a Python library for notebooks and a command line, so all of them draw the same
-picture.
+<div class="rd-hero" markdown>
 
-![The rna_draw editor showing tRNA-Phe colored by base](images/editor.png)
+# Draw, edit and compare RNA secondary structures
+
+One C++ layout engine is behind an interactive editor, a Python library for notebooks and a command
+line, so all of them draw the same picture.
+
+[Open the editor](https://rnadraw.app/){ .md-button .md-button--primary }
+[See examples](examples.md){ .md-button }
+
+</div>
+
+![The rna_draw editor showing tRNA-Phe colored by base](images/editor.png){ .themed }
 
 ## Which way to use it
 
-![rna_draw in a browser, as a desktop app, on a phone, in Python, on the command line, in JavaScript and on a web page](images/everywhere.png)
+![rna_draw in a browser, as a desktop app, on a phone, in Python, on the command line, in JavaScript and on a web page](images/everywhere.png){ .themed }
 
 | You want to | Use | Needs |
 |---|---|---|

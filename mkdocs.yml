@@ -8,8 +8,8 @@ repo_name: YesselmanLab/rna_draw
 theme:
   name: material
   font:
-    text: IBM Plex Sans
-    code: IBM Plex Mono
+    text: Inter
+    code: JetBrains Mono
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -29,8 +29,12 @@ theme:
     - search.highlight
     - content.code.copy
     - content.tabs.link
+extra:
+  generator: false
 extra_css:
   - stylesheets/extra.css
+extra_javascript:
+  - javascripts/theme.js
 markdown_extensions:
   - attr_list
   - md_in_html
