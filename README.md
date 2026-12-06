@@ -20,7 +20,7 @@
   <img alt="WebAssembly" src="https://img.shields.io/badge/engine-WebAssembly-654ff0">
 </p>
 
-![The rna_draw editor showing tRNA-Phe colored by base](https://raw.githubusercontent.com/YesselmanLab/rna_draw/main/docs/images/editor.png)
+![rna_draw in a browser, as a desktop app, on a phone, in Python, on the command line, in JavaScript and on a web page](https://raw.githubusercontent.com/YesselmanLab/rna_draw/main/docs/images/everywhere.png)
 
 ## Why rna_draw
 

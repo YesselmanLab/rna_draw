@@ -8,6 +8,8 @@ picture.
 
 ## Which way to use it
 
+![rna_draw in a browser, as a desktop app, on a phone, in Python, on the command line, in JavaScript and on a web page](images/everywhere.png)
+
 | You want to | Use | Needs |
 |---|---|---|
 | Draw or edit a structure now | [The editor](https://yesselmanlab.github.io/rna_draw/) in a browser | Nothing installed |
