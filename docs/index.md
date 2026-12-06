@@ -23,20 +23,89 @@ picture.
 
 ## Quick start
 
-Open [the editor](https://rnadraw.app/) and paste a structure, or in Python:
+=== "Browser"
 
-```shell
-python -m pip install rna_draw
-```
+    Nothing to install. Open [the editor](https://rnadraw.app/) and paste a sequence and a structure:
 
-```python
-import rna_draw as rd
+    ```text
+    GGGACUUCGGUCCC
+    (((((....)))))
+    ```
 
-rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
-```
+=== "Python"
 
-[Python library and command line](python.md) has the rest, and
-[Commands and file formats](reference.md) lists every option and input format with an example.
+    ```shell
+    python -m pip install rna_draw
+    ```
+
+    ```python
+    import rna_draw as rd
+
+    rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
+    ```
+
+    A notebook cell that ends in a figure shows it.
+
+=== "Command line"
+
+    ```shell
+    python -m pip install rna_draw
+    rna_draw -ss "(((((....)))))" -seq GGGACUUCGGUCCC -out hairpin
+    ```
+
+    This writes `hairpin.png`.
+
+=== "JavaScript"
+
+    ```shell
+    npm install rna-draw
+    ```
+
+    ```js
+    import { draw } from "rna-draw";
+
+    const { svg } = await draw("(((((....)))))", { sequence: "GGGACUUCGGUCCC" });
+    ```
+
+=== "Web page"
+
+    ```html
+    <script type="module" src="https://rnadraw.app/embed.js"></script>
+
+    <rna-draw structure="(((((....)))))" sequence="GGGACUUCGGUCCC"></rna-draw>
+    ```
+
+## What do you want to do?
+
+<div class="grid cards" markdown>
+
+-   **[Color by DMS or SHAPE data](examples.md#reactivity-and-other-data)**
+
+    From a file or a list of values.
+
+-   **[Draw every row of a table](examples.md#many-structures)**
+
+    CSV, TSV, JSON or Parquet, on several cores.
+
+-   **[Draw a pseudoknot or a complex](examples.md#strands-and-pseudoknots)**
+
+    Crossing pairs with `[ ]`, strands with `+`.
+
+-   **[Make an arc or circle plot](examples.md#layout)**
+
+    Other diagrams of the same structure.
+
+-   **[Change the style](examples.md#style)**
+
+    Rings, letters, a trace, a dark slide.
+
+-   **[Look up an option or a file format](reference.md)**
+
+    Every one, each with an example.
+
+</div>
+
+Use the search box at the top to find an option, a format or an error message.
 
 ## Why rna_draw
 

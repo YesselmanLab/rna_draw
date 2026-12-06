@@ -38,7 +38,7 @@ desktop: app
 	(cd electron && npm test -s) $(NO_JOB_PIPE)
 
 docs:
-	(uvx mkdocs build --strict -q -d build/docs-site) $(NO_JOB_PIPE)
+	(uvx --with mkdocs-material mkdocs build --strict -q -d build/docs-site) $(NO_JOB_PIPE)
 
 # The slower visual audit, run now and then.
 audit:

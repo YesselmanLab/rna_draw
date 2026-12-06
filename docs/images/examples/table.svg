@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 231 218" width="231" height="218">
+<svg x="8" y="8" xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 103 180" width="103" height="180">
+<path d="M22.28 130.14L22.28 110.14L22.28 90.14L22.28 70.14L22.28 50.14L15 31.52L26.28 15L46.28 15L57.56 31.52L50.28 50.14L50.28 70.14L50.28 90.14L50.28 110.14L50.28 130.14" fill="none" stroke="#888f8c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.28 130.14L50.28 130.14M22.28 110.14L50.28 110.14M22.28 90.14L50.28 90.14M22.28 70.14L50.28 70.14M22.28 50.14L50.28 50.14" fill="none" stroke="#7a8480" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="22.28" cy="130.14" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="22.28" cy="110.14" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="22.28" cy="90.14" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="22.28" cy="70.14" r="9.5" fill="#2d8fe6" stroke="#2370b3" stroke-width="1"/>
+<circle cx="22.28" cy="50.14" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<circle cx="15" cy="31.52" r="9.5" fill="#dd9a2f" stroke="#ac7825" stroke-width="1"/>
+<circle cx="26.28" cy="15" r="9.5" fill="#dd9a2f" stroke="#ac7825" stroke-width="1"/>
+<circle cx="46.28" cy="15" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<circle cx="57.56" cy="31.52" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="50.28" cy="50.14" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="50.28" cy="70.14" r="9.5" fill="#dd9a2f" stroke="#ac7825" stroke-width="1"/>
+<circle cx="50.28" cy="90.14" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<circle cx="50.28" cy="110.14" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<circle cx="50.28" cy="130.14" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<text x="22.28" y="130.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="22.28" y="110.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="22.28" y="90.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="22.28" y="70.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="22.28" y="50.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="15" y="32.12" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="26.28" y="15.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="46.28" y="15.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="57.56" y="32.12" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="50.28" y="50.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="50.28" y="70.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="50.28" y="90.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="50.28" y="110.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="50.28" y="130.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="72.08" y="50.14" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">10</text>
+<text x="22.28" y="150.14" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">5′</text>
+<text x="50.28" y="150.14" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">3′</text>
+</svg>
+<text x="59.5" y="209" fill="#1a1f1d" font-size="13" text-anchor="middle" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif">hairpin</text>
+<svg x="127" y="9" xmlns="http://www.w3.org/2000/svg" viewBox="-10 -24 96 178" width="96" height="178">
+<path d="M15 115L15 95L15 75L15 55L15 35L15 15M43 15L43 35L43 55L43 75L43 95L43 115" fill="none" stroke="#888f8c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M15 115L43 115M15 95L43 95M15 75L43 75M15 55L43 55M15 35L43 35M15 15L43 15" fill="none" stroke="#7a8480" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="15" cy="115" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="15" cy="95" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="15" cy="75" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<circle cx="15" cy="55" r="9.5" fill="#2d8fe6" stroke="#2370b3" stroke-width="1"/>
+<circle cx="15" cy="35" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="15" cy="15" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<circle cx="43" cy="15" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="43" cy="35" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<circle cx="43" cy="55" r="9.5" fill="#dd9a2f" stroke="#ac7825" stroke-width="1"/>
+<circle cx="43" cy="75" r="9.5" fill="#2fae5e" stroke="#258849" stroke-width="1"/>
+<circle cx="43" cy="95" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<circle cx="43" cy="115" r="9.5" fill="#dd5876" stroke="#ac455c" stroke-width="1"/>
+<text x="15" y="115.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="15" y="95.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="15" y="75.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="15" y="55.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="15" y="35.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="15" y="15.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="43" y="15.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="43" y="35.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="43" y="55.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="43" y="75.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="43" y="95.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="43" y="115.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="64.8" y="75" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">10</text>
+<text x="15" y="135" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">5′</text>
+<text x="15" y="-5" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">3′</text>
+<text x="43" y="-5" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">5′</text>
+<text x="43" y="135" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">3′</text>
+</svg>
+<text x="175" y="209" fill="#1a1f1d" font-size="13" text-anchor="middle" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif">duplex</text>
+</svg>

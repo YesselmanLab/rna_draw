@@ -86,7 +86,7 @@ make engine   # after a change to the C++: rebuilds the tests, the Python extens
 
 The browser checks need Chromium once (`cd web && npx playwright install chromium`).
 `npm run test:render -- edit` in `web/` runs only the editing checks; `TIMES=1` prints how long each
-part took. `uvx mkdocs serve` previews the documentation.
+part took. `uvx --with mkdocs-material mkdocs serve` previews the documentation.
 
 ## Where things are
 

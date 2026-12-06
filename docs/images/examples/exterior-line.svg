@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 221 160" width="221" height="160">
+<path d="M22.28 110.14L22.28 90.14L22.28 70.14L22.28 50.14L15 31.52L26.28 15L46.28 15L57.56 31.52L50.28 50.14L50.28 70.14L50.28 90.14L50.28 110.14L70.28 110.14L90.28 110.14L110.28 110.14L130.28 110.14L150.28 110.14L150.28 90.14L150.28 70.14L150.28 50.14L143 31.52L154.28 15L174.28 15L185.56 31.52L178.28 50.14L178.28 70.14L178.28 90.14L178.28 110.14" fill="none" stroke="#888f8c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.28 110.14L50.28 110.14M22.28 90.14L50.28 90.14M22.28 70.14L50.28 70.14M22.28 50.14L50.28 50.14M150.28 110.14L178.28 110.14M150.28 90.14L178.28 90.14M150.28 70.14L178.28 70.14M150.28 50.14L178.28 50.14" fill="none" stroke="#7a8480" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="22.28" cy="110.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="22.28" cy="90.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="22.28" cy="70.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="22.28" cy="50.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="15" cy="31.52" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="26.28" cy="15" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="46.28" cy="15" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="57.56" cy="31.52" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="50.28" cy="50.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="50.28" cy="70.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="50.28" cy="90.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="50.28" cy="110.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="70.28" cy="110.14" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="90.28" cy="110.14" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="110.28" cy="110.14" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="130.28" cy="110.14" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="150.28" cy="110.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="150.28" cy="90.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="150.28" cy="70.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="150.28" cy="50.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="143" cy="31.52" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="154.28" cy="15" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="174.28" cy="15" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="185.56" cy="31.52" r="9.5" fill="#b08f3c" stroke="#89702f" stroke-width="1"/>
+<circle cx="178.28" cy="50.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="178.28" cy="70.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="178.28" cy="90.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<circle cx="178.28" cy="110.14" r="9.5" fill="#4f7399" stroke="#3e5a77" stroke-width="1"/>
+<text x="72.08" y="70.14" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">10</text>
+<text x="128.48" y="50.14" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">20</text>
+<text x="22.28" y="130.14" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">5′</text>
+<text x="178.28" y="130.14" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">3′</text>
+</svg>

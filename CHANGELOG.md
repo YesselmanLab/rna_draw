@@ -5,6 +5,8 @@ change a user would notice.
 
 ## Unreleased
 
+- Documentation rebuilt: search, light and dark colors, copy buttons, and an Examples page whose
+  figures are drawn from the code shown beside them.
 - Editor: overlap warnings are off until *Overlap warnings* is ticked under *Customize appearance*.
 - The editor and documentation are at <https://rnadraw.app/>; the old address redirects there.
 

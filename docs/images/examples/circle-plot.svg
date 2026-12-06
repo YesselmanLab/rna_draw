@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -23 567 556" width="567" height="556">
+<path d="M256.98 15L237 15.83L217.16 18.3L197.58 22.4L178.41 28.11L159.78 35.38L141.81 44.17L124.63 54.4L108.35 66.02L93.09 78.95L78.95 93.09L66.02 108.35L54.4 124.63L44.17 141.81L35.38 159.78L28.11 178.41L22.4 197.58L18.3 217.16L15.83 237L15 256.98L15.83 276.97L18.3 296.81L22.4 316.39L28.11 335.56L35.38 354.19L44.17 372.16L54.4 389.34L66.02 405.61L78.95 420.88L93.09 435.02L108.35 447.94L124.63 459.57L141.81 469.8L159.78 478.59L178.41 485.86L197.58 491.56L217.16 495.67L237 498.14L256.98 498.97L276.97 498.14L296.81 495.67L316.39 491.56L335.56 485.86L354.19 478.59L372.16 469.8L389.34 459.57L405.61 447.94L420.88 435.02L435.02 420.88L447.94 405.61L459.57 389.34L469.8 372.16L478.59 354.19L485.86 335.56L491.56 316.39L495.67 296.81L498.14 276.97L498.97 256.98L498.14 237L495.67 217.16L491.56 197.58L485.86 178.41L478.59 159.78L469.8 141.81L459.57 124.63L447.94 108.35L435.02 93.09L420.88 78.95L405.61 66.02L389.34 54.4L372.16 44.17L354.19 35.38L335.56 28.11L316.39 22.4L296.81 18.3L276.97 15.83" fill="none" stroke="#888f8c" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M256.98 15L354.19 35.38M237 15.83L372.16 44.17M217.16 18.3L389.34 54.4M197.58 22.4L405.61 66.02M178.41 28.11L420.88 78.95M159.78 35.38L435.02 93.09M141.81 44.17L447.94 108.35M93.09 78.95L35.38 354.19M78.95 93.09L28.11 335.56M66.02 108.35L22.4 316.39M54.4 124.63L18.3 296.81M54.4 389.34L335.56 485.86M66.02 405.61L316.39 491.56M78.95 420.88L296.81 495.67M93.09 435.02L276.97 498.14M108.35 447.94L256.98 498.97M435.02 420.88L459.57 124.63M447.94 405.61L469.8 141.81M459.57 389.34L478.59 159.78M469.8 372.16L485.86 178.41M478.59 354.19L491.56 197.58" fill="none" stroke="#7a8480" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="256.98" cy="15" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="237" cy="15.83" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="217.16" cy="18.3" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="197.58" cy="22.4" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="178.41" cy="28.11" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="159.78" cy="35.38" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="141.81" cy="44.17" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="124.63" cy="54.4" r="9.5" fill="#cc79a7" stroke="#9f5e82" stroke-width="1"/>
+<circle cx="108.35" cy="66.02" r="9.5" fill="#cc79a7" stroke="#9f5e82" stroke-width="1"/>
+<circle cx="93.09" cy="78.95" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="78.95" cy="93.09" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="66.02" cy="108.35" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="54.4" cy="124.63" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="44.17" cy="141.81" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="35.38" cy="159.78" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="28.11" cy="178.41" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="22.4" cy="197.58" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="18.3" cy="217.16" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="15.83" cy="237" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="15" cy="256.98" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="15.83" cy="276.97" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="18.3" cy="296.81" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="22.4" cy="316.39" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="28.11" cy="335.56" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="35.38" cy="354.19" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="44.17" cy="372.16" r="9.5" fill="#cc79a7" stroke="#9f5e82" stroke-width="1"/>
+<circle cx="54.4" cy="389.34" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="66.02" cy="405.61" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="78.95" cy="420.88" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="93.09" cy="435.02" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="108.35" cy="447.94" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="124.63" cy="459.57" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="141.81" cy="469.8" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="159.78" cy="478.59" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="178.41" cy="485.86" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="197.58" cy="491.56" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="217.16" cy="495.67" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="237" cy="498.14" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="256.98" cy="498.97" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="276.97" cy="498.14" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="296.81" cy="495.67" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="316.39" cy="491.56" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="335.56" cy="485.86" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="354.19" cy="478.59" r="9.5" fill="#cc79a7" stroke="#9f5e82" stroke-width="1"/>
+<circle cx="372.16" cy="469.8" r="9.5" fill="#cc79a7" stroke="#9f5e82" stroke-width="1"/>
+<circle cx="389.34" cy="459.57" r="9.5" fill="#cc79a7" stroke="#9f5e82" stroke-width="1"/>
+<circle cx="405.61" cy="447.94" r="9.5" fill="#cc79a7" stroke="#9f5e82" stroke-width="1"/>
+<circle cx="420.88" cy="435.02" r="9.5" fill="#cc79a7" stroke="#9f5e82" stroke-width="1"/>
+<circle cx="435.02" cy="420.88" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="447.94" cy="405.61" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="459.57" cy="389.34" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="469.8" cy="372.16" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="478.59" cy="354.19" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="485.86" cy="335.56" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="491.56" cy="316.39" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="495.67" cy="296.81" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="498.14" cy="276.97" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="498.97" cy="256.98" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="498.14" cy="237" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="495.67" cy="217.16" r="9.5" fill="#d98c00" stroke="#a96d00" stroke-width="1"/>
+<circle cx="491.56" cy="197.58" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="485.86" cy="178.41" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="478.59" cy="159.78" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="469.8" cy="141.81" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="459.57" cy="124.63" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="447.94" cy="108.35" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="435.02" cy="93.09" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="420.88" cy="78.95" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="405.61" cy="66.02" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="389.34" cy="54.4" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="372.16" cy="44.17" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="354.19" cy="35.38" r="9.5" fill="#0072b2" stroke="#00598b" stroke-width="1"/>
+<circle cx="335.56" cy="28.11" r="9.5" fill="#8a938f" stroke="#6c7370" stroke-width="1"/>
+<circle cx="316.39" cy="22.4" r="9.5" fill="#8a938f" stroke="#6c7370" stroke-width="1"/>
+<circle cx="296.81" cy="18.3" r="9.5" fill="#8a938f" stroke="#6c7370" stroke-width="1"/>
+<circle cx="276.97" cy="15.83" r="9.5" fill="#8a938f" stroke="#6c7370" stroke-width="1"/>
+<text x="256.98" y="15.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="237" y="16.43" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="217.16" y="18.9" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="197.58" y="23" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="178.41" y="28.71" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">A</text>
+<text x="159.78" y="35.98" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="141.81" y="44.77" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="124.63" y="55" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="108.35" y="66.62" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="93.09" y="79.55" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="78.95" y="93.69" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="66.02" y="108.95" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="54.4" y="125.23" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="44.17" y="142.41" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="35.38" y="160.38" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="28.11" y="179.01" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="22.4" y="198.18" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="18.3" y="217.76" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="15.83" y="237.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="15" y="257.58" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="15.83" y="277.57" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="18.3" y="297.41" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="22.4" y="316.99" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">A</text>
+<text x="28.11" y="336.16" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="35.38" y="354.79" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="44.17" y="372.76" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="54.4" y="389.94" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="66.02" y="406.21" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="78.95" y="421.48" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">A</text>
+<text x="93.09" y="435.62" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="108.35" y="448.54" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">A</text>
+<text x="124.63" y="460.17" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="141.81" y="470.4" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="159.78" y="479.19" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="178.41" y="486.46" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="197.58" y="492.16" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="217.16" y="496.27" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="237" y="498.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="256.98" y="499.57" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="276.97" y="498.74" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="296.81" y="496.27" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="316.39" y="492.16" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="335.56" y="486.46" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="354.19" y="479.19" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="372.16" y="470.4" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="389.34" y="460.17" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="405.61" y="448.54" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="420.88" y="435.62" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="435.02" y="421.48" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="447.94" y="406.21" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="459.57" y="389.94" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="469.8" y="372.76" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="478.59" y="354.79" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="485.86" y="336.16" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="491.56" y="316.99" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="495.67" y="297.41" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="498.14" y="277.57" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">G</text>
+<text x="498.97" y="257.58" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="498.14" y="237.6" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">U</text>
+<text x="495.67" y="217.76" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="491.56" y="198.18" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="485.86" y="179.01" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">A</text>
+<text x="478.59" y="160.38" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="469.8" y="142.41" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">A</text>
+<text x="459.57" y="125.23" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="447.94" y="108.95" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">A</text>
+<text x="435.02" y="93.69" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">A</text>
+<text x="420.88" y="79.55" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="405.61" y="66.62" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">U</text>
+<text x="389.34" y="55" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="372.16" y="44.77" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">G</text>
+<text x="354.19" y="35.98" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#ffffff">C</text>
+<text x="335.56" y="28.71" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="316.39" y="23" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="296.81" y="18.9" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">C</text>
+<text x="276.97" y="16.43" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0f1413">A</text>
+<text x="89.21" y="58.31" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">10</text>
+<text x="-6.8" y="256.98" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">20</text>
+<text x="71.1" y="436.38" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">30</text>
+<text x="294.2" y="513.36" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">40</text>
+<text x="454.53" y="426.16" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">50</text>
+<text x="517.74" y="213.47" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">60</text>
+<text x="411.39" y="50.25" text-anchor="middle" dominant-baseline="central" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.5" font-weight="400" fill="#8a938f">70</text>
+<text x="272.47" y="-1.83" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">5′</text>
+<text x="243.04" y="-3.45" text-anchor="middle" dominant-baseline="central" font-family="ui-sans-serif, system-ui, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1a1f1d">3′</text>
+</svg>
