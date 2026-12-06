@@ -35,7 +35,8 @@ import rna_draw as rd
 rd.figure("(((((....)))))", "GGGACUUCGGUCCC")
 ```
 
-[Python library and command line](python.md) has the rest.
+[Python library and command line](python.md) has the rest, and
+[Commands and file formats](reference.md) lists every option and input format with an example.
 
 ## Why rna_draw
 

@@ -10,6 +10,7 @@ nav:
   - Python library and command line: python.md
   - On your own web page: embed.md
   - JavaScript library: javascript.md
+  - Commands and file formats: reference.md
   - How the layout works: layout_algorithm.md
   - Citing and references: citing.md
   - Release notes: https://github.com/YesselmanLab/rna_draw/blob/main/CHANGELOG.md

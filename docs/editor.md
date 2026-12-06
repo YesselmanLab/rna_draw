@@ -51,7 +51,8 @@ A structure file with several `>name` records opens with a scene for each, named
 In dot-bracket text a sequence or structure may run over several lines, and the two may stand side by
 side on one line. A structure with a bracket that has no partner is refused with a message, in a file
 and in the Structure line, rather than drawn with that nucleotide unpaired.
-The same guide is in the editor: **Files Open reads**, under the name at the top left.
+[Commands and file formats](reference.md) shows an example of each format. A shorter guide is in the
+editor: **Files Open reads**, under the name at the top left.
 
 **Open** in the top bar reads all of them, and so does dropping a file on the drawing. A reactivity
 file, or a table with no structure column, colors the drawing shown instead of replacing it.

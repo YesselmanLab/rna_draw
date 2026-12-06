@@ -120,24 +120,8 @@ On the command line, input that cannot be drawn prints one line saying why and e
 |:---:|:---:|:---:|
 | ![tRNA colored by base](images/python-base.png) | ![tRNA colored by pairing](images/python-paired.png) | ![tRNA colored by reactivity](images/python-data.png) |
 
-## Options
-
-| Option | Purpose |
-|---|---|
-| `ss`, `seq` | Dot-bracket structure and sequence. Pseudoknots use `[]`, `{}` and `<>`; a `+` or `&` separates strands. |
-| `out` | Output file name, without the `.png` extension. |
-| `render_type` | Color scheme: `res_type`, `paired` or `none`. |
-| `color_str` | Explicit colors, which override the scheme. Ranges such as `1-5:r;6-13:b`, or one code per nucleotide such as `rrrrbbbbbgggg`. Accepts the codes `r g b y c m w e o` and any [xkcd color name](https://xkcd.com/color/rgb/). |
-| `default_color` | Color for nucleotides nothing else colors. |
-| `data_str`, `data_file` | Per-nucleotide values, given inline separated by `;` or read from a reactivity file. |
-| `data_palette`, `data_vmin`, `data_vmax` | Matplotlib palette and the value range it spans. |
-| `data_ignore_restype` | Bases whose values are not drawn, for example `GU` for DMS. |
-| `exterior` | Shape of the exterior loop: `auto`, `line`, `arc` or `circle`. |
-| `diagram` | `standard`, `circle_plot` or `arc_plot`. |
-| `orientation` | `auto`, `wide` or `tall`. |
-| `doc`, `save_doc` | Draw from, or write, a `.rnadoc.json` drawing shared with the editor. |
-
-`rna_draw -h` lists every option.
+[Commands and file formats](reference.md) lists every option of the command line and of `rd.figure`,
+each with an example, and the files `-data_file` reads.
 
 ## Layout without drawing
 
