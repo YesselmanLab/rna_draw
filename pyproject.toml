@@ -24,6 +24,8 @@ dependencies = ["matplotlib", "numpy"]
 Homepage = "https://github.com/YesselmanLab/rna_draw"
 Documentation = "https://rnadraw.app/docs/"
 Editor = "https://rnadraw.app/"
+Repository = "https://github.com/YesselmanLab/rna_draw"
+"Yesselman Lab" = "https://yesselmanlab.com/"
 
 [project.optional-dependencies]
 # pytest-timeout caps individual `@pytest.mark.timeout(...)`-marked cases

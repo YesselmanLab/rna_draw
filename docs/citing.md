@@ -2,7 +2,8 @@
 
 ## Citing rna_draw
 
-There is no paper on rna_draw yet. Until there is, cite the software and the version you used:
+rna_draw is developed by the [Yesselman Lab](https://yesselmanlab.com/) at the University of
+Nebraska–Lincoln. There is no paper on it yet. Until there is, cite the software and the version you used:
 
 > Yesselman, J. rna_draw: drawing, editing and comparing nucleic acid secondary structures
 > (version 0.2.0). Yesselman Lab, University of Nebraska–Lincoln, 2026.

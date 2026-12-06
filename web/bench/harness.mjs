@@ -8,8 +8,12 @@ import { chromium } from "playwright";
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm" };
 
-/** @returns the page on the app's opening drawing, the errors it logs, and `close`. */
-export async function openApp(options = {}) {
+/**
+ * Overlap warnings are off on a first visit; the checks are of the editor with them on, unless
+ * `overlapWarnings: false` asks for the first visit itself.
+ * @returns the page on the app's opening drawing, the errors it logs, and `close`.
+ */
+export async function openApp({ overlapWarnings = true, ...options } = {}) {
   const server = createServer(async (request, response) => {
     const path = join(DIST, request.url === "/" ? "index.html" : request.url.split("?")[0]);
     try {
@@ -25,6 +29,7 @@ export async function openApp(options = {}) {
   const errors = [];
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   page.on("pageerror", (error) => errors.push(String(error)));
+  if (overlapWarnings) await page.addInitScript(() => localStorage.getItem("rna_draw.show_overlap_warnings") ?? localStorage.setItem("rna_draw.show_overlap_warnings", "on"));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   // The app opens on its first example.
   await page.waitForFunction(() => window.rnaDraw?.drawing);

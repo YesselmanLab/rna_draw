@@ -5,6 +5,9 @@ change a user would notice.
 
 ## Unreleased
 
+- Editor: overlap warnings are off until *Overlap warnings* is ticked under *Customize appearance*.
+- The editor and documentation are at <https://rnadraw.app/>; the old address redirects there.
+
 - Command line: `rna_draw -table designs.csv -out figures` draws every row of a table, `-jobs` rows
   at a time. `rd.read_table` reads the same tables in Python.
 - Command line: a structure with a bracket that has no partner is refused with a message instead of

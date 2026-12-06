@@ -73,3 +73,14 @@ it.
 [Citing and references](citing.md) says how to cite rna_draw and lists the published methods it
 builds on. rna_draw is released under the MIT licence;
 [release notes](https://github.com/YesselmanLab/rna_draw/blob/main/CHANGELOG.md) list what each version changed.
+
+## Links
+
+| | |
+|---|---|
+| Editor | <https://rnadraw.app/> |
+| Source code and issues | <https://github.com/YesselmanLab/rna_draw> |
+| Python package | <https://pypi.org/project/rna_draw/> |
+| JavaScript package | <https://www.npmjs.com/package/rna-draw> |
+| Desktop installers | <https://github.com/YesselmanLab/rna_draw/releases/latest> |
+| Yesselman Lab | <https://yesselmanlab.com/> |

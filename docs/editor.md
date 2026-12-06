@@ -6,7 +6,7 @@ Windows and Linux on the [releases page](https://github.com/YesselmanLab/rna_dra
 | | |
 |---|---|
 | **Edit** | Type a sequence or dot-bracket structure and the drawing follows. A `+` or `&` separates strands. Add or remove pairs and nucleotides on the canvas. **MFE** shows the predicted fold of the sequence and its free energy in place of the target structure. Full undo and redo. |
-| **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change and shows a badge only when nucleotides touch. |
+| **Arrange** | Move a helix with everything attached to it, rotate it about its junction, mirror, tighten or loosen the layout. The overlap check reruns on every change; with **Overlap warnings** ticked under *Customize appearance* it marks nucleotides that touch and says so on the canvas. The warnings are off until you tick it. |
 | **Style** | Disks, rings, letters or a trace; seven colorings, one of them by strand; numbering, backbone width and color, and pair styles; light and dark themes. |
 | **Export** | SVG and PNG figures. With *Transparent background* the inside of rings and letters is see-through too, so the figure sits on a page of any color. When the drawing is colored by data, *Include measurement legend* adds the color ramp, the values at its ends and the color of a missing value under it. With the grid on screen, *Grid as SVG* and *Grid as PNG* write its scenes as one figure, in order, each with its name. Drawings save as `.rnadoc.json` and reopen exactly as left. |
 

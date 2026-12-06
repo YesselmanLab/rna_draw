@@ -94,7 +94,7 @@ sends the package to [PyPI](https://pypi.org/project/rna_draw/) and attaches the
 
 ## Citing and credits
 
-Developed by the [Yesselman Lab](https://github.com/YesselmanLab) at the University of
+Developed by the [Yesselman Lab](https://yesselmanlab.com/) ([GitHub](https://github.com/YesselmanLab)) at the University of
 Nebraska–Lincoln and released under the [MIT licence](https://github.com/YesselmanLab/rna_draw/blob/main/LICENSE).
 To cite rna_draw, use *Cite this repository* on GitHub or see [Citing and references](https://rnadraw.app/docs/citing/).
 

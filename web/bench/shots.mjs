@@ -52,7 +52,7 @@ function designsCsv() {
   return ["name,sequence,structure,data", ...rows].join("\n");
 }
 
-const { page, errors, close } = await openApp();
+const { page, errors, close } = await openApp({ overlapWarnings: false });
 await frames(page);
 await page.screenshot({ path: `${IMAGES}editor.png` });
 

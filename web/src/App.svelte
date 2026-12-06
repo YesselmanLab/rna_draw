@@ -46,8 +46,8 @@
     ["Several strands", "Type them in the Structure line with + between them."],
   ];
   const BASES = ["A", "C", "G", "U"];
-  /** Where the choice to hide overlap warnings is kept between visits. */
-  const WARNINGS_KEY = "rna_draw.overlap_warnings";
+  /** Where the choice to show overlap warnings is kept between visits. */
+  const WARNINGS_KEY = "rna_draw.show_overlap_warnings";
   const DOTS_KEY = "rna_draw.dot_grid";
   const USED_KEY = "rna_draw.tools_used";
   /** Pointer travel, in pixels, before a press becomes a drag. */
@@ -125,10 +125,10 @@
   let dragging = $state(false);
   /** The line of a pairing drag in the Edit tool, in canvas pixels. */
   let link = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  /** Off for people who do not mind overlaps: no halos, no warning card, no verdict. */
   /** On a small screen the panel under the drawing folds away, and the drawing takes its room. */
   let panelShut = $state(false);
-  let overlapWarnings = $state(localStorage.getItem(WARNINGS_KEY) !== "off");
+  /** Off until asked for: no halos, no warning card, no verdict. */
+  let overlapWarnings = $state(localStorage.getItem(WARNINGS_KEY) === "on");
   $effect(() => localStorage.setItem(WARNINGS_KEY, overlapWarnings ? "on" : "off"));
   /** The dot grid behind the drawing: off unless asked for, since the drawing carries the information. */
   let dotGrid = $state(localStorage.getItem(DOTS_KEY) === "on");
@@ -1824,7 +1824,11 @@
       {#if popover === "help"}
       <div class="pop help" role="dialog" aria-label="Help">
         <button class="primary" onclick={startTour} title="Each feature shown on an example; your drawing comes back when the tour ends">Take the tour</button>
-        <a href="https://rnadraw.app/docs/" target="_blank" rel="noopener">Full documentation</a>
+        <p class="links">
+          <a href="https://rnadraw.app/docs/" target="_blank" rel="noopener">Documentation</a>
+          <a href="https://github.com/YesselmanLab/rna_draw" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://yesselmanlab.com/" target="_blank" rel="noopener">Yesselman Lab</a>
+        </p>
         {#each REFERENCE as [group, entries]}
           <h3>{group}</h3>
           <dl>
@@ -2560,7 +2564,8 @@
   .pop.help { left: auto; right: 0; width: min(360px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 170px)); overflow-y: auto; font-size: 12.5px; }
   .help h3 { margin: 14px 0 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); }
   .help dl { margin: 0; }
-  .help a { display: block; margin-top: 8px; color: inherit; }
+  .help .links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; }
+  .help a { color: inherit; }
   .help dt { font-weight: 600; margin-top: 6px; }
   .help dd { margin: 1px 0 0; color: var(--muted); }
   .tour {

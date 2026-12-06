@@ -57,7 +57,7 @@ export const FILE_GUIDE = [
 
 /** The steps of the tour; the editor carries each one out on an example as it is shown. */
 export const TOUR = [
-  { key: "open", title: "Open a structure", text: "Paste dot-bracket, open a file, or drop one on the canvas. This is tRNA-Phe. Every drawing is checked for nucleotides that touch; a badge at the lower left appears only when some do." },
+  { key: "open", title: "Open a structure", text: "Paste dot-bracket, open a file, or drop one on the canvas. This is tRNA-Phe. Every drawing is checked for nucleotides that touch; tick Overlap warnings under Customize appearance to have them marked." },
   { key: "select", title: "Select and style", text: "With the Style tool, click a nucleotide, then click again to widen to its helix, then to everything. Here one helix is selected, and the bar beside it shows what can be done with it." },
   { key: "color", title: "Color and highlight", text: "Color fills the selected nucleotides; Highlight wraps them in a band. Both stay with their nucleotides through every later change." },
   { key: "move", title: "Move and rotate", text: "With the Rotate tool, drag a helix to turn it about its junction, as was just done here; the Move tool drags it. Reset puts it back, and every step can be undone." },

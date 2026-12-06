@@ -1605,7 +1605,8 @@ async function touring(page) {
 
 /** A phone held upright: nothing runs off the screen, the name is readable, two fingers zoom. */
 async function phone() {
-  const { page, errors, close } = await openApp({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true });
+  const { page, errors, close } = await openApp({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, overlapWarnings: false });
+  expect((await page.evaluate(() => localStorage.getItem("rna_draw.show_overlap_warnings"))) === "off", "a first visit has overlap warnings off");
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".pop, .selbar, header button")].every((el) => { const box = el.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; }));
   expect(await fits(), "phone: the editor fits the screen");
   expect((await page.locator(".docchip .doc").evaluate((el) => el.scrollWidth <= el.clientWidth)), "phone: the drawing's name is shown whole");
