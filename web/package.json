@@ -1,7 +1,7 @@
 {
   "name": "rna-draw-web",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "wasm": "cd .. && emcmake cmake -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-wasm && mkdir -p web/src/engine/wasm && cp build-wasm/rna_layout.mjs build-wasm/rna_layout.wasm web/src/engine/wasm/",

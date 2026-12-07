@@ -5,6 +5,8 @@ change a user would notice.
 
 ## Unreleased
 
+## 0.3.0
+
 - Editor: ⌘C (Ctrl+C) copies the sequence and structure on two lines, of the selection or of the
   whole drawing.
 - Example tables and reactivity files to download, in every format the docs describe.
@@ -14,7 +16,6 @@ change a user would notice.
   figures are drawn from the code shown beside them.
 - Editor: overlap warnings are off until *Overlap warnings* is ticked under *Customize appearance*.
 - The editor and documentation are at <https://rnadraw.app/>; the old address redirects there.
-
 - Command line: `rna_draw -table designs.csv -out figures` draws every row of a table, `-jobs` rows
   at a time. `rd.read_table` reads the same tables in Python.
 - Command line: a structure with a bracket that has no partner is refused with a message instead of

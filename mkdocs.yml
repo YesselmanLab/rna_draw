@@ -3,6 +3,7 @@
 # The figures of docs/examples.md are drawn from its own code by examples/render_docs_examples.py.
 site_name: rna_draw
 site_url: https://rnadraw.app/docs/
+site_description: How to draw, edit and compare RNA secondary structures with rna_draw, in the editor, Python, the command line and JavaScript.
 repo_url: https://github.com/YesselmanLab/rna_draw
 repo_name: YesselmanLab/rna_draw
 theme:

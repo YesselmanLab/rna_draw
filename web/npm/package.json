@@ -1,6 +1,6 @@
 {
   "name": "rna-draw",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Draw nucleic acid secondary structures as SVG: an overlap-checked layout engine (C++ compiled to WebAssembly) for browsers and Node.",
   "keywords": ["RNA", "DNA", "secondary structure", "dot-bracket", "SVG", "bioinformatics", "visualization"],
   "license": "MIT",

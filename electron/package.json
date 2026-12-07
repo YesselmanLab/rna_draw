@@ -2,7 +2,7 @@
   "name": "rna-draw-desktop",
   "productName": "rna_draw",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Desktop shell for the rna_draw editor",
   "author": {
     "name": "Yesselman Lab",
