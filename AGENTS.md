@@ -125,5 +125,7 @@ part took. `uvx --with mkdocs-material mkdocs serve` previews the documentation.
   build and `npm run wasm`. Format touched C++ files with `clang-format -i`; do not reformat others.
 - An option added to the Python `figure` is added to `draw` in `web/src/lib.ts` too, under the same
   name in camelCase, and to `docs/javascript.md`.
+- Work happens on `dev`; `main` is what is released and live, and takes `dev` when the maintainer says so. Branches from
+  before the rewrite are kept as `archive/<name>` tags.
 - Do not push, publish a release or an npm version, or change CI without the maintainer's say-so. Pushing to `main`
   publishes the editor and the documentation.
