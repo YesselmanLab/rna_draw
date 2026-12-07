@@ -5,6 +5,8 @@ change a user would notice.
 
 ## Unreleased
 
+- Editor: ⌘C (Ctrl+C) copies the sequence and structure on two lines, of the selection or of the
+  whole drawing.
 - Example tables and reactivity files to download, in every format the docs describe.
 - The editor remembers the light or dark theme you chose, and the documentation follows it, with
   dark versions of its figures and screenshots.

@@ -149,6 +149,20 @@ export function remove(molecule: Molecule, indices: Iterable<number>): Reshaped 
 }
 
 /**
+ * The nucleotides `kept` as they are typed: the sequence line, if any, then the structure line.
+ * A pair with one end left out is written unpaired, and a `+` stands wherever nucleotides between two kept runs are left out.
+ */
+export function writtenPart(molecule: Molecule, kept: ReadonlySet<number>): string {
+  const length = molecule.structure.length;
+  if (kept.size >= length) return written(molecule);
+  const part = remove(molecule, Array.from({ length }, (_, i) => i).filter((i) => !kept.has(i)));
+  const gaps = [...kept].filter((i) => !kept.has(i + 1)).map((i) => part.map[i]);
+  const last = part.structure.length - 1;
+  const strandEnds = [...new Set([...part.strandEnds, ...gaps])].filter((end) => end < last).sort((a, b) => a - b);
+  return written({ ...part, strandEnds });
+}
+
+/**
  * The molecule typed over as `structure`. At the same length every nucleotide
  * keeps its place; otherwise what the two structures share at the start and
  * at the end are the same nucleotides, and those between are new or deleted.

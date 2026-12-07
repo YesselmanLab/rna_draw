@@ -40,6 +40,7 @@ export const REFERENCE: readonly (readonly [group: string, entries: readonly Ent
     ["Step through scenes", ["←", "→", "Page Up", "Page Down", "Home", "End"], "The previous or next scene that passes the search, or the first or last; in the grid, a screenful at a time. The arrows nudge instead while a selection is being moved."],
     ["Search and Filter", ["/"], "Search finds words in names, sequences, dot-bracket and table cells. Filter opens a bar across the top that narrows by a motif: letters (N, R, Y… stand for several) and brackets found at the same nucleotides, with & between strands, so NGNRAN with (....) is a GNRA tetraloop and (.(&).) a 1×1 internal loop. It also narrows by length."],
     ["New scene, Open", ["N", "O"], "N adds a copy of the scene shown; O opens a file."],
+    ["Copy", ["⌘C"], "Copies the sequence and the structure on two lines, ready to paste: of the selected nucleotides, or of the whole drawing when none is selected."],
     ["Save", ["⌘S"], "Saves the session: one .rnadoc.json file with every scene, which Open brings back exactly as it was."],
     ["Export", [], "SVG or PNG of the whole drawing in the current theme, with a transparent background if you want: rings and letters are then see-through too. With the grid shown, its scenes can be exported as one figure, each with its name."],
     ["On a web page", [], "A link can carry a drawing, and the <rna-draw> element shows one on any page; see the documentation."],

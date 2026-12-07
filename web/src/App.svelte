@@ -16,7 +16,7 @@
   import { DEFAULT_VIEW, type View as DisplaySettings } from "./model/annotations";
   import { EditorModel, type Result, type ScopeKey } from "./model/model";
   import { PAIR_SYMBOLS } from "./model/pairs";
-  import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule, type Reshaped } from "./model/structure";
+  import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, writtenPart, type Molecule, type Reshaped } from "./model/structure";
   import { COLOR_MODES, colorize, legible, withFills, type ColorMode } from "./render/color";
   import { STYLES, fitView, hitTest, inkExtent, paint, symbolSpan, themeOf, toDrawing, toEngine, type Style, type View } from "./render/paint";
 
@@ -1399,6 +1399,13 @@
   /** What Insert adds, as typed; empty for one nucleotide. */
   let piece = $state("");
   const insertPiece = () => reshape((molecule) => insertAfter(molecule, lastSelected(), piece.trim() ? readPiece(piece) : undefined));
+  /** Copy puts the sequence and the structure on two lines: of the selected nucleotides, or of the whole drawing when none is. Text selected on the page is copied as usual. */
+  function onCopy(event: ClipboardEvent) {
+    if (!model || !reader || viewer || gridShown || popover || editsText(event.target) || getSelection()?.toString()) return;
+    const molecule = { structure, sequence, strandEnds, pairMap: reader.pairMap(structure) };
+    event.clipboardData?.setData("text/plain", model.selected.size ? writtenPart(molecule, model.selected) : written(molecule));
+    event.preventDefault();
+  }
   function deleteSelection() {
     const gone = [...model!.selected];
     reshape((molecule) => remove(molecule, gone));
@@ -1705,7 +1712,7 @@
 </script>
 
 <svelte:head><title>{name ? `${name} · rna_draw` : "rna_draw"}</title></svelte:head>
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} oncopy={onCopy} />
 
 <div class="app" class:viewer class:shut={panelShut} data-t={dark ? "dark" : "light"}>
   {#if popover}<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events --><div class="scrim" onclick={() => (popover = null)}></div>{/if}

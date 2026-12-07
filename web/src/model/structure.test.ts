@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createEngine, type Engine } from "../engine/core";
 import createRnaLayout from "../engine/wasm/rna_layout.mjs";
 import { EditorModel } from "./model";
-import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, type Molecule } from "./structure";
+import { addPair, insertAfter, pairUp, readPiece, remove, retyped, unpair, withStrands, written, writtenPart, type Molecule } from "./structure";
 
 let engine: Engine;
 beforeAll(async () => {
@@ -93,6 +93,26 @@ describe("editing the structure", () => {
   it("pairs neighbours across a strand break, where no hairpin loop is needed", () => {
     expect(() => pairUp(molecule("........"), 3, 4)).toThrow("too close");
     expect(written(pairUp(molecule("....+...."), 3, 4))).toBe("...(+)...");
+  });
+});
+
+describe("copying part of a molecule", () => {
+  const hairpin = () => molecule("((((....))))..", "GGACUUCGGUCCAA");
+
+  it("writes a run with the pairs that reach outside it unpaired", () => {
+    expect(writtenPart(hairpin(), new Set([2, 3, 4, 5, 6, 7, 8, 9]))).toBe("ACUUCGGU\n((....))");
+    expect(writtenPart(hairpin(), new Set([0, 1, 2, 3, 4]))).toBe("GGACU\n.....");
+  });
+
+  it("puts a strand break between runs that are apart, and keeps the ones there", () => {
+    expect(writtenPart(hairpin(), new Set([0, 1, 2, 3, 8, 9, 10, 11]))).toBe("GGAC+GUCC\n((((+))))");
+    const duplex = { ...molecule("((((.))))", "GGCCAGGCC"), strandEnds: [4] };
+    expect(writtenPart(duplex, new Set([2, 3, 4, 5, 6]))).toBe("CCA+GG\n((.+))");
+  });
+
+  it("writes everything when everything is kept, and no sequence when there is none", () => {
+    expect(writtenPart(hairpin(), new Set(Array.from({ length: 14 }, (_, i) => i)))).toBe("GGACUUCGGUCCAA\n((((....))))..");
+    expect(writtenPart(molecule("((((....))))"), new Set([3, 4, 5, 6, 7, 8]))).toBe("(....)");
   });
 });
 

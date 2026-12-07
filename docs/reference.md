@@ -174,6 +174,7 @@ Options of `rd.figure`, which `rd.grid` also takes for all its tiles:
 | `/` | Go to the search |
 | `N` | Add a scene |
 | `O` | Open a file |
+| `⌘C` | Copy the sequence and structure, on two lines, of the selected nucleotides or of the whole drawing |
 | `⌘S` | Save the session |
 | `⌘Z`, `⇧⌘Z` | Undo, redo |
 | `⌘↵` | Draw what is typed in the structure box |
