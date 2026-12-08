@@ -414,7 +414,7 @@ separated by spaces, commas or semicolons.
 | Figure formats | The command line writes PNG. `rd.figure` and `rd.grid` write SVG. The editor exports both. |
 | Missing values | A missing value is drawn grey, never as zero, everywhere. |
 | Numbering | Positions count from 1 in files, messages and `-color_str` ranges. `number_start` in `rd.figure` changes the numbers drawn. |
-| Privacy | The editor runs in the browser; structures and data are not sent to a server. |
+| Privacy | The editor runs in the browser; structures and data are not sent to a server. Visits to rnadraw.app pages are counted with Cloudflare Web Analytics, which sets no cookies; the desktop app and local copies are not counted. |
 | Offline | The desktop app and the Python library work without a connection. `rd.editor` in a notebook needs one, or `url=` pointing at a local copy. |
 
 ## Saved drawings (`.rnadoc.json`)

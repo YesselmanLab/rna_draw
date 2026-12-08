@@ -5,6 +5,9 @@ change a user would notice.
 
 ## Unreleased
 
+- Visits to rnadraw.app pages are counted (Cloudflare Web Analytics, no cookies). Structures and data
+  still never leave the browser, and the desktop app and local copies are not counted.
+
 ## 0.3.0
 
 - Editor: ⌘C (Ctrl+C) copies the sequence and structure on two lines, of the selection or of the

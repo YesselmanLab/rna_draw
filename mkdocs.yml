@@ -38,6 +38,7 @@ extra_css:
   - stylesheets/extra.css
 extra_javascript:
   - javascripts/theme.js
+  - https://rnadraw.app/analytics.js  # the editor's visit counter, one copy for both
 markdown_extensions:
   - attr_list
   - md_in_html
